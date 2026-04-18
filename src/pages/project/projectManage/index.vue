@@ -96,6 +96,7 @@
           :width="column.width"
           :min-width="column.minWidth"
           :fixed="column.fixed"
+          :class-name="column.slot === 'action' ? 'operation-column' : ''"
           align="center"
         >
           <template #default="{ row }">
@@ -117,6 +118,15 @@
               </el-button>
               <el-button link type="primary" @click="handleConstructionData(row)">
                 施工数据
+              </el-button>
+              <el-button link type="primary" @click="handleConstructionData(row)" v-if="row.status === 'running'||row.status === 'finished'">
+                可视化分析
+              </el-button>
+              <el-button link type="primary" @click="handleConstructionData(row)" v-if="row.status === 'running'||row.status === 'finished'">
+                计算追踪
+              </el-button>
+              <el-button link type="danger" @click="handleConstructionData(row)">
+                删除项目
               </el-button>
             </template>
 
@@ -144,6 +154,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SearchBar from '@/components/SearchBar/index.vue'
@@ -152,6 +163,9 @@ import { getProvince } from '@/api/modules/base';
 defineOptions({
   name: 'projectManage'
 })
+
+const route = useRoute()
+const router = useRouter()
 const searchParams = ref({
   status: '',
   manager: '',
@@ -332,11 +346,17 @@ const handleCurrentChange = (page) => {
 }
 
 const handleCreateProject = () => {
-  ElMessage.info('点击了新建项目')
+  router.push('/createProject')
 }
 
 const handleProjectSetting = (row) => {
-  console.log('项目设置：', row)
+  router.push({
+    path: '/createProject',
+    query: {
+      projectId: row.id,
+      projectName: row.projectName
+    }
+  })
 }
 
 const handleDesignData = (row) => {
@@ -377,5 +397,26 @@ onMounted(async() => {
 
 :deep(.el-button .el-icon) {
   margin-right: 4px;
+}
+
+:deep(.operation-column .cell) {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: 8px;
+  row-gap: 6px;
+  justify-items: stretch;
+  align-items: center;
+}
+
+:deep(.operation-column .el-button) {
+  width: 100%;
+  justify-content: flex-start;
+  margin-left: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+:deep(.operation-column .el-button + .el-button) {
+  margin-left: 0;
 }
 </style>

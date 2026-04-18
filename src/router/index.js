@@ -46,6 +46,11 @@ const routes = [
         name: 'reportGenerate',
         component: () => import('@/pages/project/reportGenerate/index.vue')
       },
+      {
+        path: '/createProject',
+        name: 'createProject',
+        component: () => import('@/pages/project/createProject/index.vue')
+      }
     ]
   },
 

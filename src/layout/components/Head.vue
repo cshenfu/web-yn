@@ -10,7 +10,7 @@
           v-for="item in menuList"
           :key="item.path"
           class="head-menu-item"
-          :class="{ active: activePath === item.path }"
+          :class="{ active: activeMenu === item.path }"
           @click="handleMenuClick(item)"
         >
           {{ item.name }}
@@ -69,7 +69,12 @@
   
     return '测试用户'
   })
-  
+  const activeMenu = computed(() => {
+    if (route.path === '/createProject') {
+      return '/projectManage'
+    }
+    return route.path
+  })
   const menuList = [
   {
     name: '项目总览',
