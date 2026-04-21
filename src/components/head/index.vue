@@ -47,12 +47,12 @@
   background: rgba(255, 255, 255, 0.85); /* 半透明白 */
   border-radius: 12px 0 0 0; /* 右侧圆角，左侧不留圆角 */
   
-  clip-path: path('M 28,0 C 30,0 12,20 12,31 C 12,42 0,62 0,62 L 10000,62 L 10000,0 Z');
+  clip-path: path('M 140,0 C 96,0 72,14 60,30 C 48,48 24,59 0,62 L 10000,62 L 10000,0 Z');
 
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding-left: 30px;
+  padding-left: 130px;
   box-sizing: border-box;
   gap: 6px;
 }

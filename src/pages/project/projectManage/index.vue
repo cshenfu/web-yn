@@ -119,13 +119,13 @@
               <el-button link type="primary" @click="handleConstructionData(row)">
                 施工数据
               </el-button>
-              <el-button link type="primary" @click="handleConstructionData(row)" v-if="row.status === 'running'||row.status === 'finished'">
+              <el-button link type="primary" @click="handleView(row)" v-if="row.status === 'running'||row.status === 'finished'">
                 可视化分析
               </el-button>
-              <el-button link type="primary" @click="handleConstructionData(row)" v-if="row.status === 'running'||row.status === 'finished'">
+              <el-button link type="primary" @click="computedTrack(row)" v-if="row.status === 'running'||row.status === 'finished'">
                 计算追踪
               </el-button>
-              <el-button link type="danger" @click="handleConstructionData(row)">
+              <el-button link type="danger" @click="deletProject(row)">
                 删除项目
               </el-button>
             </template>
@@ -360,11 +360,29 @@ const handleProjectSetting = (row) => {
 }
 
 const handleDesignData = (row) => {
-  console.log('设计数据：', row)
+  router.push({
+    path: '/designData',
+    query: {
+      projectId: row.id,
+      projectName: row.projectName
+    }
+  })
 }
 
 const handleConstructionData = (row) => {
   console.log('施工数据：', row)
+}
+
+const handleView = (row) => {
+  router.push('/cesium')
+}
+
+const computedTrack = (row) => {
+  console.log("计算追踪")
+}
+
+const deletProject = (row) => {
+  console.log("删除项目")
 }
 
 onMounted(async() => {

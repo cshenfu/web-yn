@@ -1,6 +1,15 @@
 <template>
     <div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0; top: 0">
-      <Head></Head>
+      <div class="potree-head-wrapper">
+        <Head
+          title="风电场施工数字孪生平台"
+          tag-text="可视化平台"
+          mode="custom"
+          :menus="potreeMenus"
+          :active-key="activePotreeMenu"
+          @menu-click="handlePotreeMenuClick"
+        />
+      </div>
   
       <!-- 工序选择区域 -->
       <div class="select-btn">
@@ -80,9 +89,70 @@
   import * as THREE from 'three'
   import * as api from '@/api/modules/pointcloud'
   import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
-  import Head from '@/components/head/index.vue'
+  import Head from '@/layout/components/Head.vue'
   import { addPolygonHighlight, removePolygonHighlight } from '@/utils/potreeHighlight.js'
   
+  // head相关
+  const activePotreeMenu = ref('overview')
+const potreeMenus = [
+  {
+    name: '数据总览',
+    key: 'overview'
+  },
+  {
+    name: '道路工程',
+    key: 'road'
+  },
+  {
+    name: '风机基础',
+    key: 'fanBase'
+  },
+  {
+    name: '吊装平台',
+    key: 'lifting'
+  },
+  {
+    name: '升压站',
+    key: 'booster'
+  }
+]
+const handlePotreeMenuClick = (item) => {
+  activePotreeMenu.value = item.key
+  if (item.key === 'overview') {
+    handleDataOverview()
+  }
+  if (item.key === 'road') {
+    handleRoadProject()
+  }
+  if (item.key === 'fanBase') {
+    handleFanBase()
+  }
+  if (item.key === 'lifting') {
+    handleLiftingPlatform()
+  }
+  if (item.key === 'booster') {
+    handleBoosterStation()
+  }
+}
+const handleDataOverview = () => {
+  console.log('点云：数据总览')
+}
+const handleRoadProject = () => {
+  console.log('点云：道路工程')
+}
+const handleFanBase = () => {
+  console.log('点云：风机基础')
+}
+const handleLiftingPlatform = () => {
+  console.log('点云：吊装平台')
+}
+const handleBoosterStation = () => {
+  console.log('点云：升压站')
+}
+
+
+
+
   let viewer            = null
   let currentPointCloud = null
   let shapeNode         = null
@@ -485,7 +555,7 @@
     viewer.setPointBudget(5_300_000)
     viewer.loadSettingsFromURL()
     viewer.setBackground('none')
-    viewer.scene.scene.background = new THREE.Color(0x69b1fa)
+    viewer.scene.scene.background = new THREE.Color(0x69b1f0)
   
     await getMountedData()
   })
@@ -570,4 +640,22 @@
   .select-btn :deep(.el-select__caret) {
     color: rgba(255, 255, 255, 0.6);
   }
+  .potree-page {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.potree-content {
+  height: calc(100vh - 80px);
+}
+
+.potree-head-wrapper {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9999;
+  width: 100%;
+  height: 80px;
+}
   </style>

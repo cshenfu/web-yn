@@ -50,6 +50,11 @@ const routes = [
         path: '/createProject',
         name: 'createProject',
         component: () => import('@/pages/project/createProject/index.vue')
+      },
+      {
+        path: '/designData',
+        name: 'designData',
+        component: () => import('@/pages/project/designData/index.vue')
       }
     ]
   },
