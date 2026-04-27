@@ -100,76 +100,76 @@ return '测试用户'
 })
 const menuList = computed(() => props.menus)
 const activeMenu = computed(() => {
-const projectManageRoutes = [
-  '/projectManage',
-  '/createProject',
-  '/designData',
-  '/constructionData'
-]
-if (props.activeKey) {
-  return props.activeKey
-}
-if (projectManageRoutes.includes(route.path)) {
-  return '/projectManage'
-}
-return route.path
+  const projectManageRoutes = [
+    '/projectManage',
+    '/createProject',
+    '/designData',
+    '/constructionData'
+  ]
+  if (props.activeKey) {
+    return props.activeKey
+  }
+  if (projectManageRoutes.includes(route.path)) {
+    return '/projectManage'
+  }
+  return route.path
 })
 const goHome = () => {
-if (props.mode === 'route') {
-  router.push('/cesium')
-}
+  if (props.mode === 'route') {
+    router.push('/cesium')
+  }
 }
 
 const goCesium = () => {
-if (window.history.state?.back) {
-  router.back()
-} else {
-  router.push('/cesium')
-}
+  if (window.history.state?.back) {
+    router.back()
+  } else {
+    router.push('/cesium')
+  }
 }
 
 const handleMenuClick = (item) => {
-if (props.mode === 'custom') {
-  emit('menu-click', item)
-  return
-}
-if (route.path === item.path) {
-  return
-}
-router.push(item.path)
+  if (props.mode === 'custom') {
+    emit('menu-click', item)
+    return
+  }
+  if (route.path === item.path) {
+    return
+  }
+  router.push(item.path)
 }
 
 // 清理本地登录信息
 const clearLoginStorage = () => {
-sessionStorage.removeItem('accessToken')
-sessionStorage.removeItem('refreshToken')
-sessionStorage.removeItem('userId')
-sessionStorage.removeItem('userName')
-localStorage.removeItem('token')
-localStorage.removeItem('userInfo')
+  sessionStorage.removeItem('accessToken')
+  sessionStorage.removeItem('refreshToken')
+  sessionStorage.removeItem('userId')
+  sessionStorage.removeItem('userName')
+  localStorage.removeItem('token')
+  localStorage.removeItem('userInfo')
 }
 
 const handleLogout = async () => {
-try {
-  await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  })
-} catch (error) {
-  return
-}
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+  } catch (error) {
+    return
+  }
 
-try {
-  await logout()
-  ElMessage.success('已退出登录')
-} catch (err) {
-  console.error('退出接口调用失败', err)
-  ElMessage.warning('退出接口异常，已清除本地登录信息')
-} finally {
-  clearLoginStorage()
-  router.replace('/login')
-}
+  try {
+    await logout()
+    ElMessage.success('已退出登录')
+  } catch (err) {
+    console.error('退出接口调用失败', err)
+    ElMessage.warning('退出接口异常，已清除本地登录信息')
+  } finally {
+    clearLoginStorage()
+    router.replace('/login')
+  }
 }
 </script>
 

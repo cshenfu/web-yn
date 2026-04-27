@@ -6,7 +6,7 @@
         @reset="handleReset"
       >
         <template #default="{ form }">
-          <el-form-item label="负责人">
+          <el-form-item>
             <el-select
               v-model="form.manager"
               placeholder="请选择负责人"
@@ -22,7 +22,7 @@
             </el-select>
           </el-form-item>
   
-          <el-form-item label="所属区域">
+          <el-form-item>
             <el-cascader
               v-model="form.areaCode"
               :options="areaCodeOptions"
@@ -35,7 +35,7 @@
             />
           </el-form-item>
   
-          <el-form-item label="项目名称">
+          <el-form-item>
             <el-input
               v-model="form.projectName"
               placeholder="请输入项目名称"

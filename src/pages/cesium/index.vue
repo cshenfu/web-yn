@@ -2,7 +2,8 @@
 import { onMounted, ref, onBeforeUnmount, shallowRef } from "vue";
 import { useRouter } from "vue-router";
 import { ArrowLeft } from "@element-plus/icons-vue";
-import * as Cesium from "cesium";
+// import * as Cesium from "cesium";
+const Cesium = window.Cesium
 // import CesiumTerrainProviderEdit from "@/utils/cesiumCtrl/flat/CesiumTerrainProviderEdit.js";
 
 const router = useRouter();

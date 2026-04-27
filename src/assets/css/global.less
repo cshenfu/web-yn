@@ -1,0 +1,17 @@
+/* 全局作用于所有可滚动元素 */
+* {
+    /* 启用滚动（必须，否则无滚动条可隐藏） */
+    // overflow: auto;
+    /* Firefox 标准：隐藏滚动条 */
+    scrollbar-width: none;
+    /* IE/旧Edge：隐藏滚动条 */
+    -ms-overflow-style: none;
+  }
+  
+  /* Chrome/Safari/新Edge（WebKit）：滚动条宽0+隐藏 */
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none; /* 更彻底隐藏 */
+    background: transparent;
+  }

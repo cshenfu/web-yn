@@ -1,13 +1,11 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import cesium from 'vite-plugin-cesium' // 你已安装
 import path from 'path'
 
 export default defineConfig({
   // 插件
   plugins: [
     vue(),
-    cesium() // Cesium 必须加
   ],
 
   // 路径别名（让你写 @ 就能直接指向 src）
@@ -27,30 +25,30 @@ export default defineConfig({
 
   // 打包构建优化（最重要！让项目运行更快）
   build: {
-    // 打包文件大小警告限制
     chunkSizeWarningLimit: 2000,
-
-    // 资源图片/字体转 base64 的大小上限
     assetsInlineLimit: 1024 * 512,
-
-    // JS/CSS 压缩
     minify: 'esbuild',
 
-    // 打包分块（关键优化！）
     rollupOptions: {
-      output: {
-        // 按第三方库分包，避免单个 js 过大
-        manualChunks: {
-          vue: ['vue', 'vue-router', 'pinia'],
-          elementPlus: ['element-plus'],
-          echarts: ['echarts'],
-          cesium: ['cesium'],
-          map: ['@turf/turf', 'proj4', 'three'],
-          utils: ['axios', 'lodash']
+        output: {
+            // 👇 Rolldown / Vite 8 必须用函数写法
+            manualChunks(id) {
+                if (!id.includes('node_modules')) return;
+
+                if (id.includes('vue-router') || id.includes('/pinia/') || /node_modules\/vue\//.test(id)) {
+                    return 'vue';
+                }
+                if (id.includes('element-plus')) return 'elementPlus';
+                if (id.includes('echarts')) return 'echarts';
+                if (id.includes('cesium')) return 'cesium';
+                if (id.includes('@turf') || id.includes('proj4') || id.includes('three')) {
+                    return 'map';
+                }
+                if (id.includes('axios') || id.includes('lodash')) return 'utils';
+            }
         }
-      }
     }
-  },
+},
 
   // CSS 预处理器（Less 优化）
   css: {

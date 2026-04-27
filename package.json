@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build:development": "cross-env NODE_ENV=development vite build --config vite.config.build.js --mode development",
+    "build:test": "cross-env NODE_ENV=development vite build --config vite.config.build.js --mode development",
+    "build": "cross-env NODE_ENV=production vite build --config vite.config.build.js",
     "preview": "vite preview"
   },
   "dependencies": {
     "@turf/turf": "^7.3.4",
     "axios": "^1.15.0",
     "cesium": "^1.140.0",
+    "cross-env": "^10.1.0",
     "echarts": "^6.0.0",
     "element-plus": "^2.13.7",
     "eslint": "^9.39.4",
@@ -26,9 +29,11 @@
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.5",
+    "esbuild": "^0.28.0",
     "less": "^4.6.4",
     "less-loader": "^12.3.2",
     "sass-embedded": "^1.99.0",
-    "vite": "^8.0.4"
+    "vite": "^8.0.4",
+    "vite-plugin-static-copy": "^4.1.0"
   }
 }
