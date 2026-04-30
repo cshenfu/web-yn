@@ -1,413 +1,372 @@
 <script setup>
-import { onMounted, ref, onBeforeUnmount, shallowRef } from "vue";
-import { useRouter } from "vue-router";
-import { ArrowLeft } from "@element-plus/icons-vue";
-// import * as Cesium from "cesium";
+import { onMounted, onBeforeUnmount, shallowRef, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowLeft, Close } from '@element-plus/icons-vue'
+
 const Cesium = window.Cesium
-// import CesiumTerrainProviderEdit from "@/utils/cesiumCtrl/flat/CesiumTerrainProviderEdit.js";
+const router = useRouter()
 
-const router = useRouter();
-// Cesium Ion Token（你自己的）
+defineOptions({ name: 'cesiumPage' })
+
+// ============ Ion Token ============
 Cesium.Ion.defaultAccessToken =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI1MjM0ZmUyZC1kYzdhLTRjYzEtYWRmYS0zNjk4YWJmMWIyODkiLCJpZCI6Mzg5NTY5LCJpYXQiOjE3NzA4MDgxODJ9.emdKJ6Weabv1v7Uitqb3-Ge-nMVQLCkAH62gjFAikww";
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiI1MjM0ZmUyZC1kYzdhLTRjYzEtYWRmYS0zNjk4YWJmMWIyODkiLCJpZCI6Mzg5NTY5LCJpYXQiOjE3NzA4MDgxODJ9.emdKJ6Weabv1v7Uitqb3-Ge-nMVQLCkAH62gjFAikww'
 
-onMounted(async () => {
-  init();
-});
+// ============ 常量 ============
+const TERRAIN_URL = 'http://172.16.12.155:9821/tiles/dem/'
+const MODEL_URI = '/models/fengche.gltf'
 
-
-const viewerRef = shallowRef(null);
-let clickHandler = null;
-let cameraMoveEndRemove = null;
-// 风机数据
-const windmillList = [
-  {
-    id: 1,
-    name: "风机1号",
-    code: "FJ-2025-0001",
-    lng: 103.58841,
-    lat: 23.60753,
-    address: "云南大黑山1号风机",
-    power: "2.5MW",
-    status: "正常运行",
-    manufacturer: "金风科技",
-    createTime: "2025-01-01",
-  },
-  {
-    id: 2,
-    name: "风机2号",
-    code: "FJ-2025-0002",
-    lng: 103.59141,
-    lat: 23.60953,
-    address: "云南大黑山2号风机",
-    power: "3.0MW",
-    status: "正常运行",
-    manufacturer: "金风科技",
-    createTime: "2025-01-02",
-  },
-];
-
-// 返回上一个页面
-const handleBack = () => {
-  if (window.history.state?.back) {
-    router.back();
-  } else {
-    router.push("/projectManage");
-  }
-};
-const printCameraView = () => {
-  const camera = viewer.camera
-  const cartographic = Cesium.Cartographic.fromCartesian(camera.position)
-
-  const longitude = Cesium.Math.toDegrees(cartographic.longitude)
-  const latitude = Cesium.Math.toDegrees(cartographic.latitude)
-  const height = cartographic.height
-
-  console.log('当前相机视角：', {
-    longitude,
-    latitude,
-    height,
-    heading: Cesium.Math.toDegrees(camera.heading),
-    pitch: Cesium.Math.toDegrees(camera.pitch),
-    roll: Cesium.Math.toDegrees(camera.roll),
-  })
-}
-// ==============================================
-// 初始化地图
-// ==============================================
-const init = async () => {
-  const viewer = new Cesium.Viewer("cesiumContainer", {
-    infoBox: true,
-    timeline: false,
-    animation: false,
-    baseLayerPicker: false,
-    sceneModePicker: false,
-    homeButton: false,
-    geocoder: false,
-    fullscreenButton: false,
-    navigationHelpButton: false,
-    selectionIndicator: false,
-
-    scene3DOnly: true,
-    shouldAnimate: false,
-    requestRenderMode: true,
-    maximumRenderTimeChange: Infinity,
-
-    contextOptions: {
-      webgl: {
-        antialias: false
-      }
-    }
-  });
-  bindInfoBoxButtonEvent(viewer)
-
-  viewerRef.value = viewer;
-  window.viewer = viewer;
-
-  viewer.cesiumWidget.creditContainer.style.display = "none";
-
-  viewer.scene.globe.show = true;
-  // viewer.scene.globe.baseColor = Cesium.Color.BLACK;
-  viewer.scene.globe.depthTestAgainstTerrain = true;
-
-  viewer.resolutionScale = 0.8;
-  viewer.scene.fxaa = false;
-  viewer.scene.highDynamicRange = false;
-  viewer.shadows = false;
-
-  if (viewer.scene.postProcessStages?.fxaa) {
-    viewer.scene.postProcessStages.fxaa.enabled = false;
-  }
-
-  if (viewer.scene.shadowMap) {
-    viewer.scene.shadowMap.enabled = false;
-  }
-
-  viewer.scene.sun.show = false;
-  viewer.scene.moon.show = false;
-  viewer.scene.skyBox.show = false;
-  viewer.scene.skyAtmosphere.show = false;
-
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(
-      103.58868034902508,
-      23.602723114671765,
-      2382.314470736449
-    ),
+const DEFAULT_CAMERA = {
+    destination: Cesium.Cartesian3.fromDegrees(103.58868034902508, 23.602723114671765, 2382.314470736449),
     orientation: {
-      heading: Cesium.Math.toRadians(4.332964074534646),
-      pitch: Cesium.Math.toRadians(-17.90244929106416),
-      roll: Cesium.Math.toRadians(0.0011679285317023628)
+        heading: Cesium.Math.toRadians(4.332964074534646),
+        pitch:   Cesium.Math.toRadians(-17.90244929106416),
+        roll:    Cesium.Math.toRadians(0.0011679285317023628)
     }
-  });
+}
 
-  bindModelClickEvent(viewer);
-  loadWindmillModels(viewer, windmillList);
+const windmillList = [
+    { id: 1, name: '风机1号', code: 'FJ-2025-0001', lng: 103.58841, lat: 23.60753, address: '云南大黑山1号风机', power: '2.5MW', status: '正常运行', manufacturer: '金风科技', createTime: '2025-01-01' },
+    { id: 2, name: '风机2号', code: 'FJ-2025-0002', lng: 103.59141, lat: 23.60953, address: '云南大黑山2号风机', power: '3.0MW', status: '正常运行', manufacturer: '金风科技', createTime: '2025-01-02' }
+]
 
-  viewer.scene.requestRender();
+// ============ 状态 ============
+const viewerRef = shallowRef(null)
+let clickHandler = null
+let lastSelected = null
 
-  try {
-    const terrainProvider = await Cesium.CesiumTerrainProvider.fromUrl(
-      "http://172.16.12.155:9821/tiles/dem/"
-    );
+// 👇 当前选中风机的信息（驱动右侧面板）
+const selectedWindmill = ref(null)
 
-    viewer.terrainProvider = terrainProvider;
-    viewer.scene.requestRender();
-  } catch (error) {
-    console.error("地形加载失败：", error);
-  }
-};
+// ============ Viewer 初始化 ============
+const createViewer = () => {
+    const viewer = new Cesium.Viewer('cesiumContainer', {
+        infoBox: false,             // 👈 关掉自带 InfoBox
+        selectionIndicator: false,  // 也顺手关掉绿框选中指示
+        timeline: false,
+        animation: false,
+        baseLayerPicker: false,
+        sceneModePicker: false,
+        homeButton: false,
+        geocoder: false,
+        fullscreenButton: false,
+        navigationHelpButton: false,
+        scene3DOnly: true,
+        shouldAnimate: false,
+        requestRenderMode: true,
+        maximumRenderTimeChange: Infinity,
+        contextOptions: { webgl: { antialias: false } }
+    })
 
+    viewer.cesiumWidget.creditContainer.style.display = 'none'
+    viewer.resolutionScale = 0.8
+    viewer.scene.fxaa = false
+    viewer.scene.highDynamicRange = false
+    viewer.shadows = false
+    viewer.scene.postProcessStages?.fxaa && (viewer.scene.postProcessStages.fxaa.enabled = false)
+    viewer.scene.shadowMap && (viewer.scene.shadowMap.enabled = false)
+    viewer.scene.globe.depthTestAgainstTerrain = true
 
+    viewer.scene.sun.show = false
+    viewer.scene.moon.show = false
+    viewer.scene.skyBox.show = false
+    viewer.scene.skyAtmosphere.show = false
 
+    viewer.camera.flyTo(DEFAULT_CAMERA)
+    return viewer
+}
 
+const loadTerrain = async (viewer) => {
+    try {
+        viewer.terrainProvider = await Cesium.CesiumTerrainProvider.fromUrl(TERRAIN_URL)
+        viewer.scene.requestRender()
+    } catch (e) {
+        console.error('地形加载失败：', e)
+    }
+}
 
+// ============ 风机模型 ============
+const loadWindmillModels = (viewer, list) => {
+    list.forEach(item => {
+        viewer.entities.add({
+            id: 'windmill_' + item.id,
+            name: '风机',
+            position: Cesium.Cartesian3.fromDegrees(item.lng, item.lat, 0),
+            model: {
+                uri: MODEL_URI,
+                scale: 20,
+                heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+                runAnimations: false
+            },
+            attr: item
+        })
+    })
+}
 
-// ==============================================
-// 极简稳版：直接贴地，不采样高度（推荐！）
-// ==============================================
-const loadWindmillModels = (viewer, dataList) => {
-  let firstEntity = null;
+// ============ 高亮 ============
+const setHighlight = (entity, on) => {
+    if (!entity?.model) return
+    entity.model.color = on ? Cesium.Color.fromCssColorString('#00bfff') : Cesium.Color.WHITE
+    entity.model.colorBlendAmount = on ? 0.8 : 0
+}
 
-  dataList.forEach((item) => {
-    const { lng, lat, id } = item;
-
-    const entity = viewer.entities.add({
-      id: "windmill_" + id,
-      name: "风机",
-      position: Cesium.Cartesian3.fromDegrees(lng, lat, 0),
-      model: {
-        uri: "/models/fengche.gltf",
-        scale: 20,
-        // 👇 关键：自动贴地，不需要查询地形高度
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-        runAnimations: false,
-      },
-      attr: item,
-    });
-    console.log(entity.model.runAnimations = true)
-    if (!firstEntity) firstEntity = entity;
-  });
-};
-
-// ==============================================
-// 风机点击高亮 + 弹窗+按钮跳转
-// ==============================================
-let lastSelectedEntity = null;
+// ============ 点击事件 ============
 const bindModelClickEvent = (viewer) => {
-  const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+    clickHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas)
+    clickHandler.setInputAction(({ position }) => {
+        const pick = viewer.scene.pick(position)
 
-  handler.setInputAction((movement) => {
-    const pick = viewer.scene.pick(movement.position);
+        // 取消上次高亮
+        setHighlight(lastSelected, false)
+        lastSelected = null
 
-    if (lastSelectedEntity) {
-      lastSelectedEntity.model.color = Cesium.Color.WHITE;
-      lastSelectedEntity.model.colorBlendAmount = 0.0;
-      lastSelectedEntity = null;
-    }
+        if (Cesium.defined(pick) && pick.id?.attr && pick.id.model) {
+            const entity = pick.id
+            setHighlight(entity, true)
+            lastSelected = entity
+            selectedWindmill.value = entity.attr   // 👈 驱动 Vue 面板
+        } else {
+            selectedWindmill.value = null          // 点空白处关闭面板
+        }
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
+}
 
-    if (Cesium.defined(pick) && pick.id) {
-      const entity = pick.id;
-      if (entity.model && entity.attr) {
-        entity.model.color = Cesium.Color.fromCssColorString("#00bfff");
-        entity.model.colorBlendAmount = 0.8;
-        lastSelectedEntity = entity;
+// ============ 面板事件 ============
+const closePanel = () => {
+    setHighlight(lastSelected, false)
+    lastSelected = null
+    selectedWindmill.value = null
+}
 
-        const a = entity.attr;
-        entity.description = `
-          <div style="padding:10px;line-height:22px;font-size:14px;">
-            <h3 style="margin:0 0 8px;color:#2f5299;">${a.name}</h3>
-            <div><b>编号：</b>${a.code}</div>
-            <div><b>位置：</b>${a.address}</div>
-            <div><b>功率：</b>${a.power}</div>
-            <div><b>状态：</b><span style="color:green">${a.status}</span></div>
-            <div><b>厂家：</b>${a.manufacturer}</div>
-            <button
-                class="windmill-detail-btn"
-                data-id="${a.id}"
-                data-name="${a.name}"
-                data-lng="${a.lng}"
-                data-lat="${a.lat}"
-                style="
-                  margin-top:12px;
-                  width:100%;
-                  height:32px;
-                  border:none;
-                  border-radius:4px;
-                  background:#1677ff;
-                  color:#fff;
-                  cursor:pointer;
-                  font-size:14px;
-                "
-              >
-                查看详情
-              </button>
-          </div>
-        `;
-        viewer.selectedEntity = entity;
-      }
-    }
-  }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
-};
-
-const bindInfoBoxButtonEvent = (viewer) => {
-  console.log(viewer)
-  const iframe = viewer.infoBox.frame
-
-  iframe.addEventListener('load', () => {
-    const iframeDocument = iframe.contentDocument
-
-    iframeDocument.addEventListener('click', (event) => {
-      const btn = event.target?.closest?.('.windmill-detail-btn')
-
-      if (!btn) return
-
-      router.push({
+const handleViewDetail = () => {
+    if (!selectedWindmill.value) return
+    const a = selectedWindmill.value
+    router.push({
         path: '/potree',
         query: {
-          windmillId: btn.dataset.id,
-          windmillName: btn.dataset.name,
-          lng: btn.dataset.lng,
-          lat: btn.dataset.lat
+            windmillId:   a.id,
+            windmillName: a.name,
+            lng:          a.lng,
+            lat:          a.lat
         }
-      })
     })
-  })
 }
 
-const unbindInfoBoxButtonEvent = () => {
-  document.removeEventListener('click', handleInfoBoxButtonClick)
+// ============ 返回 ============
+const handleBack = () => {
+    if (window.history.state?.back) router.back()
+    else router.push('/projectManage')
 }
 
-const handleInfoBoxButtonClick = (event) => {
-  const target = event.target
+// ============ 生命周期 ============
+onMounted(async () => {
+    const viewer = createViewer()
+    viewerRef.value = viewer
+    window.viewer = viewer
 
-  if (!target.classList.contains('windmill-detail-btn')) {
-    console.log("进来了")
-    return
-  }
+    bindModelClickEvent(viewer)
+    loadWindmillModels(viewer, windmillList)
+    viewer.scene.requestRender()
 
-  router.push({
-    path: '/potree',
-    query: {
-      windmillId: target.dataset.id,
-      windmillName: target.dataset.name,
-      lng: target.dataset.lng,
-      lat: target.dataset.lat
-    }
-  })
-}
-
+    await loadTerrain(viewer)
+})
 
 onBeforeUnmount(() => {
-  unbindInfoBoxButtonEvent()
-  if (cameraMoveEndRemove) {
-    cameraMoveEndRemove();
-    cameraMoveEndRemove = null;
-  }
+    clickHandler?.destroy()
+    clickHandler = null
+    lastSelected = null
+    selectedWindmill.value = null
 
-  if (clickHandler) {
-    clickHandler.destroy();
-    clickHandler = null;
-  }
-
-  const viewer = viewerRef.value;
-
-  if (viewer && !viewer.isDestroyed()) {
-    viewer.entities.removeAll();
-    viewer.destroy();
-  }
-
-  viewerRef.value = null;
-  window.viewer = null;
-});
+    const viewer = viewerRef.value
+    if (viewer && !viewer.isDestroyed()) {
+        viewer.entities.removeAll()
+        viewer.destroy()
+    }
+    viewerRef.value = null
+    window.viewer = null
+})
 </script>
 
 <template>
-  <el-container class="cesium-page">
-    <el-main>
-      <el-button
-        class="back-btn"
-        type="primary"
-        plain
-        @click="handleBack"
-      >
-        <el-icon>
-          <ArrowLeft />
-        </el-icon>
-        <span class="back-text">返回项目管理</span>
-      </el-button>
+    <el-container class="cesium-page">
+        <el-main>
+            <!-- 返回按钮 -->
+            <el-button class="back-btn" type="primary" plain @click="handleBack">
+                <el-icon><ArrowLeft /></el-icon>
+                <span class="back-text">返回项目管理</span>
+            </el-button>
 
-      <div id="cesiumContainer"></div>
-    </el-main>
-  </el-container>
+            <!-- 地图容器 -->
+            <div id="cesiumContainer"></div>
+
+            <!-- 右侧信息面板 -->
+            <transition name="panel-slide">
+                <aside v-if="selectedWindmill" class="info-panel">
+                    <header class="info-header">
+                        <h3 class="info-title">{{ selectedWindmill.name }}</h3>
+                        <el-icon class="info-close" @click="closePanel">
+                            <Close />
+                        </el-icon>
+                    </header>
+
+                    <div class="info-body">
+                        <div class="info-row">
+                            <span class="info-label">编号</span>
+                            <span class="info-value">{{ selectedWindmill.code }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">位置</span>
+                            <span class="info-value">{{ selectedWindmill.address }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">功率</span>
+                            <span class="info-value">{{ selectedWindmill.power }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">状态</span>
+                            <span class="info-value status-ok">{{ selectedWindmill.status }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">厂家</span>
+                            <span class="info-value">{{ selectedWindmill.manufacturer }}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-label">建档时间</span>
+                            <span class="info-value">{{ selectedWindmill.createTime }}</span>
+                        </div>
+                    </div>
+
+                    <footer class="info-footer">
+                        <el-button type="primary" class="detail-btn" @click="handleViewDetail">
+                            查看详情
+                        </el-button>
+                    </footer>
+                </aside>
+            </transition>
+        </el-main>
+    </el-container>
 </template>
 
 <style scoped>
-#cesiumContainer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-}
 .el-container { height: 100vh; }
 .el-main { padding: 0 !important; position: relative; }
+
+#cesiumContainer {
+    position: absolute;
+    inset: 0;
+}
+
+/* ============ 返回按钮 ============ */
 .back-btn {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 999;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  border-radius: 22px;
-  background: rgba(0, 0, 0, 0.42);
-  color: #ffffff;
-  cursor: pointer;
-  overflow: hidden;
-  /* display: flex;
-  align-items: center;
-  justify-content: flex-start; */
-  backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
-  transition: width 0.25s ease, background 0.25s ease, opacity 0.25s ease;
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    z-index: 999;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 22px;
+    background: rgba(0, 0, 0, 0.42);
+    color: #ffffff;
+    overflow: hidden;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    transition: width 0.25s ease, background 0.25s ease, padding 0.25s ease;
 }
-
 .back-btn:hover {
-  width: 136px;
-  background: rgba(0, 0, 0, 0.7);
-  padding: 0 10px 0 0;
+    width: 136px;
+    padding: 0 10px 0 0;
+    background: rgba(0, 0, 0, 0.7);
 }
-
-.back-icon {
-  width: 44px;
-  min-width: 44px;
-  font-size: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .back-text {
-  opacity: 0;
-  width: 0;
-  white-space: nowrap;
-  font-size: 14px;
-  line-height: 44px;
-  transform: translateX(-6px);
-  transition: opacity 0.2s ease, transform 0.2s ease, width 0.2s ease;
+    opacity: 0;
+    width: 0;
+    white-space: nowrap;
+    font-size: 14px;
+    line-height: 44px;
+    transform: translateX(-6px);
+    transition: opacity 0.2s ease, transform 0.2s ease, width 0.2s ease;
 }
-
 .back-btn:hover .back-text {
-  opacity: 1;
-  width: 76px;
-  transform: translateX(0);
+    opacity: 1;
+    width: 76px;
+    transform: translateX(0);
 }
-</style>
 
-<style>
-.cesium-infoBox { width: 340px !important; }
-.cesium-infoBox-title { background: #2f5299 !important; color: #fff !important; }
+/* ============ 右侧信息面板 ============ */
+.info-panel {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    z-index: 998;
+    width: 320px;
+    background: rgba(20, 30, 55, 0.88);
+    color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 6px 28px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(10px);
+    overflow: hidden;
+}
+
+.info-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: rgba(47, 82, 153, 0.95);
+}
+.info-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+.info-close {
+    font-size: 18px;
+    cursor: pointer;
+    opacity: 0.8;
+    transition: opacity 0.2s, transform 0.2s;
+}
+.info-close:hover {
+    opacity: 1;
+    transform: rotate(90deg);
+}
+
+.info-body {
+    padding: 14px 18px;
+    font-size: 14px;
+    line-height: 1.9;
+}
+.info-row {
+    display: flex;
+    gap: 12px;
+}
+.info-label {
+    flex: 0 0 64px;
+    color: rgba(255, 255, 255, 0.6);
+}
+.info-value {
+    flex: 1;
+    color: #ffffff;
+    word-break: break-all;
+}
+.status-ok { color: #67c23a; }
+
+.info-footer {
+    padding: 8px 16px 16px;
+}
+.detail-btn {
+    width: 100%;
+}
+
+/* ============ 进出场动画 ============ */
+.panel-slide-enter-from,
+.panel-slide-leave-to {
+    opacity: 0;
+    transform: translateX(20px);
+}
+.panel-slide-enter-active,
+.panel-slide-leave-active {
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
 </style>

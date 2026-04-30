@@ -346,12 +346,12 @@ const handleCurrentChange = (page) => {
 }
 
 const handleCreateProject = () => {
-  router.push('/createProject')
+  router.push('/projectManage/createProject')
 }
 
 const handleProjectSetting = (row) => {
   router.push({
-    path: '/createProject',
+    path: '/projectManage/createProject',
     query: {
       projectId: row.id,
       projectName: row.projectName
@@ -361,7 +361,7 @@ const handleProjectSetting = (row) => {
 
 const handleDesignData = (row) => {
   router.push({
-    path: '/designData',
+    path: '/projectManage/designData',
     query: {
       projectId: row.id,
       projectName: row.projectName
@@ -370,7 +370,13 @@ const handleDesignData = (row) => {
 }
 
 const handleConstructionData = (row) => {
-  console.log('施工数据：', row)
+  router.push({
+    path: '/projectManage/constructionData',
+    query: {
+      projectId: row.id,
+      projectName: row.projectName
+    }
+  })
 }
 
 const handleView = (row) => {

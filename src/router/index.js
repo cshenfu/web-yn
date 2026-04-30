@@ -47,14 +47,19 @@ const routes = [
         component: () => import('@/pages/project/reportGenerate/index.vue')
       },
       {
-        path: '/createProject',
+        path: '/projectManage/createProject',
         name: 'createProject',
         component: () => import('@/pages/project/createProject/index.vue')
       },
       {
-        path: '/designData',
+        path: '/projectManage/designData',
         name: 'designData',
         component: () => import('@/pages/project/designData/index.vue')
+      },
+      {
+        path: '/projectManage/constructionData',
+        name: 'constructionData',
+        component: () => import('@/pages/project/constructionData/index.vue')
       }
     ]
   },

@@ -101,10 +101,11 @@ return '测试用户'
 const menuList = computed(() => props.menus)
 const activeMenu = computed(() => {
   const projectManageRoutes = [
-    '/projectManage',
-    '/createProject',
-    '/designData',
-    '/constructionData'
+    '/projectManage/projectManage',
+    '/projectManage/createProject',
+    '/projectManage/designData',
+    '/projectManage/constructionData',
+
   ]
   if (props.activeKey) {
     return props.activeKey
