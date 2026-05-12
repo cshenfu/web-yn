@@ -6,12 +6,20 @@ import router from '@/router/index.js';
 // import { userStore } from '@/utils/store/module/userStore';
 
 export async function requestInterceptor(config) {
-    // console.log(config);
     config.headers = config.headers || {};
     config.headers['Authorization'] = sessionStorage.getItem('accessToken') || '';
-    config.headers['Content-Type'] = config.__isModifyHeader
-                    ? 'multipart/form-data'
-                    : 'application/json';
+
+    if (config.data instanceof FormData) {
+        // 清除所有层级的 Content-Type，让浏览器自动添加带 boundary 的值
+        delete config.headers['Content-Type'];
+        delete config.headers['content-type'];
+        if (config.headers.common) delete config.headers.common['Content-Type'];
+        if (config.headers.post)   delete config.headers.post['Content-Type'];
+    } else {
+        config.headers['Content-Type'] = config.__isModifyHeader
+            ? 'multipart/form-data'
+            : 'application/json';
+    }
 
     return config;
 }

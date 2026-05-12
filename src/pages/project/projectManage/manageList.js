@@ -5,7 +5,7 @@ export const projectTableColumns = [
     minWidth: 200
   },
   {
-    prop: 'location',
+    prop: 'address',
     label: '位置',
     minWidth: 160
   },
@@ -16,17 +16,17 @@ export const projectTableColumns = [
     slot: 'status'
   },
   {
-    prop: 'manager',
+    prop: 'managerName',
     label: '负责人',
     width: 120
   },
   {
-    prop: 'period',
+    prop: 'constructionPeriod',
     label: '施工周期',
     minWidth: 200
   },
   {
-    prop: 'createDate',
+    prop: 'formattedCreateTime',
     label: '创建日期',
     width: 150
   },

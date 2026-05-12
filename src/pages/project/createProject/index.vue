@@ -1,373 +1,654 @@
 <template>
-    <div class="create-project-page">
-      <TdMap
-        class="page-map"
-        map-type="satellite"
-        height="100%"
-      />
-  
-      <div
-        class="form-panel"
-        :class="{ collapsed: isCollapsed }"
-      >
-        <button class="collapse-btn" @click="toggleCollapse">
-          <el-icon>
-            <ArrowLeft v-if="!isCollapsed" />
-            <ArrowRight v-else />
-          </el-icon>
-        </button>
-  
-        <template v-if="!isCollapsed">
-          <div class="breadcrumb">
-            <span class="breadcrumb-link" @click="goProjectManage">
-              项目管理
-            </span>
-            <span class="separator">/</span>
-            <span>{{ pageTitle }}</span>
-          </div>
-  
-          <div class="form-wrapper">
-            <h2 class="form-title">{{ pageTitle }}</h2>
-  
-            <el-form
-              ref="formRef"
-              :model="formData"
-              :rules="formRules"
-              label-width="110px"
-            >
-              <el-form-item label="项目名称" prop="projectName">
-                <el-input
-                  v-model="formData.projectName"
-                  placeholder="请输入项目名称"
-                />
-              </el-form-item>
-  
-              <el-form-item label="施工工期" prop="constructionPeriod">
-                <el-date-picker
-                  v-model="formData.constructionPeriod"
-                  type="daterange"
-                  range-separator="至"
-                  start-placeholder="开始日期"
-                  end-placeholder="结束日期"
-                  value-format="YYYY-MM-DD"
-                  style="width: 100%"
-                />
-              </el-form-item>
-  
-              <el-form-item label="项目负责人" required>
-                <div class="manager-row">
-                  <el-form-item prop="managerName">
-                    <el-input
-                      v-model="formData.managerName"
-                      placeholder="负责人姓名"
-                    />
-                  </el-form-item>
-  
-                  <el-form-item prop="managerPhone">
-                    <el-input
-                      v-model="formData.managerPhone"
-                      placeholder="负责人手机号"
-                    />
-                  </el-form-item>
-                </div>
-              </el-form-item>
-  
-              <el-form-item label="场区范围" prop="areaRange">
-                <el-button type="primary" plain @click="handleUploadArea">
-                  上传场区范围数据
-                </el-button>
-                <span v-if="formData.areaRange" class="upload-tip">
-                  已选择
-                </span>
-              </el-form-item>
-  
-              <el-form-item label="风机坐标" prop="fanCoordinate">
-                <el-button type="primary" plain @click="handleUploadFan">
-                  上传风机坐标数据
-                </el-button>
-                <span v-if="formData.fanCoordinate" class="upload-tip">
-                  已选择
-                </span>
-              </el-form-item>
-  
-              <el-form-item label="项目状态" required>
-                <div class="status-time-row">
-                    <el-form-item prop="projectStatus">
-                    <el-select
-                        v-model="formData.projectStatus"
-                        placeholder="请选择项目状态"
-                        style="width: 100%"
-                    >
-                        <el-option label="待启动" value="待启动" />
-                        <el-option label="施工中" value="施工中" />
-                        <el-option label="停工中" value="停工中" />
-                        <el-option label="已完工" value="已完工" />
-                    </el-select>
-                    </el-form-item>
+  <div class="create-project-page">
+    <TdMap class="page-map" map-type="satellite" height="100%" />
+    <div class="form-panel" :class="{ collapsed: isCollapsed }">
+      <button class="collapse-btn" @click="toggleCollapse">
+        <el-icon>
+          <ArrowLeft v-if="!isCollapsed" />
+          <ArrowRight v-else />
+        </el-icon>
+      </button>
 
-                    <el-form-item prop="timeValue">
-                    <el-date-picker
-                        v-model="formData.timeValue"
-                        type="datetime"
-                        placeholder="请选择时间"
-                        value-format="YYYY-MM-DD HH:mm:ss"
-                        style="width: 100%"
-                    />
-                    </el-form-item>
-                </div>
-               </el-form-item>
-  
-              <el-form-item label="项目简介" prop="projectDesc">
-                <el-input
-                  v-model="formData.projectDesc"
-                  type="textarea"
-                  :rows="4"
-                  placeholder="请输入项目简介"
-                />
-              </el-form-item>
-  
-              <div class="form-actions">
-                <el-button @click="handleCancel">取消</el-button>
-                <el-button type="primary" @click="handleSave">
-                  保存
-                </el-button>
+      <template v-if="!isCollapsed">
+        <div class="breadcrumb">
+          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+          <span class="separator">/</span>
+          <span>{{ pageTitle }}</span>
+        </div>
+
+        <div class="form-wrapper">
+          <h2 class="form-title">{{ pageTitle }}</h2>
+
+          <el-form
+            ref="formRef"
+            :model="formData"
+            :rules="formRules"
+            label-width="110px"
+          >
+            <el-form-item label="项目名称" prop="projectName">
+              <el-input
+                v-model="formData.projectName"
+                placeholder="请输入项目名称"
+              />
+            </el-form-item>
+
+            <el-form-item label="施工工期" prop="constructionPeriod">
+              <el-date-picker
+                v-model="formData.constructionPeriod"
+                type="daterange"
+                range-separator="至"
+                start-placeholder="开始日期"
+                end-placeholder="结束日期"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+              />
+            </el-form-item>
+
+            <el-form-item label="项目负责人" required>
+              <div class="manager-row">
+                <el-form-item prop="managerName">
+                  <el-input
+                    v-model="formData.managerName"
+                    placeholder="负责人姓名"
+                  />
+                </el-form-item>
+                <el-form-item prop="managerPhone">
+                  <el-input
+                    v-model="formData.managerPhone"
+                    placeholder="负责人手机号"
+                  />
+                </el-form-item>
               </div>
-            </el-form>
-          </div>
-        </template>
-      </div>
+            </el-form-item>
+
+            <!-- 场区范围 -->
+            <el-form-item label="场区范围" prop="areaRangeFile">
+              <OmniUploader
+                v-model="formData.areaRangeFile"
+                accept=".kml,.kmz"
+                biz-type="AREA_RANGE"
+                hint="支持 kml/kmz 格式，上传后自动识别所属地区"
+                button-text="上传场区范围数据"
+                :user-name="userName"
+                :show-progress="true"
+                @success="handleAreaRangeUploadSuccess"
+                @error="handleUploadError"
+              />
+            </el-form-item>
+
+            <!-- 自动识别的省市区（只读展示） -->
+            <el-form-item v-if="formData.province" label="所属地区">
+              <span class="region-text">
+                {{ formData.province }} {{ formData.city }} {{ formData.district }}
+              </span>
+            </el-form-item>
+
+            <!-- 风机坐标 -->
+            <el-form-item label="风机坐标" prop="fanCoordinateFile">
+              <OmniUploader
+                v-model="formData.fanCoordinateFile"
+                accept=".kml"
+                biz-type="FAN_COORDINATE"
+                hint="支持 kml 格式"
+                button-text="上传风机坐标数据"
+                :user-name="userName"
+                :show-progress="true"
+                @success="handleFanCoordinateUploadSuccess"
+                @error="handleUploadError"
+              />
+            </el-form-item>
+
+            <el-form-item label="项目状态" required>
+              <div class="status-time-row">
+                <el-form-item prop="status">
+                  <el-select
+                    v-model="formData.status"
+                    placeholder="请选择项目状态"
+                    style="width: 100%"
+                  >
+                    <el-option
+                      v-for="item in statusOptions"
+                      :key="item.value"
+                      :label="item.label"
+                      :value="item.value"
+                    />
+                  </el-select>
+                </el-form-item>
+                <el-form-item prop="projectDate">
+                  <el-date-picker
+                    v-model="formData.projectDate"
+                    type="date"
+                    placeholder="请选择时间"
+                    value-format="YYYY-MM-DD"
+                    style="width: 100%"
+                  />
+                </el-form-item>
+              </div>
+            </el-form-item>
+
+            <el-form-item label="项目简介" prop="description">
+              <el-input
+                v-model="formData.description"
+                type="textarea"
+                :rows="4"
+                placeholder="请输入项目简介"
+              />
+            </el-form-item>
+
+            <div class="form-actions">
+              <el-button @click="handleCancel">取消</el-button>
+              <el-button type="primary" :loading="saving" @click="handleSave">
+                保存
+              </el-button>
+            </div>
+          </el-form>
+        </div>
+      </template>
     </div>
-  </template>
-  
-  <script setup>
-  import { computed, reactive, ref } from 'vue'
-  import { useRoute, useRouter } from 'vue-router'
-  import { ElMessage } from 'element-plus'
-  import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import TdMap from '@/pages/tdMap/index.vue'
-  
-  defineOptions({
-    name: 'createProject'
-  })
-  
-  const route = useRoute()
-  const router = useRouter()
-  
-  const formRef = ref(null)
-  const isCollapsed = ref(false)
-  
-  const isEdit = computed(() => Boolean(route.query.projectId))
-  
-  const pageTitle = computed(() => {
-    if (isEdit.value) {
-      return route.query.projectName || '项目详情'
+  </div>
+</template>
+
+<script setup>
+import { computed, reactive, ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import TdMap from '@/pages/tdMap/index.vue'
+import OmniUploader from '@/components/upload/Upload.vue'
+import * as projectApi from '@/api/modules/project'
+import * as uploadApi from '@/api/modules/upload'
+import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
+import { getRegionFromParsedData } from '@/utils/geoUtils'
+
+defineOptions({ name: 'createProject' })
+
+const route  = useRoute()
+const router = useRouter()
+
+const userName = sessionStorage.getItem('userName')
+
+// ─── 状态 ────────────────────────────────────────────────
+const formRef    = ref(null)
+const isCollapsed = ref(false)
+const saving      = ref(false)
+const loadingDetail = ref(false) // 详情加载状态
+
+// ─── 计算属性 ─────────────────────────────────────────────
+const isEdit    = computed(() => Boolean(route.query.projectId))
+const pageTitle = computed(() =>
+  isEdit.value ? (route.query.projectName || '项目详情') : '创建项目'
+)
+
+// ─── 枚举 ─────────────────────────────────────────────────
+const statusOptions = [
+  { value: 'PENDING',     label: '待启动' },
+  { value: 'IN_PROGRESS', label: '施工中' },
+  { value: 'SUSPENDED',   label: '暂停中' },
+  { value: 'COMPLETED',   label: '已完工' },
+]
+
+// fileType 字符串 → 后端整数映射
+const FILE_TYPE_MAP = {
+  AREA_RANGE:     1,
+  FAN_COORDINATE: 2,
+}
+
+// ─── 表单数据 ──────────────────────────────────────────────
+const formData = reactive({
+  projectName:       route.query.projectName || '',
+  constructionPeriod: [],   // UI 用，提交时拆成 startDate/endDate
+  managerName:       '',
+  managerPhone:      '',
+  managerId:         null,
+  areaRangeFile:     null,  // OmniUploader 的 fileDto
+  fanCoordinateFile: null,  // OmniUploader 的 fileDto
+  status:            '',
+  projectDate:       '',
+  description:       '',
+
+  // 解析后数据（地图展示用）
+  areaRangeParsedData:    null,
+  fanCoordinateParsedData: null,
+
+  // 地理信息（上传场区文件后自动回填）
+  province:     '',   // 省名称（仅展示）
+  city:         '',   // 市名称（仅展示）
+  district:     '',   // 区名称（仅展示）
+  provinceCode: '',   // 省行政区划码（提交给后端）
+  cityCode:     '',   // 市行政区划码（提交给后端）
+  districtCode: '',   // 区行政区划码（提交给后端）
+  longitude:    null,
+  latitude:     null,
+  address:      '',
+  projectLocalPath: '',
+})
+
+// ─── 表单校验规则 ──────────────────────────────────────────
+const formRules = {
+  projectName: [
+    { required: true, message: '请输入项目名称', trigger: 'blur' },
+  ],
+  constructionPeriod: [
+    { required: true, message: '请选择施工工期', trigger: 'change' },
+  ],
+  managerName: [
+    { required: true, message: '请输入负责人姓名', trigger: 'blur' },
+  ],
+  managerPhone: [
+    { required: true, message: '请输入负责人手机号', trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
+  ],
+  areaRangeFile: [
+    { required: true, message: '请上传场区范围数据', trigger: 'change' },
+  ],
+  fanCoordinateFile: [
+    { required: true, message: '请上传风机坐标数据', trigger: 'change' },
+  ],
+  status: [
+    { required: true, message: '请选择项目状态', trigger: 'change' },
+  ],
+  projectDate: [
+    { required: true, message: '请选择时间', trigger: 'change' },
+  ],
+}
+
+// ─── 导航 ──────────────────────────────────────────────────
+const toggleCollapse  = () => { isCollapsed.value = !isCollapsed.value }
+const goProjectManage = () => router.push('/projectManage')
+const handleCancel    = () => router.push('/projectManage')
+
+// ─── 上传回调 ──────────────────────────────────────────────
+
+// 场区范围上传成功
+const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
+  console.log(originalFile)
+  // ✅ 修复：上传成功后立即清除表单项的红色校验
+  formRef.value?.clearValidate('areaRangeFile')
+
+  const ext = originalFile.name.split('.').pop().toLowerCase()
+  let parsedData = null
+
+  try {
+    if (ext === 'kml')      parsedData = await parseKml(originalFile)
+    else if (ext === 'kmz') parsedData = await parseKmz(originalFile)
+  } catch (err) {
+    ElMessage.warning(`文件解析失败: ${err.message}，但文件已上传成功`)
+    return
+  }
+
+  if (!parsedData) return
+  formData.areaRangeParsedData = parsedData
+  displayAreaRangeOnMap(parsedData)
+  ElMessage.success(`场区范围解析完成，共 ${parsedData.features.length} 个要素`)
+
+  try {
+    const region = await getRegionFromParsedData(parsedData)
+    formData.province     = region.province
+    formData.city         = region.city
+    formData.district     = region.district
+    formData.provinceCode = region.provinceCode
+    formData.cityCode     = region.cityCode
+    formData.districtCode = region.districtCode
+    formData.longitude    = region.longitude
+    formData.latitude     = region.latitude
+    formData.address      = region.province + region.city + region.district
+    ElMessage.success(`已自动识别地区：${region.province} ${region.city} ${region.district}`)
+  } catch (err) {
+    console.warn('地区识别失败:', err)
+    ElMessage.warning('地区自动识别失败，请手动填写')
+  }
+}
+
+// 风机坐标上传成功
+const handleFanCoordinateUploadSuccess = async (fileDto, originalFile) => {
+  // ✅ 修复：上传成功后立即清除表单项的红色校验
+  formRef.value?.clearValidate('fanCoordinateFile')
+
+  let parsedData = null
+  try {
+    parsedData = await parseXlsx(originalFile)
+  } catch (err) {
+    ElMessage.warning(`文件解析失败: ${err.message}，但文件已上传成功`)
+    return
+  }
+
+  formData.fanCoordinateParsedData = parsedData
+  const requiredHeaders = ['风机编号', '经度', '纬度']
+  const hasRequired = requiredHeaders.some(h => parsedData.headers.includes(h))
+  if (!hasRequired) ElMessage.warning('文件格式建议包含：风机编号、经度、纬度等字段')
+  else ElMessage.success(`风机坐标解析完成，共 ${parsedData.rows.length} 条数据`)
+  displayFanPointsOnMap(parsedData)
+}
+
+/**
+ * 上传失败
+ */
+const handleUploadError = (error, file) => {
+  ElMessage.error(`文件 ${file.name} 上传失败: ${error.message}`)
+}
+
+// ─── 地图展示（TODO：接入 TdMap ref） ──────────────────────
+const displayAreaRangeOnMap = (parsedData) => {
+  console.log('展示场区范围:', parsedData)
+  // mapRef.value?.addPolygons(parsedData.polygons)
+}
+
+const displayFanPointsOnMap = (parsedData) => {
+  const points = (parsedData.rows || [])
+    .map(row => ({
+      name: row['风机编号'] || row['name'] || '未知',
+      lng:  parseFloat(row['经度'] || row['longitude'] || 0),
+      lat:  parseFloat(row['纬度'] || row['latitude']  || 0),
+    }))
+    .filter(p => !isNaN(p.lng) && !isNaN(p.lat) && p.lng !== 0)
+
+  console.log('展示风机坐标，共', points.length, '个点')
+  // mapRef.value?.addMarkers(points)
+}
+
+// ─── 加载项目详情 ────────────────────────
+const getProjectDetail = async () => {
+  const projectId = route.query.projectId
+  if (!projectId) return
+
+  loadingDetail.value = true
+  try {
+    const res = await projectApi.getProjectDetail(projectId)
+    if (res.code !== 200) {
+      ElMessage.error(res.msg || '获取项目详情失败')
+      return
     }
-  
-    return '创建项目'
-  })
-  
-  const formData = reactive({
-    projectName: route.query.projectName || '',
-    constructionPeriod: [],
-    managerName: '',
-    managerPhone: '',
-    areaRange: '',
-    fanCoordinate: '',
-    projectStatus: '',
-    timeValue: '',
-    projectDesc: ''
-  })
-  
-  const formRules = {
-    projectName: [
-      { required: true, message: '请输入项目名称', trigger: 'blur' }
-    ],
-    constructionPeriod: [
-      { required: true, message: '请选择施工工期', trigger: 'change' }
-    ],
-    managerName: [
-      { required: true, message: '请输入负责人姓名', trigger: 'blur' }
-    ],
-    managerPhone: [
-      { required: true, message: '请输入负责人手机号', trigger: 'blur' },
-      {
-        pattern: /^1[3-9]\d{9}$/,
-        message: '请输入正确的手机号',
-        trigger: 'blur'
+    const data = res.data
+
+    // 日期数组格式化 [2026,5,1] → 2026-05-01
+    const formatDateArray = (dateArr) => {
+      if (!dateArr || !Array.isArray(dateArr)) return ''
+      const [year, month, day] = dateArr
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    }
+
+    const startDate = formatDateArray(data.startDate)
+    const endDate = formatDateArray(data.endDate)
+    const statusDate = formatDateArray(data.statusStartDate)
+
+    // 基础表单回填
+    formData.projectName = data.projectName || ''
+    formData.constructionPeriod = [startDate, endDate]
+    formData.managerName = data.managerName || ''
+    formData.managerPhone = data.managerPhone || ''
+    formData.managerId = data.managerId || null
+    formData.status = data.status || ''
+    formData.projectDate = statusDate || ''
+    formData.description = data.description || ''
+    formData.projectLocalPath = data.projectLocalPath || ''
+    formData.address = data.address || ''
+    formData.longitude = data.longitude
+    formData.latitude = data.latitude
+
+    // 行政区划码
+    formData.provinceCode = data.province || ''
+    formData.cityCode = data.city || ''
+    formData.districtCode = data.district || ''
+
+    // --- ✅ 最终版：编辑回显 → 获取URL → 转File → 调用原有解析方法（不报错）---
+    if (data.fileList && data.fileList.length > 0) {
+      for (const file of data.fileList) {
+        try {
+          // 1. 获取临时URL
+          const urlRes = await uploadApi.getTempUrl(file.filePath)
+          const fileUrl = urlRes.data || ''
+
+          // 2. 构建DTO并回填
+          const fileDto = {
+            fileType: file.fileType === 1 ? 'AREA_RANGE' : 'FAN_COORDINATE',
+            fileName: file.fileName + '.' + file.fileSuffix,
+            filePath: file.filePath,
+            url: fileUrl,
+          }
+
+          if (file.fileType === 1) {
+            formData.areaRangeFile = fileDto
+          } else if (file.fileType === 2) {
+            formData.fanCoordinateFile = fileDto
+          }
+
+          // 3. 通过URL获取真实文件 → 传给解析方法（不报错）
+          const response = await fetch(fileUrl)
+          const blob = await response.blob()
+          const realFile = new File([blob], fileDto.fileName, { type: blob.type })
+
+          // 4. 调用你原来的上传成功方法（完全一样，不报错）
+          if (file.fileType === 1) {
+            await handleAreaRangeUploadSuccess(fileDto, realFile)
+          }
+          if (file.fileType === 2) {
+            await handleFanCoordinateUploadSuccess(fileDto, realFile)
+          }
+
+        } catch (err) {
+          console.warn('编辑回显文件解析失败：', err)
+        }
       }
-    ],
-    areaRange: [
-      { required: true, message: '请上传场区范围数据', trigger: 'change' }
-    ],
-    fanCoordinate: [
-      { required: true, message: '请上传风机坐标数据', trigger: 'change' }
-    ],
-    projectStatus: [
-      { required: true, message: '请选择项目状态', trigger: 'change' }
-    ],
-    timeValue: [
-      { required: true, message: '请选择时间', trigger: 'change' }
-    ]
+    }
+
+    ElMessage.success('项目数据加载成功')
+  } catch (e) {
+    console.error('获取项目详情失败：', e)
+    ElMessage.error('获取项目详情失败，请重试')
+  } finally {
+    loadingDetail.value = false
   }
-  
-  const toggleCollapse = () => {
-    isCollapsed.value = !isCollapsed.value
+}
+
+// ─── 提交 ──────────────────────────────────────────────────
+
+/**
+ * 将 OmniUploader fileDto 转换为后端 ProjectFileDTO 格式
+ */
+const toProjectFileDTO = (fileDto) => {
+  if (!fileDto) return null
+
+  const dotIndex  = fileDto.fileName.lastIndexOf('.')
+  const fileSuffix = dotIndex !== -1 ? fileDto.fileName.slice(dotIndex + 1) : ''
+  const fileName   = dotIndex !== -1 ? fileDto.fileName.slice(0, dotIndex) : fileDto.fileName
+
+  return {
+    filePath:   fileDto.filePath,
+    fileSuffix,
+    fileName,
+    fileType: FILE_TYPE_MAP[fileDto.fileType] ?? 0,
   }
-  
-  const goProjectManage = () => {
-    router.push('/projectManage')
+}
+
+/**
+ * 组装提交 payload
+ */
+const buildPayload = () => {
+  const [startDate = '', endDate = ''] = formData.constructionPeriod || []
+  const userId = sessionStorage.getItem('userId')
+  const files = [
+    toProjectFileDTO(formData.areaRangeFile),
+    toProjectFileDTO(formData.fanCoordinateFile),
+  ].filter(Boolean)
+
+  return {
+    id: route.query.projectId || undefined, // 编辑时带上ID
+    projectName:      formData.projectName,
+    projectLocalPath: formData.projectLocalPath || '',
+    province:         formData.provinceCode     || '',
+    city:             formData.cityCode         || '',
+    district:         formData.districtCode     || '',
+    address:          formData.address          || '',
+    longitude:        formData.longitude,
+    latitude:         formData.latitude,
+    startDate,
+    endDate,
+    managerId:    userId,
+    managerName:  formData.managerName,
+    managerPhone: formData.managerPhone,
+    description:  formData.description  || '',
+    status:       formData.status,
+    projectDate:  formData.projectDate  || '',
+    files,
   }
-  
-  const handleUploadArea = () => {
-    formData.areaRange = 'mock-area-range'
-    formRef.value?.validateField('areaRange')
-    ElMessage.success('已选择场区范围数据')
-  }
-  
-  const handleUploadFan = () => {
-    formData.fanCoordinate = 'mock-fan-coordinate'
-    formRef.value?.validateField('fanCoordinate')
-    ElMessage.success('已选择风机坐标数据')
-  }
-  
-  const handleCancel = () => {
-    router.push('/projectManage')
-  }
-  
-  const handleSave = async () => {
+}
+
+/**
+ * 保存项目
+ */
+const handleSave = async () => {
+  try {
     await formRef.value.validate()
-  
-    console.log('创建/编辑项目参数：', {
-      projectId: route.query.projectId,
-      ...formData
-    })
-  
+  } catch {
+    return
+  }
+
+  const payload = buildPayload()
+  console.log('提交参数:', JSON.stringify(payload, null, 2),payload)
+
+  saving.value = true
+  try {
+    // 编辑 / 新建 自动判断
+    if (isEdit.value) {
+      await projectApi.updateProject(payload)
+    } else {
+      await projectApi.createProject(payload)
+    }
+    
     ElMessage.success(isEdit.value ? '项目保存成功' : '项目创建成功')
     router.push('/projectManage')
+  } catch (e) {
+    console.error('保存失败:', e)
+    ElMessage.error(e?.message || '保存失败，请重试')
+  } finally {
+    saving.value = false
   }
-  </script>
-  
-  <style scoped>
-  .create-project-page {
-    position: relative;
-    width: 100%;
-    height: calc(100vh - 80px);
-    overflow: hidden;
-    background: #f5f7fb;
-  }
-  
-  .page-map {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-  }
-  
-  .form-panel {
-    position: absolute;
-    left: 0;
-    top: 0;
-    z-index: 20;
-    width: 50%;
-    height: 100%;
-    background: rgba(255, 255, 255, 0.96);
-    box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-    transition: transform 0.25s ease;
-    box-sizing: border-box;
-  }
-  
-  .form-panel.collapsed {
-    transform: translateX(calc(-100% + 0px));
-  }
-  
-  .collapse-btn {
-    position: absolute;
-    right: -28px;
-    top: 50%;
-    z-index: 30;
-    width: 28px;
-    height: 56px;
-    border: none;
-    border-radius: 0 28px 28px 0;
-    background: #ffffff;
-    color: #409eff;
-    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-    cursor: pointer;
-    transform: translateY(-50%);
-  }
-  
-  .breadcrumb {
-    height: 52px;
-    padding: 0 28px;
-    display: flex;
-    align-items: center;
-    font-size: 14px;
-    color: #606266;
-    /* border-bottom: 1px solid #ebeef5; */
-    box-sizing: border-box;
-  }
-  
-  .breadcrumb-link {
-    color: #acacac;
-    cursor: pointer;
-    &:hover{
-        color: black;
-    }
-  }
-  
-  .separator {
-    margin: 0 8px;
-    color: #c0c4cc;
-  }
-  
-  .form-wrapper {
-    width: 72%;
-    max-width: 620px;
-    min-width: 460px;
-    margin: 36px auto 0;
-  }
-  
-  .form-title {
-    margin: 0 0 28px;
-    text-align: center;
-    font-size: 22px;
-    font-weight: 600;
-    color: #303133;
-  }
-  
-  .manager-row {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  
-  .manager-row :deep(.el-form-item) {
-    margin-bottom: 0;
-  }
-  
-  .upload-tip {
-    margin-left: 12px;
-    font-size: 13px;
-    color: #67c23a;
-  }
-  
-  .form-actions {
-    margin-top: 34px;
-    display: flex;
-    justify-content: center;
-    gap: 16px;
-  }
+}
 
-  .status-time-row {
+// ─── 初始化 ─────────────────────────────────────────────────
+onMounted(async () => {
+  // 编辑模式：自动加载详情
+  if (isEdit.value) {
+    await getProjectDetail()
+  }
+})
+</script>
+
+<style scoped>
+/* 样式保持不变 */
+.create-project-page {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 80px);
+  overflow: hidden;
+  background: #f5f7fb;
+}
+
+.page-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.form-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 50%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
+  transition: transform 0.25s ease;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.form-panel.collapsed {
+  transform: translateX(calc(-100% + 0px));
+}
+
+.collapse-btn {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  z-index: 30;
+  width: 28px;
+  height: 56px;
+  border: none;
+  border-radius: 0 28px 28px 0;
+  background: #ffffff;
+  color: #409eff;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.breadcrumb {
+  flex: 0 0 52px; 
+  height: 52px;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: #606266;
+  box-sizing: border-box;
+}
+
+.breadcrumb-link {
+  color: #acacac;
+  cursor: pointer;
+}
+.breadcrumb-link:hover { color: black; }
+
+.separator {
+  margin: 0 8px;
+  color: #c0c4cc;
+}
+
+.form-wrapper {
+  flex: 1;
+  overflow-y: auto;
+  width: 72%;
+  max-width: 620px;
+  min-width: 460px;
+  margin: 0 auto;
+  padding: 36px 0 24px;
+}
+
+.form-title {
+  margin: 0 0 28px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.manager-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.manager-row :deep(.el-form-item) { margin-bottom: 0; }
+
+.form-actions {
+  margin-top: 34px;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+.status-time-row {
   width: 100%;
   display: grid;
   grid-template-columns: 180px 1fr;
   gap: 12px;
 }
 
-.status-time-row :deep(.el-form-item) {
-  margin-bottom: 0;
-}
-  </style>
+.status-time-row :deep(.el-form-item) { margin-bottom: 0; }
+</style>

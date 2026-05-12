@@ -169,7 +169,7 @@ const handleBoosterStation = () => {
   const panelLoading  = ref(false)
   const currentZone   = ref(null)
   
-  const pointCloudPath = ref('http://172.16.14.94:7979/clouds/demo/cloud.js')
+  const pointCloudPath = ref('http://172.16.13.146:7979/clouds/demo/cloud.js')
   const pointCloudName = ref('lion')
   const pointCloudShp  = ref('http://172.16.14.94:7979/clouds/testz.shp')
   const pointArr  = ref(null)
@@ -514,7 +514,7 @@ const handleBoosterStation = () => {
     if (!viewer || !pointCloudPath.value) return
     if (currentPointCloud) unloadPointCloud()
   
-    Potree.loadPointCloud('http://172.16.14.94:7979/clouds/newafter/cloud.js', pointCloudName.value, async e => {
+    Potree.loadPointCloud('http://172.16.13.146:7979/clouds/newafter/cloud.js', pointCloudName.value, async e => {
       currentPointCloud = e.pointcloud
       viewer.scene.addPointCloud(currentPointCloud)
       const mat = currentPointCloud.material
@@ -522,11 +522,11 @@ const handleBoosterStation = () => {
       mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
   
       const loader = new Potree.ShapefileZLoader(THREE)
-      shpResult = await loader.load(pointCloudShp.value)
-      const coord = shpResult.features[0].geometry.coordinates
-      polygonPoints = Array.isArray(coord[0][0]) ? coord[0] : coord
-      pointArr.value = polygonPoints
-      sceneGroundZ = extractGroundZ(polygonPoints)
+      // shpResult = await loader.load(pointCloudShp.value)
+      // const coord = shpResult.features[0].geometry.coordinates
+      // polygonPoints = Array.isArray(coord[0][0]) ? coord[0] : coord
+      // pointArr.value = polygonPoints
+      // sceneGroundZ = extractGroundZ(polygonPoints)
       viewer.fitToScreen()
   
       if (selectedIndicator.value && tiffArr.value) {

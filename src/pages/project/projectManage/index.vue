@@ -13,16 +13,16 @@
             clearable
             style="width: 160px"
           >
-            <el-option label="待启动" value="pending" />
-            <el-option label="施工中" value="running" />
-            <el-option label="停工中" value="stopped" />
-            <el-option label="已完工" value="finished" />
+            <el-option label="待启动" value="PENDING" />
+            <el-option label="施工中" value="IN_PROGRESS" />
+            <el-option label="暂停中" value="SUSPENDED" />
+            <el-option label="已完工" value="COMPLETED" />
           </el-select>
         </el-form-item>
 
-        <el-form-item >
+        <el-form-item>
           <el-select
-            v-model="form.manager"
+            v-model="form.managerId"
             placeholder="请选择负责人"
             clearable
             style="width: 160px"
@@ -36,7 +36,7 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item >
+        <el-form-item>
           <el-cascader
             v-model="form.areaCode"
             :options="areaCodeOptions"
@@ -61,7 +61,7 @@
           />
         </el-form-item>
 
-        <el-form-item >
+        <el-form-item>
           <el-input
             v-model="form.projectName"
             placeholder="请输入项目名称"
@@ -74,9 +74,7 @@
 
       <template #actions>
         <el-button type="primary" @click="handleCreateProject">
-          <el-icon>
-            <Plus />
-          </el-icon>
+          <el-icon><Plus /></el-icon>
           <span>新建项目</span>
         </el-button>
       </template>
@@ -85,6 +83,7 @@
     <div class="table-card">
       <el-table
         :data="projectList"
+        :loading="loading"
         stripe
         style="width: 100%"
       >
@@ -101,10 +100,7 @@
         >
           <template #default="{ row }">
             <template v-if="column.slot === 'status'">
-              <el-tag
-                :type="statusMap[row.status]?.type"
-                effect="light"
-              >
+              <el-tag :type="statusMap[row.status]?.type" effect="light">
                 {{ statusMap[row.status]?.label || '-' }}
               </el-tag>
             </template>
@@ -119,10 +115,20 @@
               <el-button link type="primary" @click="handleConstructionData(row)">
                 施工数据
               </el-button>
-              <el-button link type="primary" @click="handleView(row)" v-if="row.status === 'running'||row.status === 'finished'">
+              <el-button
+                v-if="row.status === 'IN_PROGRESS' || row.status === 'COMPLETED'"
+                link
+                type="primary"
+                @click="handleView(row)"
+              >
                 可视化分析
               </el-button>
-              <el-button link type="primary" @click="computedTrack(row)" v-if="row.status === 'running'||row.status === 'finished'">
+              <el-button
+                v-if="row.status === 'IN_PROGRESS' || row.status === 'COMPLETED'"
+                link
+                type="primary"
+                @click="computedTrack(row)"
+              >
                 计算追踪
               </el-button>
               <el-button link type="danger" @click="deletProject(row)">
@@ -154,177 +160,131 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SearchBar from '@/components/SearchBar/index.vue'
 import { projectTableColumns } from './manageList'
-import { getProvince } from '@/api/modules/base';
-defineOptions({
-  name: 'projectManage'
-})
+import { getProvince } from '@/api/modules/base'
+import * as api from '@/api/modules/project'
 
-const route = useRoute()
+defineOptions({ name: 'projectManage' })
+
 const router = useRouter()
-const searchParams = ref({
-  status: '',
-  manager: '',
-  areaCode: [],
-  createDate: [],
-  projectName: ''
-})
+
+// ─── 状态 ──────────────────────────────────────────────────
+const loading = ref(false)
+const projectList = ref([])
+const areaCodeOptions = ref([])
+const managerOptions = ref([])  // TODO: 接入负责人接口后替换
 
 const pageInfo = ref({
   pageNum: 1,
   pageSize: 10,
-  total: 0
+  total: 0,
 })
 
-const statusMap = {
-  pending: {
-    label: '待启动',
-    type: 'info'
-  },
-  running: {
-    label: '施工中',
-    type: 'primary'
-  },
-  stopped: {
-    label: '停工中',
-    type: 'danger'
-  },
-  finished: {
-    label: '已完工',
-    type: 'success'
-  }
-}
+const searchParams = ref({
+  status:      '',
+  managerId:   '',
+  areaCode:    [],  // cascader 返回数组，如 ['530000', '532500', '532502']
+  createDate:  [],  // ['2026-05-01', '2026-05-31']
+  projectName: '',
+})
 
-const managerOptions = ref([
-  { label: '张三', value: '张三' },
-  { label: '李四', value: '李四' },
-  { label: '王五', value: '王五' }
-])
+// ─── 枚举 ──────────────────────────────────────────────────
+const statusMap = {
+  PENDING:     { label: '待启动', type: 'info'    },
+  IN_PROGRESS: { label: '施工中', type: 'primary' },
+  SUSPENDED:   { label: '暂停中', type: 'warning' },
+  COMPLETED:   { label: '已完工', type: 'success' },
+}
 
 const areaCascaderProps = {
-  label: 'regionName',
-  value: 'regionCode',
-  children: 'subList',
+  label:         'regionName',
+  value:         'regionCode',
+  children:      'subList',
   checkStrictly: true,
-  emitPath: true
+  emitPath:      true,
 }
 
-const areaCodeOptions = ref([])
+// ─── 工具函数 ───────────────────────────────────────────────
 
-const allProjectList = ref([
-  {
-    id: 1,
-    projectName: '湖北武汉风电场一期项目',
-    location: '湖北武汉',
-    areaCode: '420100',
-    status: 'running',
-    manager: '张三',
-    period: '2026-04-01 至 2026-08-30',
-    createDate: '2026-04-18'
-  },
-  {
-    id: 2,
-    projectName: '内蒙古包头风电施工项目',
-    location: '内蒙古包头',
-    areaCode: '150200',
-    status: 'pending',
-    manager: '李四',
-    period: '2026-05-01 至 2026-10-30',
-    createDate: '2026-04-15'
-  },
-  {
-    id: 3,
-    projectName: '甘肃酒泉风电场建设项目',
-    location: '甘肃酒泉',
-    areaCode: '620900',
-    status: 'stopped',
-    manager: '王五',
-    period: '2026-03-01 至 2026-09-30',
-    createDate: '2026-04-10'
-  },
-  {
-    id: 4,
-    projectName: '湖北武汉风电场二期项目',
-    location: '湖北武汉',
-    areaCode: '420100',
-    status: 'finished',
-    manager: '张三',
-    period: '2025-08-01 至 2026-03-30',
-    createDate: '2026-01-20'
+/**
+ * 从 cascader 数组中分别提取省/市/区 code
+ * ['530000', '532500', '532502'] → { province, city, district }
+ */
+const parseAreaCode = (areaCode = []) => ({
+  province: areaCode[0] || '',
+  city:     areaCode[1] || '',
+  district: areaCode[2] || '',
+})
+
+/**
+ * 日期字符串转时间戳（结束日期取当天 23:59:59）
+ */
+const toTimestamp = (dateStr, isEnd = false) => {
+  if (!dateStr) return ''
+  const date = new Date(dateStr)
+  if (isEnd) {
+    date.setHours(23, 59, 59, 999)
   }
-])
+  return date.getTime()
+}
 
-const projectList = ref([])
+// ─── 数据获取 ───────────────────────────────────────────────
 
-// 获取区域数据
-const getAreaData = async() => {
+const getAreaData = async () => {
   try {
-    const res = await getProvince();
+    const res = await getProvince()
     if (res.code === 200) {
-        areaCodeData.value = res.data?.subList;
-        areaCodeOptions.value =res.data?.subList;
+      areaCodeOptions.value = res.data?.subList || []
     }
-} catch (e) {
-    console.log(e);
-}
-}
-const getSelectedAreaCode = () => {
-  const areaCode = searchParams.value.areaCode || []
-  return areaCode.length ? areaCode[areaCode.length - 1] : ''
+  } catch (e) {
+    console.error('获取区域数据失败:', e)
+  }
 }
 
-const getProjectList = () => {
+const getProjectList = async () => {
   const params = searchParams.value
+  const { province, city, district } = parseAreaCode(params.areaCode)
 
   const query = {
-    status: params.status,
-    manager: params.manager,
-    areaCode: getSelectedAreaCode(),
-    projectName: params.projectName,
-    startDate: params.createDate?.[0] || '',
-    endDate: params.createDate?.[1] || '',
-    pageNum: pageInfo.value.pageNum,
-    pageSize: pageInfo.value.pageSize
+    pageNo:          pageInfo.value.pageNum,
+    pageSize:        pageInfo.value.pageSize,
+    projectName:     params.projectName || undefined,
+    status:          params.status      || undefined,
+    managerId:       params.managerId   || undefined,
+    province:        province           || undefined,
+    city:            city               || undefined,
+    district:        district           || undefined,
+    createTimeStart: toTimestamp(params.createDate?.[0])        || undefined,
+    createTimeEnd:   toTimestamp(params.createDate?.[1], true)  || undefined,
   }
+
+  // 去掉值为 undefined 的字段
+  Object.keys(query).forEach(k => query[k] === undefined && delete query[k])
 
   console.log('请求接口参数：', query)
 
-  let list = [...allProjectList.value]
-
-  if (query.status) {
-    list = list.filter((item) => item.status === query.status)
+  loading.value = true
+  try {
+    const res = await api.getProjectPage(query)
+    if (res.code === 200) {
+      projectList.value = res.data?.list  || []
+      pageInfo.value.total = res.data?.total || 0
+    } else {
+      ElMessage.error(res.msg || '获取列表失败')
+    }
+  } catch (e) {
+    console.error('获取项目列表失败:', e)
+    ElMessage.error('获取列表失败，请重试')
+  } finally {
+    loading.value = false
   }
-
-  if (query.manager) {
-    list = list.filter((item) => item.manager === query.manager)
-  }
-
-  if (query.areaCode) {
-    list = list.filter((item) => item.areaCode === query.areaCode)
-  }
-
-  if (query.projectName) {
-    list = list.filter((item) => item.projectName.includes(query.projectName))
-  }
-
-  if (query.startDate && query.endDate) {
-    list = list.filter((item) => {
-      return item.createDate >= query.startDate && item.createDate <= query.endDate
-    })
-  }
-
-  pageInfo.value.total = list.length
-
-  const start = (pageInfo.value.pageNum - 1) * pageInfo.value.pageSize
-  const end = start + pageInfo.value.pageSize
-
-  projectList.value = list.slice(start, end)
 }
 
+// ─── 搜索 / 分页 ────────────────────────────────────────────
 const handleSearch = () => {
   pageInfo.value.pageNum = 1
   getProjectList()
@@ -332,11 +292,12 @@ const handleSearch = () => {
 
 const handleReset = () => {
   pageInfo.value.pageNum = 1
+  getProjectList()
 }
 
 const handleSizeChange = (size) => {
   pageInfo.value.pageSize = size
-  pageInfo.value.pageNum = 1
+  pageInfo.value.pageNum  = 1
   getProjectList()
 }
 
@@ -345,37 +306,29 @@ const handleCurrentChange = (page) => {
   getProjectList()
 }
 
+// ─── 操作按钮 ───────────────────────────────────────────────
 const handleCreateProject = () => {
   router.push('/projectManage/createProject')
 }
 
 const handleProjectSetting = (row) => {
   router.push({
-    path: '/projectManage/createProject',
-    query: {
-      projectId: row.id,
-      projectName: row.projectName
-    }
+    path:  '/projectManage/createProject',
+    query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
 const handleDesignData = (row) => {
   router.push({
-    path: '/projectManage/designData',
-    query: {
-      projectId: row.id,
-      projectName: row.projectName
-    }
+    path:  '/projectManage/designData',
+    query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
 const handleConstructionData = (row) => {
   router.push({
-    path: '/projectManage/constructionData',
-    query: {
-      projectId: row.id,
-      projectName: row.projectName
-    }
+    path:  '/projectManage/constructionData',
+    query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
@@ -384,14 +337,15 @@ const handleView = (row) => {
 }
 
 const computedTrack = (row) => {
-  console.log("计算追踪")
+  console.log('计算追踪', row)
 }
 
 const deletProject = (row) => {
-  console.log("删除项目")
+  console.log('删除项目', row)
 }
 
-onMounted(async() => {
+// ─── 初始化 ─────────────────────────────────────────────────
+onMounted(async () => {
   await getAreaData()
   getProjectList()
 })
@@ -421,6 +375,10 @@ onMounted(async() => {
 
 :deep(.el-button .el-icon) {
   margin-right: 4px;
+}
+
+:deep(.el-form--inline .el-form-item) {
+  margin-right: 10px;
 }
 
 :deep(.operation-column .cell) {
