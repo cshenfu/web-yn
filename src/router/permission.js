@@ -6,7 +6,7 @@ export function setupRouterGuard(router) {
 
     // 已登录访问登录页，直接去 cesium
     if (token && to.path === '/login') {
-      next('/cesium')
+      next('/projectManage')
       return
     }
 

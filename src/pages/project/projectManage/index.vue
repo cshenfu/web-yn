@@ -84,7 +84,6 @@
       <el-table
         :data="projectList"
         :loading="loading"
-        stripe
         style="width: 100%"
       >
         <el-table-column
@@ -333,7 +332,7 @@ const handleConstructionData = (row) => {
 }
 
 const handleView = (row) => {
-  router.push('/cesium')
+  router.push('/potree')
 }
 
 const computedTrack = (row) => {
@@ -359,18 +358,17 @@ onMounted(async () => {
   box-sizing: border-box;
 }
 
-.table-card {
-  margin-top: 16px;
-  padding: 20px;
-  background: #ffffff;
-  border-radius: 8px;
-  box-sizing: border-box;
-}
+
 
 .pagination-wrapper {
   margin-top: 20px;
   display: flex;
   justify-content: flex-end;
+}
+:deep(.el-tag){
+  width: 60px;
+  height: 24px;
+  border-radius: 12px;
 }
 
 :deep(.el-button .el-icon) {

@@ -110,7 +110,7 @@
   .project-overview-page {
     position: relative;
     width: 100%;
-    height: calc(100vh - 80px);
+    height: calc(100vh - 72px);
     overflow: hidden;
     background: #f5f7fb;
   }

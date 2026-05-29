@@ -38,7 +38,7 @@ export async function responseInterceptor(response, val) {
                 removeLoading();
                 // console.log('没有登录，跳转到登录页');
                 // 确实是没有登录
-                router.push('/wh/login');
+                router.push('/login');
             }
             return false;
         }

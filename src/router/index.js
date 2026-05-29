@@ -75,6 +75,6 @@ const router = createRouter({
   routes
 })
 
-setupRouterGuard(router)
+// setupRouterGuard(router)
 
 export default router

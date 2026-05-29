@@ -77,7 +77,7 @@ const handleReset = () => {
   width: 100%;
   padding: 16px 20px;
   background: #ffffff;
-  border-radius: 8px;
+  border-radius: 8px 8px 0 0;
   box-sizing: border-box;
 }
 

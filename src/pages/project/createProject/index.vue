@@ -72,6 +72,7 @@
                 :user-name="userName"
                 :show-progress="true"
                 @success="handleAreaRangeUploadSuccess"
+                @remove="handleAreaRangeRemove"
                 @error="handleUploadError"
               />
             </el-form-item>
@@ -87,12 +88,13 @@
             <el-form-item label="风机坐标" prop="fanCoordinateFile">
               <OmniUploader
                 v-model="formData.fanCoordinateFile"
-                accept=".kml"
+                accept=".kml,.kmz"
                 biz-type="FAN_COORDINATE"
-                hint="支持 kml 格式"
+                hint="支持 kml/kmz 格式，需先上传场区范围"
                 button-text="上传风机坐标数据"
                 :user-name="userName"
                 :show-progress="true"
+                :disabled="!formData.areaRangeFile"
                 @success="handleFanCoordinateUploadSuccess"
                 @error="handleUploadError"
               />
@@ -159,6 +161,7 @@ import * as projectApi from '@/api/modules/project'
 import * as uploadApi from '@/api/modules/upload'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
 import { getRegionFromParsedData } from '@/utils/geoUtils'
+import { validateFanPointsInArea } from '@/utils/geoValidation'
 
 defineOptions({ name: 'createProject' })
 
@@ -259,10 +262,7 @@ const handleCancel    = () => router.push('/projectManage')
 
 // ─── 上传回调 ──────────────────────────────────────────────
 
-// 场区范围上传成功
 const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
-  console.log(originalFile)
-  // ✅ 修复：上传成功后立即清除表单项的红色校验
   formRef.value?.clearValidate('areaRangeFile')
 
   const ext = originalFile.name.split('.').pop().toLowerCase()
@@ -281,6 +281,26 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
   displayAreaRangeOnMap(parsedData)
   ElMessage.success(`场区范围解析完成，共 ${parsedData.features.length} 个要素`)
 
+  // ✅ 如果已有风机数据，自动重新校验
+  if (formData.fanCoordinateParsedData) {
+    const result = validateFanPointsInArea(parsedData, formData.fanCoordinateParsedData)
+    if (result.valid) {
+      ElMessage.success(`原有 ${result.total} 个风机点位已通过新场区范围验证 ✓`)
+    } else {
+      // 校验失败：清空风机数据，要求重新上传
+      formData.fanCoordinateFile       = null
+      formData.fanCoordinateParsedData = null
+      const preview = result.outsidePoints.slice(0, 3).join('、')
+      const more    = result.outsidePoints.length > 3
+        ? `等 ${result.outsidePoints.length} 个点位` : ''
+        ElMessage.error({
+          message: `风机点位校验失败：${preview}${more} 不在新场区范围内，请重新上传风机坐标文件`,
+          duration: 6000,
+        })
+    }
+  }
+
+  // 识别地区
   try {
     const region = await getRegionFromParsedData(parsedData)
     formData.province     = region.province
@@ -299,25 +319,65 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
   }
 }
 
+// 场区范围删除
+const handleAreaRangeRemove = () => {
+  // 清空自动识别的地区信息
+  formData.province     = ''
+  formData.city         = ''
+  formData.district     = ''
+  formData.provinceCode = ''
+  formData.cityCode     = ''
+  formData.districtCode = ''
+  formData.longitude    = null
+  formData.latitude     = null
+  formData.address      = ''
+  formData.areaRangeParsedData = null
+
+  // 注意：fanCoordinateParsedData 保留，等重新上传场区后自动重校验
+  // 但把 fanCoordinateFile（表单显示）也一起清掉，避免用户误以为已验证通过
+  // 如果业务允许保留文件名显示，可注释下面两行
+  formData.fanCoordinateFile = null
+  formData.fanCoordinateParsedData = null
+}
+
 // 风机坐标上传成功
 const handleFanCoordinateUploadSuccess = async (fileDto, originalFile) => {
-  // ✅ 修复：上传成功后立即清除表单项的红色校验
   formRef.value?.clearValidate('fanCoordinateFile')
 
+  const ext = originalFile.name.split('.').pop().toLowerCase()
   let parsedData = null
   try {
-    parsedData = await parseXlsx(originalFile)
+    if (ext === 'kml')      parsedData = await parseKml(originalFile)
+    else if (ext === 'kmz') parsedData = await parseKmz(originalFile)
   } catch (err) {
     ElMessage.warning(`文件解析失败: ${err.message}，但文件已上传成功`)
     return
   }
 
+  if (!parsedData) return
+
+  // ✅ 校验风机点位是否都在场区范围内
+  if (formData.areaRangeParsedData) {
+    const result = validateFanPointsInArea(formData.areaRangeParsedData, parsedData)
+    console.log(result)
+    if (!result.valid) {
+      // 校验失败：清空刚上传的文件，阻止写入表单
+      formData.fanCoordinateFile = null
+      const preview = result.outsidePoints.slice(0, 3).join('、')
+      const more    = result.outsidePoints.length > 3
+        ? `等共 ${result.outsidePoints.length} 个点位` : ''
+      // ✅ 正确写法
+      ElMessage.error({
+        message: `上传失败：${preview}${more} 不在场区范围内，请检查后重新上传`,
+        duration: 6000,
+      })
+      return
+    }
+  }
+
+  // 校验通过，保存解析数据
   formData.fanCoordinateParsedData = parsedData
-  const requiredHeaders = ['风机编号', '经度', '纬度']
-  const hasRequired = requiredHeaders.some(h => parsedData.headers.includes(h))
-  if (!hasRequired) ElMessage.warning('文件格式建议包含：风机编号、经度、纬度等字段')
-  else ElMessage.success(`风机坐标解析完成，共 ${parsedData.rows.length} 条数据`)
-  displayFanPointsOnMap(parsedData)
+  ElMessage.success(`风机坐标校验通过，共 ${parsedData.features.filter(f => f.type === 'Point').length} 个点位`)
 }
 
 /**

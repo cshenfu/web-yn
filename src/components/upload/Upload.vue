@@ -15,6 +15,8 @@
         :size="size"
         :loading="uploading"
         :icon="UploadFilled"
+        :disabled="disabled"
+        :title="disabled ? '请先上传场区范围文件' : ''"
         @click="triggerFileSelect"
       >
         {{ buttonText }}
@@ -107,9 +109,13 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
 });
 
-const emit = defineEmits(["update:modelValue", "success", "error"]);
+const emit = defineEmits(["update:modelValue", "success", "error", 'remove']);
 
 // 计算实际使用的用户名
 const effectiveUserName = computed(() => {
@@ -131,11 +137,12 @@ const errorMsg = ref("");
 /**
  * 触发文件选择
  */
-const triggerFileSelect = () => {
-  if (inputRef.value) {
-    inputRef.value.click();
+ const triggerFileSelect = () => {
+    if (props.disabled) return
+    if (inputRef.value) {
+      inputRef.value.click()
+    }
   }
-};
 
 /**
  * 验证文件扩展名
@@ -340,12 +347,13 @@ const objectKey = await getObjectKey(file);  // ← 加上 file 参数
 /**
  * 移除已上传的文件
  */
-const handleRemove = () => {
-  emit("update:modelValue", null);
-  errorMsg.value = "";
-  uploadProgress.value = 0;
-  ElMessage.info("已移除文件");
-};
+ const handleRemove = () => {
+  emit('update:modelValue', null)
+  emit('remove')              // ← 新增，父组件可监听此事件做额外清理
+  errorMsg.value = ''
+  uploadProgress.value = 0
+  ElMessage.info('已移除文件')
+}
 
 // 暴露方法供父组件调用
 defineExpose({

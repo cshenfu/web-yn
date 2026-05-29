@@ -153,7 +153,7 @@
     width: 100%;
     border-collapse: collapse;
     color: #303133;
-    font-size: 13px;
+    font-size: 12px;
   }
   
   .earthwork-table th,
@@ -167,7 +167,7 @@
     background: #f5f7fa;
     color: #606266;
     font-weight: 600;
-    font-size: 13px;
+    font-size: 12px;
   }
   
   .earthwork-table tbody tr:hover td {
@@ -188,7 +188,7 @@
   
   .result-cell {
     font-weight: 700;
-    font-size: 13px;
+    font-size: 12px;
   }
   
   .result-cell.pass {

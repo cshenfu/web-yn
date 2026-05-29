@@ -57,7 +57,6 @@
       <div class="table-card">
         <el-table
           :data="reportList"
-          stripe
           style="width: 100%"
         >
           <el-table-column
@@ -384,13 +383,6 @@
     color: #303133;
   }
   
-  .table-card {
-    margin-top: 16px;
-    padding: 20px;
-    background: #ffffff;
-    border-radius: 8px;
-    box-sizing: border-box;
-  }
   
   .pagination-wrapper {
     margin-top: 20px;
