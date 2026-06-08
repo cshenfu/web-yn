@@ -485,7 +485,7 @@ const loadPointCloud = () => {
   if (!viewer || !pointCloudPath.value) return
   if (currentPointCloud) unloadPointCloud()
 
-  Potree.loadPointCloud('http://172.16.13.146:7979/clouds/newafter/cloud.js', pointCloudName.value, async e => {
+  Potree.loadPointCloud('https://twin.wh-ge.com/clouds/newafter/cloud.js', pointCloudName.value, async e => {
     currentPointCloud = e.pointcloud
     viewer.scene.addPointCloud(currentPointCloud)
     const mat = currentPointCloud.material

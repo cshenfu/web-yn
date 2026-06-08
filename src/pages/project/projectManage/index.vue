@@ -52,11 +52,11 @@
         <el-form-item label="创建日期">
           <el-date-picker
             v-model="form.createDate"
-            type="daterange"
+            type="datetimerange"
             range-separator="至"
             start-placeholder="开始日期"
             end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD HH:mm:ss"
             style="width: 260px"
           />
         </el-form-item>
@@ -223,12 +223,8 @@ const parseAreaCode = (areaCode = []) => ({
  * 日期字符串转时间戳（结束日期取当天 23:59:59）
  */
 const toTimestamp = (dateStr, isEnd = false) => {
-  if (!dateStr) return ''
   const date = new Date(dateStr)
-  if (isEnd) {
-    date.setHours(23, 59, 59, 999)
-  }
-  return date.getTime()
+  return Math.floor(date.getTime() / 1000)
 }
 
 // ─── 数据获取 ───────────────────────────────────────────────
@@ -257,8 +253,8 @@ const getProjectList = async () => {
     province:        province           || undefined,
     city:            city               || undefined,
     district:        district           || undefined,
-    createTimeStart: toTimestamp(params.createDate?.[0])        || undefined,
-    createTimeEnd:   toTimestamp(params.createDate?.[1], true)  || undefined,
+    createTimeStart: params.createDate?.[0]       || undefined,
+    createTimeEnd:   params.createDate?.[1] || undefined,
   }
 
   // 去掉值为 undefined 的字段

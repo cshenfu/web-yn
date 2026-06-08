@@ -162,12 +162,13 @@ import * as uploadApi from '@/api/modules/upload'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
 import { getRegionFromParsedData } from '@/utils/geoUtils'
 import { validateFanPointsInArea } from '@/utils/geoValidation'
-
+import * as turf from '@turf/turf';
 defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
-
+const areaContent = ref(null)
+const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
 
 // ─── 状态 ────────────────────────────────────────────────
@@ -255,6 +256,32 @@ const formRules = {
   ],
 }
 
+//-----抽稀区域-----------------------------------------------
+const thinningCoordinate = (pointList) => {
+  if (!pointList || pointList.length <= 50) return pointList; // 点数少不抽稀
+  
+  try {
+    // 转 turf 多边形格式
+    const coords = pointList.map(p => [p.lng, p.lat]);
+    const polygon = turf.polygon([coords]);
+
+    // 抽稀（tolerance 越大删得越多，0.00005 是最优平衡）
+    const simplified = turf.simplify(polygon, {
+      tolerance: 0.00005,
+      highQuality: false
+    });
+
+    // 转回原始结构
+    return simplified.geometry.coordinates[0].map(coord => ({
+      lng: coord[0],
+      lat: coord[1]
+    }));
+  } catch (e) {
+    console.warn('坐标抽稀失败，使用原始数据', e);
+    return pointList;
+  }
+};
+
 // ─── 导航 ──────────────────────────────────────────────────
 const toggleCollapse  = () => { isCollapsed.value = !isCollapsed.value }
 const goProjectManage = () => router.push('/projectManage')
@@ -275,9 +302,11 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
     ElMessage.warning(`文件解析失败: ${err.message}，但文件已上传成功`)
     return
   }
-
+  console.log(parsedData)
   if (!parsedData) return
   formData.areaRangeParsedData = parsedData
+  areaContent.value = JSON.stringify(thinningCoordinate(parsedData.features[0].coordinates))
+  console.log(areaContent.value)
   displayAreaRangeOnMap(parsedData)
   ElMessage.success(`场区范围解析完成，共 ${parsedData.features.length} 个要素`)
 
@@ -312,7 +341,6 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
     formData.longitude    = region.longitude
     formData.latitude     = region.latitude
     formData.address      = region.province + region.city + region.district
-    ElMessage.success(`已自动识别地区：${region.province} ${region.city} ${region.district}`)
   } catch (err) {
     console.warn('地区识别失败:', err)
     ElMessage.warning('地区自动识别失败，请手动填写')
@@ -374,9 +402,11 @@ const handleFanCoordinateUploadSuccess = async (fileDto, originalFile) => {
       return
     }
   }
-
+  console.log(parsedData)
   // 校验通过，保存解析数据
   formData.fanCoordinateParsedData = parsedData
+  fjContent.value = JSON.stringify(parsedData.features)
+  console.log(fjContent.value)
   ElMessage.success(`风机坐标校验通过，共 ${parsedData.features.filter(f => f.type === 'Point').length} 个点位`)
 }
 
@@ -550,6 +580,8 @@ const buildPayload = () => {
     status:       formData.status,
     projectDate:  formData.projectDate  || '',
     files,
+    areaContent: areaContent.value,
+    fjContent:   fjContent.value
   }
 }
 
