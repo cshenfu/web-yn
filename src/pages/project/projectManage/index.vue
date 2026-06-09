@@ -7,31 +7,23 @@
     >
       <template #default="{ form }">
         <el-form-item>
-          <el-select
-            v-model="form.status"
-            placeholder="请选择项目状态"
-            clearable
-            style="width: 160px"
-          >
-            <el-option label="待启动" value="PENDING" />
-            <el-option label="施工中" value="IN_PROGRESS" />
-            <el-option label="暂停中" value="SUSPENDED" />
-            <el-option label="已完工" value="COMPLETED" />
+          <el-select v-model="form.status" placeholder="请选择项目状态" clearable style="width: 160px">
+            <el-option
+              v-for="item in statusOptions"
+              :key="item.code"
+              :label="item.desc"
+              :value="item.code"
+            />
           </el-select>
         </el-form-item>
 
         <el-form-item>
-          <el-select
-            v-model="form.managerId"
-            placeholder="请选择负责人"
-            clearable
-            style="width: 160px"
-          >
+          <el-select v-model="form.managerId" placeholder="请选择负责人" clearable style="width: 160px">
             <el-option
               v-for="item in managerOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
+              :key="item.managerId"
+              :label="item.managerName"
+              :value="item.managerId"
             />
           </el-select>
         </el-form-item>
@@ -175,8 +167,22 @@ const router = useRouter()
 const loading = ref(false)
 const projectList = ref([])
 const areaCodeOptions = ref([])
-const managerOptions = ref([])  // TODO: 接入负责人接口后替换
-
+const statusOptions  = ref([])
+const managerOptions = ref([])
+const getManageInfo = async () => {
+  try {
+    const res = await api.getProjectQueryOptions({
+      needManagerList: true,
+      needStatusList:  true,
+    })
+    if (res.code === 200) {
+      statusOptions.value  = res.data?.statusList  || []
+      managerOptions.value = res.data?.managerList || []
+    }
+  } catch (err) {
+    console.error('获取筛选选项失败:', err)
+  }
+}
 const pageInfo = ref({
   pageNum: 1,
   pageSize: 10,
@@ -341,6 +347,7 @@ const deletProject = (row) => {
 
 // ─── 初始化 ─────────────────────────────────────────────────
 onMounted(async () => {
+  await getManageInfo()
   await getAreaData()
   getProjectList()
 })
