@@ -1,17 +1,33 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
+// 新增导入
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 export default defineConfig({
   // 插件
   plugins: [
     vue(),
+    // 新增node垫片，专门解决aws-sdk v3 node内置模块报错
+    nodePolyfills({
+      include: ['.debuglog', 'util', 'stream', 'crypto', 'buffer', 'path', 'events'],
+      globals: {
+        process: true,
+        Buffer: true,
+        global: true
+      },
+      protocolImports: true
+    })
   ],
 
   // 路径别名（让你写 @ 就能直接指向 src）
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src')
+      '@': path.resolve(__dirname, 'src'),
+      // 修复.debuglog 找不到核心报错
+      '.debuglog': 'util',
+      // aws-sdk v3 指定浏览器运行时，不走node环境
+      './runtimeConfig': './runtimeConfig.browser'
     }
   },
 
@@ -30,6 +46,8 @@ export default defineConfig({
     minify: 'esbuild',
 
     rollupOptions: {
+        // 清空external，防止把node模块外部化
+        external: [],
         output: {
             // 👇 Rolldown / Vite 8 必须用函数写法
             manualChunks(id) {
@@ -45,10 +63,12 @@ export default defineConfig({
                     return 'map';
                 }
                 if (id.includes('axios') || id.includes('lodash')) return 'utils';
+                // 把aws相关单独分包，减少主包体积
+                if(id.includes('@aws-sdk')) return 'aws-sdk';
             }
         }
     }
-},
+  },
 
   // CSS 预处理器（Less 优化）
   css: {
@@ -69,7 +89,10 @@ export default defineConfig({
       'cesium',
       '@turf/turf',
       'pinia',
-      'vue-router'
+      'vue-router',
+      // 新增预构建aws s3包
+      '@aws-sdk/client-s3',
+      '@aws-sdk/lib-storage'
     ]
   }
 })

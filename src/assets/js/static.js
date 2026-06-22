@@ -13,10 +13,10 @@ const fileIconList = {
     'ovkml': 'txt'
   }
   // 阿里云--地址
-  const ossClientInfo = {
-    'region':$config_oss[process.env.NODE_ENV]['region'],
-    'bucketname': $config_oss[process.env.NODE_ENV]['bucketname'],
-  }
+  // const ossClientInfo = {
+  //   'region':$config_oss[process.env.NODE_ENV]['region'],
+  //   'bucketname': $config_oss[process.env.NODE_ENV]['bucketname'],
+  // }
   // 校验套餐 1.一键可研 2AI找风资源 3项目建议书
   const PACKAGE_TYPE = {
     'default':  1,
@@ -74,5 +74,5 @@ export {
     tdKey,
     tdKeyList,
     TTPlatform,
-    ossClientInfo, 
+    // ossClientInfo, 
 }

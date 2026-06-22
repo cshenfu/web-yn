@@ -57,7 +57,7 @@
 
           <div class="form-actions">
             <el-button @click="handleCancel">取消</el-button>
-            <el-button type="primary" @click="handleSave">保存</el-button>
+            <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
           </div>
         </div>
       </template>
@@ -68,7 +68,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { ariaProps, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import TdMap from '@/pages/tdMap/index.vue'
 import RoadTab from './tabs/RoadTab.vue'
@@ -84,7 +84,10 @@ const router = useRouter()
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
 const projectId = computed(() => route.query.projectId || '')
-
+const uploadDisabled = computed(() => {
+  console.log(tabRef.value)
+  return tabRef.value?.isUploading ?? false
+})
 const tabs = [
   { key: 'road', label: '道路' },
   { key: 'fanBase', label: '风机基础' },
@@ -94,6 +97,13 @@ const tabs = [
 
 const activeTab = ref('road')
 const tabRef = ref(null)
+
+
+// const getInfo = async() =>{
+//   try{
+//     const res = await api
+//   }
+// } 
 
 const handleTabSwitch = async (newTabKey) => {
   if (newTabKey === activeTab.value) return

@@ -107,8 +107,9 @@ import * as api from '@/api/modules/pointcloud'
 import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
 import Head from '@/layout/components/Head.vue'
 import { addPolygonHighlight, removePolygonHighlight } from '@/utils/potreeHighlight.js'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
+const route = useRoute()
 const router = useRouter()
 
 // ─────────────────────────────────────────────────────────────
@@ -309,8 +310,11 @@ const onIndicatorChange = async (val) => {
 // ── 数据获取 ──────────────────────────────────────────────────
 const getMountedData = async () => {
   roadLoading.value = true
+  const param = {
+    projectId:route.query.projectId
+  }
   try {
-    const res = await api.getMockData(1)
+    const res = await api.getMockData(param)
     mockData.value = res ?? []
   } catch (err) {
     console.error('[getMountedData]', err)

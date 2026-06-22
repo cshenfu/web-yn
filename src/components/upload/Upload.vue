@@ -4,37 +4,76 @@
       ref="inputRef"
       type="file"
       :accept="accept"
+      :multiple="maxCount > 1"
       style="display: none"
       @change="onFileChange"
     />
 
-    <div class="uploader-row">
-      <el-button
-        type="primary"
-        plain
-        :size="size"
-        :loading="uploading"
-        :icon="UploadFilled"
-        :disabled="disabled"
-        :title="disabled ? '请先上传场区范围文件' : ''"
-        @click="triggerFileSelect"
-      >
-        {{ buttonText }}
-      </el-button>
+    <!-- 多文件模式 -->
+    <template v-if="maxCount > 1">
+      <div class="multi-upload-list">
+        <div
+          v-for="(file, idx) in multiFiles"
+          :key="idx"
+          class="uploaded-name"
+        >
+          <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
+          {{ file.fileName || file.name }}
+          <el-icon class="remove-btn" @click="handleRemoveMulti(idx)"><Close /></el-icon>
+        </div>
 
-      <span v-if="uploadedName" class="uploaded-name">
-        <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
-        {{ uploadedName }}
-        <el-icon class="remove-btn" @click="handleRemove"><Close /></el-icon>
-      </span>
-    </div>
+        <div v-if="uploading && showProgress" class="upload-progress">
+          <el-progress :percentage="uploadProgress" :stroke-width="6" />
+        </div>
 
-    <div v-if="uploading && showProgress" class="upload-progress">
-      <el-progress :percentage="uploadProgress" :stroke-width="6" />
-    </div>
+        <el-button
+          v-if="multiFiles.length < maxCount"
+          type="primary"
+          plain
+          :size="size"
+          :loading="uploading"
+          :icon="UploadFilled"
+          :disabled="disabled"
+          @click="triggerFileSelect"
+        >
+          {{ buttonText }}
+        </el-button>
+      </div>
 
-    <div v-if="hint" class="upload-hint">{{ hint }}</div>
-    <div v-if="errorMsg" class="upload-error">{{ errorMsg }}</div>
+      <div v-if="hint" class="upload-hint">{{ hint }}</div>
+      <div v-if="errorMsg" class="upload-error">{{ errorMsg }}</div>
+    </template>
+
+    <!-- 单文件模式（原有逻辑） -->
+    <template v-else>
+      <div class="uploader-row">
+        <el-button
+          type="primary"
+          plain
+          :size="size"
+          :loading="uploading"
+          :icon="UploadFilled"
+          :disabled="disabled"
+          :title="disabled ? '请先上传场区范围文件' : ''"
+          @click="triggerFileSelect"
+        >
+          {{ buttonText }}
+        </el-button>
+
+        <span v-if="uploadedName" class="uploaded-name">
+          <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
+          {{ uploadedName }}
+          <el-icon class="remove-btn" @click="handleRemove"><Close /></el-icon>
+        </span>
+      </div>
+
+      <div v-if="uploading && showProgress" class="upload-progress">
+        <el-progress :percentage="uploadProgress" :stroke-width="6" />
+      </div>
+
+      <div v-if="hint" class="upload-hint">{{ hint }}</div>
+      <div v-if="errorMsg" class="upload-error">{{ errorMsg }}</div>
+    </template>
   </div>
 </template>
 
@@ -49,62 +88,50 @@ import {
 } from "@/api/modules/upload";
 
 const props = defineProps({
-  // 双向绑定的文件对象
   modelValue: {
-    type: Object,
+    type: [Object, Array],
     default: null,
   },
-  // 允许的文件类型，如 ".kml,.kmz" 或 ".xlsx"
   accept: {
     type: String,
     required: true,
   },
-  // 业务类型，如 "AREA_RANGE", "FAN_COORDINATE"
   bizType: {
     type: String,
     default: "",
   },
-  // 用户名，用于构建 objectKey
   userName: {
     type: String,
     default: "",
   },
-  // 项目ID，如果有则使用项目维度的 objectKey
   projectId: {
     type: [Number, String],
     default: null,
   },
-  // objectKey 的前缀
   namePrefix: {
     type: String,
     default: "upload",
   },
-  // 按钮文字
   buttonText: {
     type: String,
     default: "点击上传",
   },
-  // 按钮尺寸
   size: {
     type: String,
     default: "default",
   },
-  // 提示文字
   hint: {
     type: String,
     default: "",
   },
-  // 最大文件大小（MB）
   maxSizeMB: {
     type: Number,
     default: 100,
   },
-  // 是否显示上传进度
   showProgress: {
     type: Boolean,
     default: false,
   },
-  // 是否返回原始文件对象（不构建DTO，直接返回响应数据）
   returnRawResponse: {
     type: Boolean,
     default: false,
@@ -113,20 +140,29 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  // 大于 1 时启用多文件模式，表示最多可上传的文件数
+  maxCount: {
+    type: Number,
+    default: 0,
+  },
 });
 
-const emit = defineEmits(["update:modelValue", "success", "error", 'remove']);
+const emit = defineEmits(["update:modelValue", "success", "error", "remove", "start", "end"]);
 
-// 计算实际使用的用户名
 const effectiveUserName = computed(() => {
   return props.userName || sessionStorage.getItem("userName") || "anonymous";
 });
 
-// 已上传的文件名
+// 单文件模式：显示已上传的文件名
 const uploadedName = computed(() => {
-  if (!props.modelValue) return "";
-  // 兼容两种格式：DTO 对象或原始响应
+  if (!props.modelValue || Array.isArray(props.modelValue)) return "";
   return props.modelValue.fileName || props.modelValue.name || "";
+});
+
+// 多文件模式：已上传文件列表
+const multiFiles = computed(() => {
+  if (!props.modelValue || !Array.isArray(props.modelValue)) return [];
+  return props.modelValue;
 });
 
 const inputRef = ref(null);
@@ -134,19 +170,13 @@ const uploading = ref(false);
 const uploadProgress = ref(0);
 const errorMsg = ref("");
 
-/**
- * 触发文件选择
- */
- const triggerFileSelect = () => {
-    if (props.disabled) return
-    if (inputRef.value) {
-      inputRef.value.click()
-    }
+const triggerFileSelect = () => {
+  if (props.disabled) return;
+  if (inputRef.value) {
+    inputRef.value.click();
   }
+};
 
-/**
- * 验证文件扩展名
- */
 const validateExtension = (file) => {
   if (!props.accept) return true;
 
@@ -165,9 +195,6 @@ const validateExtension = (file) => {
   return isValid;
 };
 
-/**
- * 验证文件大小
- */
 const validateSize = (file) => {
   const maxSize = props.maxSizeMB * 1024 * 1024;
   const isValid = file.size <= maxSize;
@@ -181,16 +208,7 @@ const validateSize = (file) => {
 };
 
 const getObjectKey = async (file) => {
-  // 用完整文件名作为 prefix，如 'area_range_2024.kml'
-  const prefix = file.name
-  // 去掉扩展名，只保留文件名，如 '场区范围.kmz' → '场区范围'
-  // const prefix = file.name.replace(/\.[^.]+$/, '')
-
-  console.log("获取 objectKey，参数:", {
-    namePrefix: prefix,
-    projectId: props.projectId,
-    userName: effectiveUserName.value,
-  });
+  const prefix = file.name;
 
   let objectKey = "";
 
@@ -206,24 +224,17 @@ const getObjectKey = async (file) => {
     throw new Error(`获取 objectKey 失败: ${JSON.stringify(objectKey)}`);
   }
 
-  console.log("获取 objectKey 成功:", objectKey);
   return objectKey;
 };
 
-/**
- * 执行文件上传
- */
 const uploadFileToServer = async (objectKey, file) => {
-  console.log("开始上传文件:", file.name, "大小:", (file.size / 1024).toFixed(2), "KB");
-
   if (props.showProgress) {
-    // 模拟上传进度
     const interval = setInterval(() => {
       if (uploadProgress.value < 90) {
         uploadProgress.value += 10;
       }
     }, 200);
-    
+
     try {
       const uploadRes = await uploadFile(objectKey, file);
       clearInterval(interval);
@@ -234,22 +245,19 @@ const uploadFileToServer = async (objectKey, file) => {
       throw err;
     }
   } else {
-    const uploadRes = await uploadFile(objectKey, file);
-    return uploadRes;
+    return await uploadFile(objectKey, file);
   }
 };
 
-/**
- * 构建文件DTO（用于表单提交）
- */
 const buildFileDto = (uploadRes, file, objectKey) => {
   const responseData = uploadRes?.data || uploadRes;
   const uploadResult = responseData;
-  
+
   return {
     fileType: props.bizType,
     fileName: file.name,
     filePath: uploadResult?.key || objectKey,
+    fileSuffix: file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "",
     url: uploadResult?.url || "",
     size: uploadResult?.size || file.size,
     mimeType: uploadResult?.mimeType || file.type || "",
@@ -257,105 +265,114 @@ const buildFileDto = (uploadRes, file, objectKey) => {
   };
 };
 
-/**
- * 文件选择变化处理
- */
+// 上传单个文件的核心逻辑（内部复用）
+const uploadSingleFile = async (file) => {
+  if (!validateExtension(file)) return null;
+  if (!validateSize(file)) return null;
+
+  const objectKey = await getObjectKey(file);
+  const uploadRes = await uploadFileToServer(objectKey, file);
+
+  const result = props.returnRawResponse
+    ? { response: uploadRes, file, objectKey }
+    : buildFileDto(uploadRes, file, objectKey);
+
+  return { result, file, uploadRes };
+};
+
 const onFileChange = async (e) => {
-  const file = e.target.files?.[0];
-  console.log('原始 file 对象:', file);
-  console.log('file 类型:', file instanceof File);
-  console.log('file 构造函数:', file?.constructor?.name);
-  // 清空 input，允许重复上传同一文件
+  const files = Array.from(e.target.files || []);
+
+  // 清空 input，允许重复选同一文件
   if (inputRef.value) {
     inputRef.value.value = "";
   }
 
-  // 验证文件是否存在
-  if (!file) {
-    console.warn("未选择文件");
-    return;
-  }
+  if (!files.length) return;
 
-  console.log("选择文件:", {
-    name: file.name,
-    size: `${(file.size / 1024).toFixed(2)} KB`,
-    type: file.type,
-  });
-
-  // 清空之前的错误信息和进度
   errorMsg.value = "";
   uploadProgress.value = 0;
-
-  // 验证文件格式
-  if (!validateExtension(file)) {
-    return;
-  }
-
-  // 验证文件大小
-  if (!validateSize(file)) {
-    return;
-  }
-
-  // 开始上传
   uploading.value = true;
+  emit("start");
+  // ── 多文件模式：依次上传所有选中文件 ──
+ // ── 多文件模式：依次上传所有选中文件 ──
+if (props.maxCount > 1) {
+  const remaining = props.maxCount - (Array.isArray(props.modelValue) ? props.modelValue.length : 0);
+  const toUpload = files.slice(0, remaining); // 超出上限的静默截断
 
+  let accumulated = Array.isArray(props.modelValue) ? [...props.modelValue] : [];
+
+  // 包一层 try/finally，保证无论成功/失败都触发 end
   try {
-    // 1. 获取 objectKey（传入 file，自动提取扩展名）
-const objectKey = await getObjectKey(file);  // ← 加上 file 参数
-
-    // 2. 上传文件
-    const uploadRes = await uploadFileToServer(objectKey, file);
-
-    // 3. 根据配置返回不同格式的数据
-    let result;
-    if (props.returnRawResponse) {
-      // 返回原始响应 + 原始文件对象
-      result = {
-        response: uploadRes,
-        file: file,
-        objectKey: objectKey,
-      };
-    } else {
-      // 返回标准 DTO
-      result = buildFileDto(uploadRes, file, objectKey);
+    for (const file of toUpload) {
+      try {
+        const res = await uploadSingleFile(file);
+        if (!res) continue;
+        accumulated = [...accumulated, res.result];
+        emit("update:modelValue", accumulated);
+        emit("success", res.result, res.file, res.uploadRes);
+        ElMessage.success(`文件 "${file.name}" 上传成功`);
+      } catch (err) {
+        errorMsg.value = err.message || "上传失败，请重试";
+        ElMessage.error(`文件 "${file.name}" 上传失败：${errorMsg.value}`);
+        emit("error", err, file);
+      }
     }
-
-    // 4. 更新 v-model
-    emit("update:modelValue", result);
-    emit("success", result, file, uploadRes);
-    
-    ElMessage.success(`文件 "${file.name}" 上传成功`);
-    
-    // 延迟重置进度条
+  } finally {
+    // 所有文件处理完毕，重置状态 + 触发 end
     if (props.showProgress) {
-      setTimeout(() => {
-        uploadProgress.value = 0;
-      }, 1000);
+      setTimeout(() => { uploadProgress.value = 0; }, 1000);
+    }
+    uploading.value = false;
+    emit("end"); // 关键补充：触发 end 事件
+  }
+  return;
+}
+
+  // ── 单文件模式：只处理第一个文件 ──
+  const file = files[0];
+  try {
+    const res = await uploadSingleFile(file);
+    if (!res) { uploading.value = false; return; }
+
+    emit("update:modelValue", res.result);
+    emit("success", res.result, res.file, res.uploadRes);
+    ElMessage.success(`文件 "${file.name}" 上传成功`);
+
+    if (props.showProgress) {
+      setTimeout(() => { uploadProgress.value = 0; }, 1000);
     }
   } catch (err) {
-    console.error("上传失败:", err);
-    
     errorMsg.value = err.message || "上传失败，请重试";
     ElMessage.error(errorMsg.value);
     emit("error", err, file);
     uploadProgress.value = 0;
   } finally {
     uploading.value = false;
+    console.log("触发end")
+    emit("end");
   }
 };
 
-/**
- * 移除已上传的文件
- */
- const handleRemove = () => {
-  emit('update:modelValue', null)
-  emit('remove')              // ← 新增，父组件可监听此事件做额外清理
-  errorMsg.value = ''
-  uploadProgress.value = 0
-  ElMessage.info('已移除文件')
-}
+// 单文件模式移除
+const handleRemove = () => {
+  emit("update:modelValue", null);
+  emit("remove");
+  errorMsg.value = "";
+  uploadProgress.value = 0;
+  ElMessage.info("已移除文件");
+};
 
-// 暴露方法供父组件调用
+// 多文件模式移除指定索引
+const handleRemoveMulti = (idx) => {
+  const current = Array.isArray(props.modelValue) ? [...props.modelValue] : [];
+  const removed = current.splice(idx, 1);
+  emit("update:modelValue", current);
+  emit("remove", removed[0], idx);
+  errorMsg.value = "";
+  ElMessage.info("已移除文件");
+};
+
 defineExpose({
   triggerFileSelect,
   clearFile: handleRemove,
@@ -375,6 +392,12 @@ defineExpose({
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.multi-upload-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .uploaded-name {

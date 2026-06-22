@@ -100,7 +100,9 @@
               <el-button link type="primary" @click="handleProjectSetting(row)">
                 项目设置
               </el-button>
-              <el-button link type="primary" @click="handleDesignData(row)">
+              <el-button
+              v-if="row.status !== 'IN_PROGRESS'"
+              link type="primary" @click="handleDesignData(row)">
                 设计数据
               </el-button>
               <el-button link type="primary" @click="handleConstructionData(row)">
@@ -334,7 +336,10 @@ const handleConstructionData = (row) => {
 }
 
 const handleView = (row) => {
-  router.push('/potree')
+  router.push({
+    path:'/potree',
+    query: { projectId: row.id, projectName: row.projectName }
+  })
 }
 
 const computedTrack = (row) => {

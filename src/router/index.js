@@ -22,7 +22,7 @@ const routes = [
   {
     path: '/potree',
     name: 'potree',
-    component: () => import('@/pages/potree/index.vue')
+    component: () => import('@/pages/potree/index2.vue')
   },
 
   // 显示公共 Head 的页面都放到 layout 下面

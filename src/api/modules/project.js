@@ -1,4 +1,4 @@
-import { publicService2, publicService4 } from '@/api/base';
+import { publicService2, publicService4,publicService6 } from '@/api/base';
 
 // ===================== 项目管理接口 ProjectDetInfoController ===================== //
 
@@ -52,3 +52,51 @@ export async function getDiffData(data) {
 export async function getMockData(data) {
   return await publicService2.get(`/mock/huadian_demo/listTasksByProjectId?projectId=${data}`);
 }
+
+
+
+// ***************************创建道路*****************************************
+export async function createRoadProject(data) {
+  return await publicService2.post('/admin-api/det/info/design-road/create', data);
+}
+
+// 更新道路
+export async function updateRoadProject(data) {
+  return await publicService2.put('/admin-api/det/info/design-road/update', data);
+}
+
+// 检测土石方量表格内容
+export async function checkStoneXls(data) {
+  return await publicService2.post('/admin-api/det/upload/file/design-road/upload-earthwork-xls', data,{__isModifyHeader:true});
+}
+
+
+// 通过ID获取道路信息
+export async function getRoadDetail(id) {
+  return await publicService2.get(`/admin-api/det/info/design-road/get-by-project?projectId=${id}`);
+}
+
+
+
+// 上传大文件
+
+// 删除文件
+export async function deletBigFile(id) {
+  return await publicService2.del(`/admin-api/det/big/file/deleteById?id=${id}`);
+}
+
+// 获取文件列表
+export async function getFileList(data) {
+  return await publicService2.get(`/admin-api/det/big/file/getFileListByProjectIdAndType`,data);
+}
+
+// 保存文件处理
+export async function saveBigFile(data) {
+  return await publicService2.post('/admin-api/det/big/file/saveDetNewFileProcess', data);
+}
+
+// 获取key和路径
+export async function getKeyUrl(data) {
+  return await publicService2.get(`/admin-api/det/fs/getDetNewFileByProjectId`,data);
+}
+
