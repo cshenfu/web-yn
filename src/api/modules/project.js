@@ -57,12 +57,12 @@ export async function getMockData(data) {
 
 // ***************************创建道路*****************************************
 export async function createRoadProject(data) {
-  return await publicService2.post('/admin-api/det/info/design-road/create', data);
+  return await publicService2.post('/admin-api/det/design-road/create', data);
 }
 
 // 更新道路
 export async function updateRoadProject(data) {
-  return await publicService2.put('/admin-api/det/info/design-road/update', data);
+  return await publicService2.put('/admin-api/det/design-road/update', data);
 }
 
 // 检测土石方量表格内容
@@ -73,7 +73,7 @@ export async function checkStoneXls(data) {
 
 // 通过ID获取道路信息
 export async function getRoadDetail(id) {
-  return await publicService2.get(`/admin-api/det/info/design-road/get-by-project?projectId=${id}`);
+  return await publicService2.get(`/admin-api/det/design-road/get-by-project?projectId=${id}`);
 }
 
 

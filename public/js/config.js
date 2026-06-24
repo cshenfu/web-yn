@@ -2,7 +2,7 @@ const $config_api = {
     development: {
         publicServiceUrl: 'https://testapi.wh-ge.com/',
         publicServiceUrl3: 'http://172.16.13.209:10000/', // 晓勇本地
-        publicServiceUrl2: 'https://testmapi.wh-ge.com/', // 高磊本地
+        publicServiceUrl2: 'https://testmapi.wh-ge.com/', 
         publicServiceUrl5:'https://testmreport.wh-ge.com/',
         publicServiceUrl6:'http://172.16.12.163:10099/',
         publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域

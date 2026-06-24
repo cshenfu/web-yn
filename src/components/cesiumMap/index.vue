@@ -1,268 +1,852 @@
 <template>
-    <div class="cesium-map-wrap" :style="{ height: mapHeight }">
-      <div ref="cesiumRef" class="cesium-container"></div>
-      <slot></slot>
+  <div class="cesium-map-container" :style="{ height: mapHeight }">
+    <div ref="viewerContainer" class="cesium-viewer-inner"></div>
+    <!-- 自定义信息弹窗 -->
+    <div v-if="infoWindow.visible" class="cs-info-window" :style="infoWindow.style">
+      <button class="cs-info-close" @click="closeInfoWindow">×</button>
+      <div class="cs-info-title">{{ infoWindow.data.projectName }}</div>
+      <div class="cs-info-address">{{ infoWindow.data.addressDetail }}</div>
+      <div class="cs-info-status">
+        状态：{{ getProjectStatusText(infoWindow.data.projectStatus) }}
+      </div>
+      <div class="cs-info-buttons">
+        <button class="cs-btn cs-btn-primary" @click="handleInfoWindowAction('可视化查看', infoWindow.data)">
+          可视化查看
+        </button>
+        <button
+          class="cs-btn"
+          :class="infoWindow.data.projectStatus === 7 ? '' : 'disabled'"
+          :disabled="infoWindow.data.projectStatus !== 7"
+          @click="handleInfoWindowAction('报告预览', infoWindow.data)"
+        >
+          报告预览
+        </button>
+        <button
+          class="cs-btn"
+          :class="infoWindow.data.projectStatus === 7 ? '' : 'disabled'"
+          :disabled="infoWindow.data.projectStatus !== 7"
+          @click="handleInfoWindowAction('报告下载', infoWindow.data)"
+        >
+          报告下载
+        </button>
+      </div>
     </div>
-  </template>
-  
-  <script setup>
-  import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-  import { useRouter } from 'vue-router'
-  import * as Cesium from 'cesium'
-  import 'cesium/Build/Cesium/Widgets/widgets.css'
-  
-  const props = defineProps({
-    height:                 { type: [Number, String], default: '100%' },
-    mapType:                { type: String, default: 'normal' },
-    center:                 { type: Array, default: () => [104.40769, 37.19945] },
-    zoom:                   { type: Number, default: 5 },
-    dataList:               { type: Array, default: () => [] },
-    showProjectInfoWindow:  { type: Boolean, default: true },
-    autoFitProjectView:     { type: Boolean, default: true },
+    <slot></slot>
+  </div>
+</template>
+
+<script setup>
+/**
+ * CesiumMap.vue
+ *
+ * 天地图影像底图 + Cesium 三维地图组件
+ * 接口与原 TdMap.vue 保持兼容，可直接替换。
+ *
+ * 依赖安装:
+ *   pnpm add cesium
+ *   pnpm add -D vite-plugin-cesium
+ *
+ * vite.config.js 中添加:
+ *   import cesium from 'vite-plugin-cesium'
+ *   plugins: [vue(), cesium()]
+ *
+ * 公开方法 (expose):
+ *   addPointLayer(id, points, options)   — 添加点图层
+ *   addLineLayer(id, lines, options)     — 添加线图层
+ *   addPolygonLayer(id, polygons, opts)  — 添加面图层
+ *   removeLayer(id)                      — 移除指定图层
+ *   clearLayer(id)                       — 清空指定图层内容
+ *   clearAllLayers()                     — 清空所有图层
+ *   toggleLayerVisible(id, visible)      — 显隐图层
+ *   flyToLayer(id)                       — 飞行到图层范围
+ *   flyToPosition(lng, lat, height)      — 飞行到坐标
+ *   resizeMapView()                      — 触发地图重绘（窗口变化时调用）
+ *   addMarkerFan(data, type, key)        — 兼容 TdMap.addMarkerFan
+ *   addPolygon(data, type, key)          — 兼容 TdMap.addPolygon
+ *   removeOverlaysByType(type, key)      — 兼容 TdMap.removeOverlaysByType
+ *   getViewer()                          — 获取原生 Cesium.Viewer 实例
+ */
+
+import {
+  ref,
+  reactive,
+  computed,
+  shallowRef,
+  watch,
+  onMounted,
+  onBeforeUnmount,
+  nextTick
+} from 'vue'
+import { useRouter } from 'vue-router'
+import * as Cesium from 'cesium'
+import 'cesium/Build/Cesium/Widgets/widgets.css'
+import { tdKeyList } from '@/assets/js/static'
+
+// ─── Props ────────────────────────────────────────────────────────────────────
+const props = defineProps({
+  height: {
+    type: [Number, String],
+    default: '100%'
+  },
+  /** normal: 电子地图  satellite: 影像地图（默认） */
+  mapType: {
+    type: String,
+    default: 'satellite'
+  },
+  /** 初始中心 [lng, lat] */
+  center: {
+    type: Array,
+    default: () => [104.40769, 37.19945]
+  },
+  /** 初始缩放层级（近似转换为 Cesium 高度） */
+  zoom: {
+    type: Number,
+    default: 5
+  },
+  /** 项目列表，自动渲染项目标记 */
+  dataList: {
+    type: Array,
+    default: () => []
+  },
+  /** 点击项目标记后是否显示信息弹窗 */
+  showProjectInfoWindow: {
+    type: Boolean,
+    default: true
+  },
+  /** dataList 变化后自动适配视角 */
+  autoFitProjectView: {
+    type: Boolean,
+    default: true
+  }
+})
+
+// ─── Emits ────────────────────────────────────────────────────────────────────
+const emit = defineEmits(['map-ready', 'project-marker-click', 'marker-click'])
+
+// ─── 内部状态 ─────────────────────────────────────────────────────────────────
+const router = useRouter()
+const viewerContainer = ref(null)
+
+/** 使用 shallowRef，避免 Vue 对 Cesium 对象做深度响应式代理（性能关键） */
+const viewer = shallowRef(null)
+
+/** 图层注册表：id → Cesium.CustomDataSource */
+const layerRegistry = new Map()
+
+/** ScreenSpaceEventHandler，卸载时统一销毁 */
+let eventHandler = null
+
+/** 天地图 key */
+const tdKey = tdKeyList[Math.floor(Math.random() * tdKeyList.length)]
+
+/** 项目标记专用 DataSource */
+const PROJECT_LAYER_ID = '__project_markers__'
+
+// ─── 信息弹窗状态（纯 Vue 响应式，不依赖 Cesium InfoBox）────────────────────
+const infoWindow = reactive({
+  visible: false,
+  data: {},
+  style: { left: '0px', top: '0px' }
+})
+
+// ─── 计算属性 ─────────────────────────────────────────────────────────────────
+const mapHeight = computed(() =>
+  typeof props.height === 'number' ? `${props.height}px` : props.height
+)
+
+// ─── Zoom → 相机高度换算（近似）──────────────────────────────────────────────
+const zoomToHeight = (zoom) => {
+  // 粗略换算：zoom 5 ≈ 5,000,000m；每增加 1 级缩小约 1.8 倍
+  return 5000000 / Math.pow(1.8, zoom - 5)
+}
+
+// ─── 底图配置 ─────────────────────────────────────────────────────────────────
+const LAYER_CONFIGS = {
+  satellite: [
+    { layer: 'img', style: 'default', format: 'tiles', tileMatrixSetID: 'w' },
+    { layer: 'cia', style: 'default', format: 'tiles', tileMatrixSetID: 'w' }
+  ],
+  normal: [
+    { layer: 'vec', style: 'default', format: 'tiles', tileMatrixSetID: 'w' },
+    { layer: 'cva', style: 'default', format: 'tiles', tileMatrixSetID: 'w' }
+  ]
+}
+
+const createTdtProvider = (cfg) =>
+  new Cesium.WebMapTileServiceImageryProvider({
+    url: `https://t{s}.tianditu.gov.cn/${cfg.layer}_w/wmts?tk=${tdKey}`,
+    layer: cfg.layer,
+    style: cfg.style,
+    format: cfg.format,
+    tileMatrixSetID: cfg.tileMatrixSetID,
+    subdomains: ['0', '1', '2', '3', '4', '5', '6', '7'],
+    maximumLevel: 18,
+    credit: new Cesium.Credit('© 天地图')
   })
-  
-  const emit = defineEmits(['map-ready', 'project-marker-click'])
-  
-  const router = useRouter()
-  const cesiumRef = ref(null)
-  
-  const mapHeight = computed(() =>
-    typeof props.height === 'number' ? `${props.height}px` : props.height
-  )
-  
-  let viewer = null
-  let projectEntities = []
-  
-  // 状态 → 标记颜色映射
-  const statusColorMap = {
-    COMPLETED:   Cesium.Color.fromCssColorString('#67C23A'),
-    IN_PROGRESS: Cesium.Color.fromCssColorString('#409EFF'),
-    SUSPENDED:   Cesium.Color.fromCssColorString('#E6A23C'),
-    PENDING:     Cesium.Color.fromCssColorString('#909399'),
+
+// ─── 初始化 Viewer ────────────────────────────────────────────────────────────
+const initViewer = async () => {
+  await nextTick()
+  if (!viewerContainer.value) return
+
+  // 关闭 ion，避免 token 警告
+  Cesium.Ion.defaultAccessToken = ''
+
+  const v = new Cesium.Viewer(viewerContainer.value, {
+    animation: false,
+    baseLayerPicker: false,
+    fullscreenButton: false,
+    geocoder: false,
+    homeButton: false,
+    infoBox: false,             // 使用自定义弹窗
+    sceneModePicker: false,
+    selectionIndicator: false,
+    timeline: false,
+    navigationHelpButton: false,
+    navigationInstructionsInitiallyVisible: false,
+    imageryProvider: false,     // 手动添加底图
+    terrainProvider: new Cesium.EllipsoidTerrainProvider(),
+    // 按需渲染：只有场景变化时才重绘，大幅降低 GPU 占用
+    requestRenderMode: true,
+    maximumRenderTimeChange: Infinity
+  })
+
+  // 隐藏 Cesium logo
+  v.cesiumWidget.creditContainer.style.display = 'none'
+
+  // 添加天地图底图
+  const cfgs = LAYER_CONFIGS[props.mapType] || LAYER_CONFIGS.satellite
+  cfgs.forEach((cfg) => {
+    v.imageryLayers.addImageryProvider(createTdtProvider(cfg))
+  })
+
+  // 初始视角
+  v.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(
+      props.center[0],
+      props.center[1],
+      zoomToHeight(props.zoom)
+    ),
+    duration: 0
+  })
+
+  viewer.value = v
+
+  // 注册项目标记图层
+  await _ensureLayer(PROJECT_LAYER_ID)
+
+  // 注册点击事件
+  _setupClickHandler()
+
+  emit('map-ready', v)
+
+  // 如果 dataList 已有数据，立即渲染
+  if (props.dataList?.length) {
+    await renderProjectMarkers()
   }
-  
-  const initMap = () => {
-    Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_TOKEN
-  
-    viewer = new Cesium.Viewer(cesiumRef.value, {
-      // 关闭默认 UI 控件
-      animation:              false,
-      baseLayerPicker:        false,
-      fullscreenButton:       false,
-      geocoder:               false,
-      homeButton:             false,
-      infoBox:                false,
-      sceneModePicker:        false,
-      selectionIndicator:     false,
-      timeline:               false,
-      navigationHelpButton:   false,
-      // 使用天地图底图
-      imageryProvider: new Cesium.WebMapTileServiceImageryProvider({
-        url: `https://t0.tianditu.gov.cn/${props.mapType === 'satellite' ? 'img' : 'vec'}_w/wmts?tk=${import.meta.env.VITE_TIANDITU_KEY}`,
-        layer:              props.mapType === 'satellite' ? 'img' : 'vec',
-        style:              'default',
-        tileMatrixSetID:    'w',
-        format:             'tiles',
-        maximumLevel:       18,
-      }),
-    })
-  
-    // 叠加天地图注记层
-    viewer.imageryLayers.addImageryProvider(
-      new Cesium.WebMapTileServiceImageryProvider({
-        url: `https://t0.tianditu.gov.cn/${props.mapType === 'satellite' ? 'cia' : 'cva'}_w/wmts?tk=${import.meta.env.VITE_TIANDITU_KEY}`,
-        layer:           props.mapType === 'satellite' ? 'cia' : 'cva',
-        style:           'default',
-        tileMatrixSetID: 'w',
-        format:          'tiles',
-        maximumLevel:    18,
-      })
-    )
-  
-    // 定位到中国中心
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(props.center[0], props.center[1], 5000000),
-      duration: 0,
-    })
-  
-    // 点击事件
-    const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas)
-    handler.setInputAction((click) => {
-      const picked = viewer.scene.pick(click.position)
-      if (Cesium.defined(picked) && picked.id?.properties?.isProjectMarker?.getValue()) {
-        const data = picked.id.properties.rawData.getValue()
-        emit('project-marker-click', { type: 'click', data })
-        if (props.showProjectInfoWindow) {
-          showInfoCard(data, click.position)
+}
+
+// ─── 确保图层存在 ─────────────────────────────────────────────────────────────
+const _ensureLayer = async (id) => {
+  if (layerRegistry.has(id)) return layerRegistry.get(id)
+  const ds = new Cesium.CustomDataSource(id)
+  await viewer.value.dataSources.add(ds)
+  layerRegistry.set(id, ds)
+  return ds
+}
+
+// ─── 点击事件处理 ─────────────────────────────────────────────────────────────
+const _setupClickHandler = () => {
+  eventHandler = new Cesium.ScreenSpaceEventHandler(viewer.value.scene.canvas)
+
+  eventHandler.setInputAction((movement) => {
+    const picked = viewer.value.scene.pick(movement.position)
+    if (!Cesium.defined(picked)) {
+      closeInfoWindow()
+      return
+    }
+
+    const entity = picked.id
+    if (!entity) return
+
+    const raw = entity._customData
+    if (!raw) return
+
+    const layerType = entity._layerType
+
+    if (layerType === 'projectMarker') {
+      emit('project-marker-click', { type: 'click', data: raw })
+
+      if (props.showProjectInfoWindow) {
+        // 将 Cesium 屏幕坐标转为 DOM 坐标显示弹窗
+        const pos = movement.position
+        infoWindow.data = raw
+        infoWindow.style = {
+          left: `${pos.x + 12}px`,
+          top: `${pos.y - 20}px`
         }
+        infoWindow.visible = true
       }
-    }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
-  
-    emit('map-ready', viewer)
+    } else {
+      emit('marker-click', { type: layerType, data: raw })
+    }
+
+    // 按需渲染模式下手动触发一次重绘
+    viewer.value.scene.requestRender()
+  }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
+}
+
+// ─── 项目状态文本 ─────────────────────────────────────────────────────────────
+const getProjectStatusText = (status) => {
+  const map = { 7: '正常', 4: '预警', 3: '异常' }
+  return map[status] || '未知'
+}
+
+// ─── 关闭信息弹窗 ─────────────────────────────────────────────────────────────
+const closeInfoWindow = () => {
+  infoWindow.visible = false
+  infoWindow.data = {}
+}
+
+// ─── 信息弹窗按钮操作 ─────────────────────────────────────────────────────────
+const handleInfoWindowAction = (action, data) => {
+  closeInfoWindow()
+  if (action === '可视化查看') {
+    router.push({ path: '/projectInfo', query: { projectId: data.projectId } })
+  } else if (action === '报告预览') {
+    router.push(`/report/preview/${data.projectId}`)
+  } else if (action === '报告下载') {
+    emit('project-marker-click', { type: 'download', data })
   }
-  
-  // ─── 项目标记点 ─────────────────────────────────────────────
-  const clearProjectEntities = () => {
-    projectEntities.forEach(e => viewer?.entities.remove(e))
-    projectEntities = []
-  }
-  
-  const renderProjectMarkers = () => {
-    if (!viewer) return
-    clearProjectEntities()
-    if (!props.dataList?.length) return
-  
-    const positions = []
-  
-    props.dataList.forEach(item => {
-      if (!item.latitude || !item.longitude) return
-  
-      const color = statusColorMap[item.status] ?? Cesium.Color.GREEN
-  
-      const entity = viewer.entities.add({
-        position: Cesium.Cartesian3.fromDegrees(item.longitude, item.latitude),
+}
+
+// ─── 项目标记图标（Billboard）────────────────────────────────────────────────
+// 使用 canvas 绘制纯色圆形定位图标，避免依赖图片资源
+const _makeProjectIcon = (status) => {
+  const colorMap = { 7: '#52c41a', 4: '#faad14', 3: '#ff4d4f' }
+  const color = colorMap[status] || colorMap[7]
+  const size = 32
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size + 8 // 留出尖角空间
+  const ctx = canvas.getContext('2d')
+
+  // 圆形
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 2
+  ctx.stroke()
+
+  // 内部白色定位点
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, 5, 0, Math.PI * 2)
+  ctx.fillStyle = '#ffffff'
+  ctx.fill()
+
+  return canvas.toDataURL()
+}
+
+// ─── 渲染项目标记 ─────────────────────────────────────────────────────────────
+const renderProjectMarkers = async () => {
+  if (!viewer.value) return
+
+  const ds = await _ensureLayer(PROJECT_LAYER_ID)
+  ds.entities.removeAll()
+
+  if (!props.dataList?.length) return
+
+  const positions = []
+
+  props.dataList.forEach((item) => {
+    if (!item.latLngCenter) return
+    try {
+      const [latStr, lngStr] = item.latLngCenter.split(',')
+      const lat = Number(latStr)
+      const lng = Number(lngStr)
+      if (!lat || !lng) return
+
+      const position = Cesium.Cartesian3.fromDegrees(lng, lat)
+      positions.push(position)
+
+      const entity = ds.entities.add({
+        position,
         billboard: {
-          image: createPinSvg(color),
+          image: _makeProjectIcon(item.projectStatus),
           width: 32,
           height: 32,
           verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: item.projectName || '',
+          font: '12px sans-serif',
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          verticalOrigin: Cesium.VerticalOrigin.TOP,
+          pixelOffset: new Cesium.Cartesian2(0, 4),
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        },
-        properties: {
-          isProjectMarker: true,
-          rawData: item,
-        },
+          showBackground: true,
+          backgroundColor: new Cesium.Color(0, 0, 0, 0.5)
+        }
       })
-  
-      projectEntities.push(entity)
-      positions.push(Cesium.Cartesian3.fromDegrees(item.longitude, item.latitude))
-    })
-  
-    if (!props.autoFitProjectView || !positions.length) return
-  
-    if (positions.length === 1) {
-      viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(
-          props.dataList[0].longitude,
-          props.dataList[0].latitude,
-          500000
-        ),
-        duration: 1,
-      })
-    } else {
-      viewer.flyTo(viewer.entities)
-    }
-  }
-  
-  // 用 SVG 生成定位图标（颜色动态）
-  const createPinSvg = (color) => {
-    const hex = color.toCssHexString()
-    const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-        <path d="M16 2C10.477 2 6 6.477 6 12c0 7 10 18 10 18s10-11 10-18c0-5.523-4.477-10-10-10z"
-          fill="${hex}" stroke="white" stroke-width="1.5"/>
-        <circle cx="16" cy="12" r="4" fill="white"/>
-      </svg>`
-    return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)))
-  }
-  
-  // ─── 弹窗（用 HTML overlay 模拟）──────────────────────────────
-  let infoCardEl = null
-  
-  const showInfoCard = (data, screenPos) => {
-    removeInfoCard()
-    const el = document.createElement('div')
-    el.className = 'cesium-info-card'
-    el.innerHTML = `
-      <div class="cic-title">${data.projectName || '-'}</div>
-      <div class="cic-row">${data.address || '-'}</div>
-      <div class="cic-row">状态：${data.statusDesc || '-'}</div>
-      <div class="cic-row">负责人：${data.managerName || '-'}</div>
-      <div class="cic-actions">
-        <button class="cic-btn cic-btn-primary" data-action="view">可视化查看</button>
-      </div>
-      <div class="cic-close">×</div>
-    `
-    el.style.left = `${screenPos.x + 12}px`
-    el.style.top  = `${screenPos.y - 80}px`
-  
-    el.querySelector('[data-action="view"]').onclick = () => {
-      router.push({ path: '/projectInfo', query: { projectId: data.id } })
-    }
-    el.querySelector('.cic-close').onclick = removeInfoCard
-  
-    cesiumRef.value.appendChild(el)
-    infoCardEl = el
-  }
-  
-  const removeInfoCard = () => {
-    if (infoCardEl) {
-      infoCardEl.remove()
-      infoCardEl = null
-    }
-  }
-  
-  // ─── 其他方法（对外暴露，保持和 TdMap 接口一致）────────────────
-  const resizeMapView = () => viewer?.resize()
-  
-  const addMarkerFan = (markerData, type = 'fan') => {
-    // 可按需实现，结构同 TdMap
-    console.log('addMarkerFan', type, markerData)
-  }
-  
-  const addPolygon = (pointData) => {
-    // 可按需实现
-    console.log('addPolygon', pointData)
-  }
-  
-  const controlShowHidden = ({ type, isShow }) => {
-    viewer?.entities.values
-      .filter(e => e.properties?.markerType?.getValue() === type)
-      .forEach(e => { e.show = isShow })
-  }
-  
-  watch(() => props.dataList, renderProjectMarkers, { deep: true })
-  
-  onMounted(initMap)
-  
-  onBeforeUnmount(() => {
-    removeInfoCard()
-    if (viewer) {
-      viewer.destroy()
-      viewer = null
+
+      entity._customData = item
+      entity._layerType = 'projectMarker'
+    } catch (e) {
+      console.warn('项目标记添加失败:', item, e)
     }
   })
-  
-  defineExpose({ resizeMapView, addMarkerFan, addPolygon, controlShowHidden, renderProjectMarkers })
-  </script>
-  
-  <style scoped>
-  .cesium-map-wrap {
-    position: relative;
-    width: 100%;
+
+  if (!props.autoFitProjectView || !positions.length) return
+
+  if (positions.length === 1) {
+    viewer.value.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(
+        ...Cesium.Cartographic.fromCartesian(positions[0])
+          ? (() => {
+            const c = Cesium.Cartographic.fromCartesian(positions[0])
+            return [
+              Cesium.Math.toDegrees(c.longitude),
+              Cesium.Math.toDegrees(c.latitude),
+              100000
+            ]
+          })()
+          : [props.center[0], props.center[1], 100000]
+      ),
+      duration: 1.5
+    })
+  } else {
+    viewer.value.zoomTo(ds)
   }
-  .cesium-container {
-    width: 100%;
-    height: 100%;
+
+  viewer.value.scene.requestRender()
+}
+
+// ─── watch dataList 变化自动刷新标记 ─────────────────────────────────────────
+watch(
+  () => props.dataList,
+  () => {
+    if (viewer.value) renderProjectMarkers()
+  },
+  { deep: true }
+)
+
+// ─── 公开：点图层 ─────────────────────────────────────────────────────────────
+/**
+ * @param {string} id  图层唯一 ID
+ * @param {Array}  points  [{ lng, lat, label?, color?, size?, data? }, ...]
+ * @param {Object} options  { color, size, label }
+ */
+const addPointLayer = async (id, points, options = {}) => {
+  if (!viewer.value || !points?.length) return
+  const ds = await _ensureLayer(id)
+  ds.entities.removeAll()
+
+  const {
+    color = Cesium.Color.DODGERBLUE,
+    size = 12,
+    showLabel = true
+  } = options
+
+  points.forEach((pt) => {
+    if (!pt.lng || !pt.lat) return
+    const entity = ds.entities.add({
+      position: Cesium.Cartesian3.fromDegrees(pt.lng, pt.lat),
+      point: {
+        pixelSize: pt.size ?? size,
+        color: pt.color ? Cesium.Color.fromCssColorString(pt.color) : color,
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 1.5,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      },
+      label: showLabel && pt.label
+        ? {
+          text: pt.label,
+          font: '12px sans-serif',
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+          pixelOffset: new Cesium.Cartesian2(0, -14),
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+          showBackground: true,
+          backgroundColor: new Cesium.Color(0, 0, 0, 0.5)
+        }
+        : undefined
+    })
+    entity._customData = pt.data ?? pt
+    entity._layerType = id
+  })
+
+  viewer.value.scene.requestRender()
+}
+
+// ─── 公开：线图层 ─────────────────────────────────────────────────────────────
+/**
+ * @param {string} id
+ * @param {Array}  lines  [{ coordinates: [[lng,lat],...], label?, color?, width?, data? }, ...]
+ *                 或者直接传 [[lng,lat],...] 代表单条线
+ * @param {Object} options  { color, width, clampToGround }
+ */
+const addLineLayer = async (id, lines, options = {}) => {
+  if (!viewer.value || !lines?.length) return
+  const ds = await _ensureLayer(id)
+  ds.entities.removeAll()
+
+  const {
+    color = '#2080ff',
+    width = 3,
+    clampToGround = true
+  } = options
+
+  const cesiumColor = Cesium.Color.fromCssColorString(color)
+
+  // 支持直接传坐标数组（单线）或多线数组
+  const lineArr = Array.isArray(lines[0]) ? [{ coordinates: lines }] : lines
+
+  lineArr.forEach((line) => {
+    const coords = line.coordinates ?? line
+    if (!coords?.length) return
+
+    const positions = coords.map(([lng, lat]) =>
+      Cesium.Cartesian3.fromDegrees(lng, lat)
+    )
+
+    const entity = ds.entities.add({
+      polyline: {
+        positions,
+        width: line.width ?? width,
+        material: new Cesium.ColorMaterialProperty(
+          line.color ? Cesium.Color.fromCssColorString(line.color) : cesiumColor
+        ),
+        clampToGround
+      }
+    })
+    entity._customData = line.data ?? line
+    entity._layerType = id
+  })
+
+  viewer.value.scene.requestRender()
+}
+
+// ─── 公开：面图层 ─────────────────────────────────────────────────────────────
+/**
+ * @param {string} id
+ * @param {Array}  polygons  [{ coordinates: [[lng,lat],...], color?, outlineColor?, data? }, ...]
+ *                 或直接传 [[lng,lat],...] 代表单个多边形外环
+ * @param {Object} options  { fillColor, outlineColor, alpha, outline }
+ */
+const addPolygonLayer = async (id, polygons, options = {}) => {
+  if (!viewer.value || !polygons?.length) return
+  const ds = await _ensureLayer(id)
+  ds.entities.removeAll()
+
+  const {
+    fillColor = '#24D28F',
+    outlineColor = '#24D28F',
+    alpha = 0.25,
+    outline = true,
+    clampToGround = true
+  } = options
+
+  const polyArr = Array.isArray(polygons[0]?.[0]) ? [{ coordinates: polygons[0] }] : polygons
+
+  polyArr.forEach((poly) => {
+    const coords = poly.coordinates ?? poly
+    if (!coords?.length) return
+
+    const hierarchy = new Cesium.PolygonHierarchy(
+      coords.map(([lng, lat]) => Cesium.Cartesian3.fromDegrees(lng, lat))
+    )
+
+    const fc = poly.color
+      ? Cesium.Color.fromCssColorString(poly.color).withAlpha(alpha)
+      : Cesium.Color.fromCssColorString(fillColor).withAlpha(alpha)
+
+    const oc = poly.outlineColor
+      ? Cesium.Color.fromCssColorString(poly.outlineColor)
+      : Cesium.Color.fromCssColorString(outlineColor)
+
+    const entity = ds.entities.add({
+      polygon: {
+        hierarchy,
+        material: new Cesium.ColorMaterialProperty(fc),
+        outline,
+        outlineColor: oc,
+        outlineWidth: 2,
+        classificationType: clampToGround
+          ? Cesium.ClassificationType.TERRAIN
+          : Cesium.ClassificationType.NONE
+      }
+    })
+    entity._customData = poly.data ?? poly
+    entity._layerType = id
+  })
+
+  viewer.value.scene.requestRender()
+}
+
+// ─── 公开：移除图层 ───────────────────────────────────────────────────────────
+const removeLayer = (id) => {
+  if (!viewer.value) return
+  const ds = layerRegistry.get(id)
+  if (!ds) return
+  viewer.value.dataSources.remove(ds, true)
+  layerRegistry.delete(id)
+  viewer.value.scene.requestRender()
+}
+
+// ─── 公开：清空图层内容（保留图层） ──────────────────────────────────────────
+const clearLayer = (id) => {
+  const ds = layerRegistry.get(id)
+  if (!ds) return
+  ds.entities.removeAll()
+  viewer.value?.scene.requestRender()
+}
+
+// ─── 公开：清空所有图层 ───────────────────────────────────────────────────────
+const clearAllLayers = () => {
+  if (!viewer.value) return
+  layerRegistry.forEach((ds) => {
+    viewer.value.dataSources.remove(ds, true)
+  })
+  layerRegistry.clear()
+  viewer.value.scene.requestRender()
+}
+
+// ─── 公开：图层显隐 ───────────────────────────────────────────────────────────
+const toggleLayerVisible = (id, visible) => {
+  const ds = layerRegistry.get(id)
+  if (!ds) return
+  ds.show = visible
+  viewer.value?.scene.requestRender()
+}
+
+// ─── 公开：飞行到图层 ─────────────────────────────────────────────────────────
+const flyToLayer = (id) => {
+  if (!viewer.value) return
+  const ds = layerRegistry.get(id)
+  if (!ds || ds.entities.values.length === 0) return
+  viewer.value.zoomTo(ds)
+}
+
+// ─── 公开：飞行到坐标 ─────────────────────────────────────────────────────────
+const flyToPosition = (lng, lat, height = 50000) => {
+  if (!viewer.value) return
+  viewer.value.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(lng, lat, height),
+    duration: 1.5
+  })
+}
+
+// ─── 公开：触发重绘（响应父容器尺寸变化） ────────────────────────────────────
+const resizeMapView = () => {
+  if (!viewer.value) return
+  viewer.value.resize()
+  viewer.value.scene.requestRender()
+}
+
+// ─── 兼容 TdMap：addMarkerFan ─────────────────────────────────────────────────
+const COMPAT_ICON_COLOR = {
+  fan: '#409eff',
+  fan1: '#409eff',
+  booster: '#faad14',
+  tower: '#52c41a',
+  tower1: '#52c41a',
+  subStation: '#ff4d4f'
+}
+
+const addMarkerFan = async (markerData, type = 'fan', key) => {
+  if (!markerData?.length) return
+  const layerId = key ?? `compat_${type}`
+  const color = COMPAT_ICON_COLOR[type] || '#409eff'
+  const points = markerData
+    .filter((item) => item.longitude && item.latitude)
+    .map((item) => ({
+      lng: item.longitude,
+      lat: item.latitude,
+      label: item.info || item.name || '',
+      data: item
+    }))
+  await addPointLayer(layerId, points, { color: Cesium.Color.fromCssColorString(color), size: 14 })
+}
+
+// ─── 兼容 TdMap：addPolygon ───────────────────────────────────────────────────
+const addPolygon = async (pointData, type = 'polygon', key) => {
+  if (!pointData?.length) return
+  const layerId = key ?? `compat_${type}`
+
+  // pointData 格式：[[polygon1: [[lng,lat],...]], [polygon2...]]
+  const polygons = pointData.map((ring) => ({ coordinates: ring }))
+  await addPolygonLayer(layerId, polygons, { fillColor: '#24D28F', outlineColor: '#24D28F' })
+}
+
+// ─── 兼容 TdMap：removeOverlaysByType ────────────────────────────────────────
+const removeOverlaysByType = (type, key) => {
+  const layerId = key ?? `compat_${type}`
+  clearLayer(layerId)
+}
+
+// ─── 公开：获取原生 Viewer ────────────────────────────────────────────────────
+const getViewer = () => viewer.value
+
+// ─── 生命周期 ─────────────────────────────────────────────────────────────────
+onMounted(() => {
+  initViewer()
+})
+
+onBeforeUnmount(() => {
+  // 1. 销毁点击事件处理器
+  if (eventHandler) {
+    eventHandler.destroy()
+    eventHandler = null
   }
-  </style>
-  
-  <style>
-  /* 弹窗样式（非 scoped，因为动态插入） */
-  .cesium-info-card {
-    position: absolute;
-    z-index: 999;
-    min-width: 220px;
-    background: #fff;
-    border-radius: 8px;
-    padding: 14px;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.18);
-    pointer-events: all;
+
+  // 2. 清理图层注册表（DataSource 会随 viewer 销毁）
+  layerRegistry.clear()
+
+  // 3. 销毁 Cesium Viewer（释放 WebGL context、worker 线程、内存）
+  if (viewer.value && !viewer.value.isDestroyed()) {
+    viewer.value.destroy()
+    viewer.value = null
   }
-  .cic-title  { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-  .cic-row    { font-size: 13px; color: #606266; margin-bottom: 4px; }
-  .cic-actions{ margin-top: 10px; display: flex; gap: 8px; }
-  .cic-btn    { height: 26px; padding: 0 10px; border-radius: 4px; border: 1px solid #dcdfe6; background: #fff; font-size: 12px; cursor: pointer; }
-  .cic-btn-primary { background: #409eff; border-color: #409eff; color: #fff; }
-  .cic-close  { position: absolute; top: 8px; right: 10px; cursor: pointer; font-size: 16px; color: #909399; }
-  </style>
+})
+
+// ─── Expose ───────────────────────────────────────────────────────────────────
+defineExpose({
+  addPointLayer,
+  addLineLayer,
+  addPolygonLayer,
+  removeLayer,
+  clearLayer,
+  clearAllLayers,
+  toggleLayerVisible,
+  flyToLayer,
+  flyToPosition,
+  resizeMapView,
+  addMarkerFan,
+  addPolygon,
+  removeOverlaysByType,
+  getViewer
+})
+</script>
+
+<style scoped>
+.cesium-map-container {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.cesium-viewer-inner {
+  width: 100%;
+  height: 100%;
+}
+
+/* 覆盖 Cesium 默认样式，去掉黑色背景闪烁 */
+:deep(.cesium-widget canvas) {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ─── 自定义信息弹窗 ─────────────────────────────────────── */
+.cs-info-window {
+  position: absolute;
+  z-index: 1000;
+  min-width: 240px;
+  background: rgba(20, 30, 48, 0.95);
+  border: 1px solid rgba(64, 158, 255, 0.5);
+  border-radius: 8px;
+  padding: 16px;
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+}
+
+.cs-info-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #aaa;
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.cs-info-close:hover {
+  color: #fff;
+}
+
+.cs-info-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  padding-right: 20px;
+  color: #fff;
+}
+
+.cs-info-address {
+  font-size: 12px;
+  color: #adb5bd;
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+
+.cs-info-status {
+  font-size: 13px;
+  color: #52c41a;
+  margin-bottom: 12px;
+}
+
+.cs-info-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cs-btn {
+  flex: 1;
+  min-width: 70px;
+  height: 30px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.cs-btn:hover:not(.disabled) {
+  border-color: #409eff;
+  color: #409eff;
+  background: rgba(64, 158, 255, 0.1);
+}
+
+.cs-btn-primary {
+  background: #409eff;
+  border-color: #409eff;
+}
+
+.cs-btn-primary:hover {
+  background: #66b1ff !important;
+  border-color: #66b1ff !important;
+  color: #fff !important;
+}
+
+.cs-btn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+</style>

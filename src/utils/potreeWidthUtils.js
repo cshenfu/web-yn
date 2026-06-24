@@ -3,12 +3,13 @@
  *
  * 宽度线段在 Potree/THREE.js 场景中的工具方法。
  *
- * Z 高程优先级（修正后）：
- *   1. sampleAllZ 采样 Z  ← 最准确，永远优先
- *   2. GeoJSON hintZ（需在点云高程范围内）← 采样失败时备用
- *   3. 包围盒中心 Z        ← 最终兜底
+ * Z 高程优先级（混合模式）：
+ *   1. sampleAllZ 采样 Z，且与 hintZ 偏差 ≤ HINT_TOLERANCE  ← 贴地优先
+ *   2. GeoJSON hintZ（采样失败 or 采样值偏差过大时使用）     ← 高程锚点
+ *   3. 包围盒中心世界 Z                                      ← 最终兜底
  *
- * 端点：隐藏 Potree 内置可拖动球，改用自定义只读 THREE.Mesh 小球
+ * ⚠️ 关键：pc.boundingBox 是 Potree 本地坐标，必须转换为世界坐标后
+ *    再与 GeoJSON hintZ（世界坐标）比较，否则范围校验永远失败。
  */
 
  import * as THREE from 'three'
@@ -47,7 +48,7 @@
    const ly  = (bb.min.y + bb.max.y) * 0.5
    const lz  = (bb.min.z + bb.max.z) * 0.5
    const wcx = e[0]*lx + e[4]*ly + e[8]*lz  + e[12]
-   const wcy = e[1]*lx + e[5]*ly + e[9]*lz  + e[13]
+   const wcy = e[1]*lx + e[5]*ly  + e[9]*lz  + e[13]
    const wcz = e[2]*lx + e[6]*ly + e[10]*lz + e[14]
  
    console.group('[potreeWidthUtils] 坐标系诊断')
@@ -60,6 +61,21 @@
      console.log('✅ 坐标系一致，dX=', dx.toFixed(2), 'dY=', dy.toFixed(2))
    }
    console.groupEnd()
+ }
+ 
+ // ─────────────────────────────────────────────────────────────
+ // 点云世界坐标包围盒（修正版）
+ // ─────────────────────────────────────────────────────────────
+ 
+ /**
+  * 将点云本地包围盒转换为世界坐标包围盒。
+  * Potree 内部用较小的本地坐标存储（会减去全局偏移），
+  * matrixWorld 包含该偏移，需要乘回来才能和 GeoJSON 世界坐标比较。
+  */
+ const getWorldBoundingBox = (pc) => {
+   if (!pc?.boundingBox || !pc?.matrixWorld) return null
+   const worldBb = pc.boundingBox.clone().applyMatrix4(pc.matrixWorld)
+   return worldBb
  }
  
  // ─────────────────────────────────────────────────────────────
@@ -145,30 +161,19 @@
  const TERRAIN_SEGMENTS = 12
  
  /**
-  * Z 选取逻辑（修正版）：
-  *
-  *   sampledZ != null
-  *     → 直接用 sampledZ（来自点云几何体，最准确）
-  *
-  *   sampledZ == null && hintZ 在点云高程范围内
-  *     → 用 hintZ（GeoJSON 提供，且经过合理性验证）
-  *     注意：hintZ=0 时差值约 2609m，远超容差，会被自动排除
-  *
-  *   否则 → 用 fallbackZ（包围盒中心 Z）
-  *
-  * @param {number}      x0,y0
-  * @param {number}      x1,y1
-  * @param {object}      viewer
-  * @param {number}      fallbackZ   包围盒中心 Z
-  * @param {number}      bbMinZ      点云高程下限（用于验证 hintZ）
-  * @param {number}      bbMaxZ      点云高程上限（用于验证 hintZ）
-  * @param {number}      zOffset
-  * @param {number|null} hintZ0      GeoJSON 起点 Z
-  * @param {number|null} hintZ1      GeoJSON 终点 Z
+  * 采样Z与hintZ的最大允许偏差（米）。
+  * 超过此值认为采到了错误节点，改用 hintZ。
   */
- const sampleTerrainLine = (x0, y0, x1, y1, viewer, fallbackZ, bbMinZ, bbMaxZ, zOffset, hintZ0 = null, hintZ1 = null) => {
+ const HINT_TOLERANCE = 30
+ 
+ const sampleTerrainLine = (
+   x0, y0, x1, y1,
+   viewer, fallbackZ, bbMinZ, bbMaxZ,
+   zOffset,
+   hintZ0 = null, hintZ1 = null
+ ) => {
    const N   = TERRAIN_SEGMENTS
-   const pad = 50  // 高程容差（m），点云范围外 50m 内的 hintZ 仍接受
+   const pad = 50
  
    const targets = []
    for (let i = 0; i <= N; i++) {
@@ -180,23 +185,28 @@
  
    return targets.map((pt, i) => {
      const sampledZ = zArr[i]
+     const t        = i / N
  
-     // ① 采样成功 → 直接用（永远优先，哪怕 GeoJSON 有 Z）
-     if (sampledZ != null) {
-       return new THREE.Vector3(pt.x, pt.y, sampledZ + zOffset)
-     }
- 
-     // ② 采样失败 → 尝试 GeoJSON hintZ，但需验证在点云高程范围内
-     const t     = i / N
+     // 每个中间点的 hintZ：对两端 GeoJSON 世界 Z 做线性插值
      const hintZ = (hintZ0 != null && hintZ1 != null)
        ? hintZ0 + (hintZ1 - hintZ0) * t
        : null
  
+     // ① 点云采样成功 → 校验是否合理（防止采到错误节点）
+     if (sampledZ != null) {
+       if (hintZ != null && Math.abs(sampledZ - hintZ) > HINT_TOLERANCE) {
+         // 采样值偏离太大，改用 hintZ
+         return new THREE.Vector3(pt.x, pt.y, hintZ + zOffset)
+       }
+       return new THREE.Vector3(pt.x, pt.y, sampledZ + zOffset)
+     }
+ 
+     // ② 采样失败 → 用 hintZ（需在世界坐标包围盒范围内）
      if (hintZ != null && hintZ >= bbMinZ - pad && hintZ <= bbMaxZ + pad) {
        return new THREE.Vector3(pt.x, pt.y, hintZ + zOffset)
      }
  
-     // ③ 最终兜底 → 包围盒中心 Z
+     // ③ 最终兜底
      return new THREE.Vector3(pt.x, pt.y, fallbackZ + zOffset)
    })
  }
@@ -233,10 +243,10 @@
   *
   * @param {object}  geojson
   * @param {object}  viewer
-  * @param {number}  fallbackZ   完全失败时备用 Z
-  * @param {number}  lineWidth   像素线宽，默认 3
-  * @param {number}  zOffset     贴地偏移（m），默认 0.5
-  * @param {boolean} debugCRS    是否打印坐标系诊断
+  * @param {number}  fallbackZ    完全失败时备用 Z（应为世界坐标 Z）
+  * @param {number}  lineWidth    像素线宽，默认 3
+  * @param {number}  zOffset      贴地偏移（m），默认 0.5
+  * @param {boolean} debugCRS     是否打印坐标系诊断
   * @returns {Array}
   */
  export const buildWidthMeasures = (
@@ -253,15 +263,22 @@
    }
    if (!geojson?.features?.length) return []
  
-   const pc      = viewer.scene.pointclouds[0]
-   const bb      = pc?.boundingBox
-   const bbMinZ  = bb?.min?.z ?? (fallbackZ - 200)
-   const bbMaxZ  = bb?.max?.z ?? (fallbackZ + 200)
+   const pc = viewer.scene.pointclouds[0]
+ 
+   // ⚠️ 关键修正：将 Potree 本地坐标包围盒转为世界坐标，
+   //    才能和 GeoJSON hintZ（世界坐标）正确比较。
+   const worldBb   = getWorldBoundingBox(pc)
+   const bbMinZ    = worldBb?.min?.z ?? (fallbackZ - 200)
+   const bbMaxZ    = worldBb?.max?.z ?? (fallbackZ + 200)
    const bbCenterZ = (bbMinZ + bbMaxZ) * 0.5
  
    if (debugCRS) {
+     console.log('[buildWidthMeasures] 世界坐标包围盒 Z 范围:', bbMinZ.toFixed(2), '~', bbMaxZ.toFixed(2))
      const first = geojson.features[0]?.geometry?.coordinates?.[0]
-     if (first) diagnoseCRS(viewer, first[0], first[1])
+     if (first) {
+       console.log('[buildWidthMeasures] 第一个 hintZ:', first[2], '  在范围内?', first[2] >= bbMinZ - 50 && first[2] <= bbMaxZ + 50)
+       diagnoseCRS(viewer, first[0], first[1])
+     }
    }
  
    const threeScene = viewer.scene.scene
@@ -275,7 +292,6 @@
      const colorStr = props.color ?? '#00FF00'
      const color    = new THREE.Color(colorStr)
  
-     // 提取 GeoJSON Z（可能为 0 或无效值，会在 sampleTerrainLine 内验证）
      const [x0, y0, geoZ0 = null] = coords[0]
      const [x1, y1, geoZ1 = null] = coords[1]
  
@@ -305,7 +321,6 @@
        edge.material.linewidth = lineWidth
      }
  
-     // 隐藏所有内置球（断开拖动交互）
      for (const sphere of measure.spheres ?? []) {
        sphere.visible = false
      }

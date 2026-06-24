@@ -351,12 +351,14 @@ const handleFileChange = async (e) => {
  */
 const uploadToRustfs = (creds, file, onProgress) => {
   const parts     = creds.dir.replace(/^\//, '').split('/')
-  const bucket    = parts[0]
-  const keyPrefix = parts.slice(1).join('/')
+  const bucket    = 'yunnan'
+  const keyPrefix = parts.join('/')
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
-
+  console.log(parts,keyPrefix)
+  // return
   const client = new S3Client({
-    endpoint:    creds.serverUrl,
+    // endpoint:    creds.serverUrl,
+    endpoint:'http://172.16.12.155:19000',
     region:      'us-east-1',      // S3 兼容服务必填，值任意
     credentials: {
       accessKeyId:     creds.accessKey,
@@ -374,8 +376,8 @@ const uploadToRustfs = (creds, file, onProgress) => {
       ContentType: file.type || 'application/octet-stream',
     },
     queueSize:         4,                  // 同时并发的分片数
-    partSize:          10 * 1024 * 1024,   // 分片大小：10 MB
-    leavePartsOnError: false,              // 失败时自动清理已上传分片
+    partSize:          20 * 1024 * 1024,   // 分片大小：10 MB
+    leavePartsOnError: true,              // 失败时自动清理已上传分片
   })
 
   upload.on('httpUploadProgress', ({ loaded, total }) => {
