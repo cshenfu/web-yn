@@ -271,25 +271,21 @@ const triggerUpload = (item) => {
   fileInputRef.value.click()
 }
 
+// handleFileChange 里的上传部分，改为两个文件并行上传
 const handleFileChange = async (e) => {
   const files = Array.from(e.target.files)
   const item  = currentUploadItem.value
   if (!item || !files.length) return
 
-  // 校验：恰好 2 个文件
   if (files.length !== 2) {
     ElMessage.error('请同时选择 2 个文件（文件名相同，格式不同）')
     return
   }
-
-  // 校验：基础名全部相同
   const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
   if (new Set(baseNames).size !== 1) {
     ElMessage.error('2 个文件的名称必须相同，仅扩展名不同')
     return
   }
-
-  // 校验：扩展名各不相同
   const exts = files.map(f => f.name.split('.').pop().toLowerCase())
   if (new Set(exts).size !== exts.length) {
     ElMessage.error('2 个文件的扩展名必须各不相同')
@@ -302,20 +298,24 @@ const handleFileChange = async (e) => {
   state.progress  = 0
 
   try {
-    // 1. 获取 RustFS 上传凭证
     const credRes = await getKeyUrl({ projectName, type: item.type })
     if (credRes.code !== 200) throw new Error('获取上传凭证失败')
-    const creds = credRes.data  // { secretKey, accessKey, serverUrl, dir }
+    const creds = credRes.data
 
-    // 2. 顺序上传文件，进度按文件数平均分配
-    for (let i = 0; i < files.length; i++) {
-      await uploadToRustfs(creds, files[i], (pct) => {
-        state.progress = Math.round((i / files.length) * 100 + pct / files.length)
-      })
-    }
+    // ★ 两个文件并行上传，各自独立跟踪进度，取平均值显示
+    const progresses = [0, 0]
+    await Promise.all(
+      files.map((file, i) =>
+        uploadToRustfs(creds, file, (pct) => {
+          progresses[i] = pct
+          state.progress = Math.round(
+            progresses.reduce((a, b) => a + b, 0) / files.length
+          )
+        })
+      )
+    )
     state.progress = 100
 
-    // 3. 保存文件记录到后端
     await saveBigFile({
       fileName:    baseName,
       filePath:    `${creds.dir}/${baseName}`,
@@ -324,7 +324,6 @@ const handleFileChange = async (e) => {
       fileType:    item.type
     })
 
-    // 立即更新行状态，无需等待接口刷新
     state.path    = `${creds.dir}/${baseName}`
     state.hasData = true
     state.count   = Math.max(state.count + 1, 1)
@@ -349,22 +348,22 @@ const handleFileChange = async (e) => {
  *     → Bucket = 'data'
  *     → Key    = 'user/huadian/demo_project/origin/las/filename.las'
  */
+// ============ 上传逻辑 ============
+
 const uploadToRustfs = (creds, file, onProgress) => {
   const parts     = creds.dir.replace(/^\//, '').split('/')
   const bucket    = 'yunnan'
   const keyPrefix = parts.join('/')
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
-  console.log(parts,keyPrefix)
-  // return
+
   const client = new S3Client({
-    // endpoint:    creds.serverUrl,
-    endpoint:'http://172.16.12.155:19000',
-    region:      'us-east-1',      // S3 兼容服务必填，值任意
+    endpoint:    'http://172.16.12.155:19000',
+    region:      'us-east-1',
     credentials: {
       accessKeyId:     creds.accessKey,
       secretAccessKey: creds.secretKey,
     },
-    forcePathStyle: true,          // 非 AWS 服务必须开启路径风格
+    forcePathStyle: true,
   })
 
   const upload = new Upload({
@@ -375,9 +374,9 @@ const uploadToRustfs = (creds, file, onProgress) => {
       Body:        file,
       ContentType: file.type || 'application/octet-stream',
     },
-    queueSize:         4,                  // 同时并发的分片数
-    partSize:          20 * 1024 * 1024,   // 分片大小：10 MB
-    leavePartsOnError: true,              // 失败时自动清理已上传分片
+    queueSize:         8,               // ★ 并发分片数：从 4 提高到 8
+    partSize:          5 * 1024 * 1024, // ★ 分片大小：从 20MB 降到 5MB，浏览器最优
+    leavePartsOnError: false,           // false = 失败时自动清理已上传分片
   })
 
   upload.on('httpUploadProgress', ({ loaded, total }) => {

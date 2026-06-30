@@ -1,19 +1,39 @@
 /**
- * potreeWidthUtils.js
+ * potreeWidthUtils.js （优化版 v4）
  *
- * 宽度线段在 Potree/THREE.js 场景中的工具方法。
+ * 渲染方案：TubeGeometry + MeshBasicMaterial（与 potreeCenterLineUtils 一致）
  *
- * Z 高程优先级（混合模式）：
+ *   为什么不用 Line2 + LineMaterial：
+ *   potree.js 内部打包 THREE r124（UMD），不暴露 window.THREE。
+ *   LineMaterial 的 GLSL 含有 #include <...> 指令，需要 npm THREE 的
+ *   ShaderChunk 注册表。但 Potree 的 WebGLRenderer 使用自己的 ShaderChunk，
+ *   两个注册表不互通，编译时报 "Can not resolve #include" 崩溃。
+ *
+ *   为什么不用 Potree.Measure：
+ *   Potree 每帧 update loop 遍历所有 Measurement，重算边长/角度/标注，
+ *   是拖动点云卡顿的直接原因。TubeGeometry 是静态几何，无每帧开销。
+ *
+ * 坐标精度：以首点为局部原点做偏移，mesh.position 还原世界坐标，
+ *   几何体用局部坐标构建，避免 Float32 大坐标精度丢失。
+ *
+ * Z 高程优先级：
  *   1. sampleAllZ 采样 Z，且与 hintZ 偏差 ≤ HINT_TOLERANCE  ← 贴地优先
- *   2. GeoJSON hintZ（采样失败 or 采样值偏差过大时使用）     ← 高程锚点
+ *   2. GeoJSON hintZ（采样失败 or 偏差过大时）               ← 高程锚点
  *   3. 包围盒中心世界 Z                                      ← 最终兜底
  *
- * ⚠️ 关键：pc.boundingBox 是 Potree 本地坐标，必须转换为世界坐标后
- *    再与 GeoJSON hintZ（世界坐标）比较，否则范围校验永远失败。
+ * 外部 API 与原版完全兼容：
+ *   buildWidthMeasures / disposeWidthMeasures / hitTestWidthMeasures
  */
 
  import * as THREE from 'three'
 
+ // ─────────────────────────────────────────────────────────────
+ // 管道样式常量
+ // ─────────────────────────────────────────────────────────────
+ 
+ const TUBE_RADIUS   = 0.4   // 管道半径（米），控制线的粗细
+ const TUBE_SEGMENTS = 5     // 截面边数（5=五边形，8=更圆滑）
+ 
  // ─────────────────────────────────────────────────────────────
  // 等待点云节点就绪
  // ─────────────────────────────────────────────────────────────
@@ -35,7 +55,7 @@
  }
  
  // ─────────────────────────────────────────────────────────────
- // 坐标系诊断（开发期调用一次即可）
+ // 坐标系诊断
  // ─────────────────────────────────────────────────────────────
  
  export const diagnoseCRS = (viewer, sampleX, sampleY) => {
@@ -64,22 +84,16 @@
  }
  
  // ─────────────────────────────────────────────────────────────
- // 点云世界坐标包围盒（修正版）
+ // 点云世界坐标包围盒
  // ─────────────────────────────────────────────────────────────
  
- /**
-  * 将点云本地包围盒转换为世界坐标包围盒。
-  * Potree 内部用较小的本地坐标存储（会减去全局偏移），
-  * matrixWorld 包含该偏移，需要乘回来才能和 GeoJSON 世界坐标比较。
-  */
  const getWorldBoundingBox = (pc) => {
    if (!pc?.boundingBox || !pc?.matrixWorld) return null
-   const worldBb = pc.boundingBox.clone().applyMatrix4(pc.matrixWorld)
-   return worldBb
+   return pc.boundingBox.clone().applyMatrix4(pc.matrixWorld)
  }
  
  // ─────────────────────────────────────────────────────────────
- // 批量地形 Z 采样
+ // 批量地形 Z 采样（★ 优化：一次调用处理所有目标点）
  // ─────────────────────────────────────────────────────────────
  
  const sampleAllZ = (targets, viewer, searchRadius = 50) => {
@@ -155,99 +169,139 @@
  }
  
  // ─────────────────────────────────────────────────────────────
- // 沿线采样，返回贴地点列表
+ // 常量
  // ─────────────────────────────────────────────────────────────
  
- const TERRAIN_SEGMENTS = 12
+ const TERRAIN_SEGMENTS = 4
+ const HINT_TOLERANCE   = 30
  
- /**
-  * 采样Z与hintZ的最大允许偏差（米）。
-  * 超过此值认为采到了错误节点，改用 hintZ。
-  */
- const HINT_TOLERANCE = 30
+ // ─────────────────────────────────────────────────────────────
+ // 构建单条线的目标点列表（只生成 XY + t，不采样）
+ // ─────────────────────────────────────────────────────────────
  
- const sampleTerrainLine = (
-   x0, y0, x1, y1,
-   viewer, fallbackZ, bbMinZ, bbMaxZ,
-   zOffset,
-   hintZ0 = null, hintZ1 = null
- ) => {
-   const N   = TERRAIN_SEGMENTS
-   const pad = 50
- 
+ const buildLineTargets = (x0, y0, x1, y1) => {
    const targets = []
-   for (let i = 0; i <= N; i++) {
-     const t = i / N
-     targets.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t })
+   for (let i = 0; i <= TERRAIN_SEGMENTS; i++) {
+     const t = i / TERRAIN_SEGMENTS
+     targets.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, t })
    }
+   return targets
+ }
  
-   const zArr = sampleAllZ(targets, viewer)
+ // ─────────────────────────────────────────────────────────────
+ // 将采样 Z 映射为最终 Vector3 列表（世界坐标）
+ // ─────────────────────────────────────────────────────────────
  
+ const resolveLinePoints = (
+   targets, zArr, offset,
+   hintZ0, hintZ1,
+   fallbackZ, bbMinZ, bbMaxZ, zOffset,
+ ) => {
+   const pad = 50
    return targets.map((pt, i) => {
-     const sampledZ = zArr[i]
-     const t        = i / N
- 
-     // 每个中间点的 hintZ：对两端 GeoJSON 世界 Z 做线性插值
+     const sampledZ = zArr[offset + i]
      const hintZ = (hintZ0 != null && hintZ1 != null)
-       ? hintZ0 + (hintZ1 - hintZ0) * t
+       ? hintZ0 + (hintZ1 - hintZ0) * pt.t
        : null
  
-     // ① 点云采样成功 → 校验是否合理（防止采到错误节点）
      if (sampledZ != null) {
        if (hintZ != null && Math.abs(sampledZ - hintZ) > HINT_TOLERANCE) {
-         // 采样值偏离太大，改用 hintZ
          return new THREE.Vector3(pt.x, pt.y, hintZ + zOffset)
        }
        return new THREE.Vector3(pt.x, pt.y, sampledZ + zOffset)
      }
  
-     // ② 采样失败 → 用 hintZ（需在世界坐标包围盒范围内）
      if (hintZ != null && hintZ >= bbMinZ - pad && hintZ <= bbMaxZ + pad) {
        return new THREE.Vector3(pt.x, pt.y, hintZ + zOffset)
      }
  
-     // ③ 最终兜底
      return new THREE.Vector3(pt.x, pt.y, fallbackZ + zOffset)
    })
  }
  
  // ─────────────────────────────────────────────────────────────
- // 自定义只读端点标记
+ // 用 TubeGeometry 构建一条宽度线
+ //
+ // ★ 局部原点偏移（与 potreeCenterLineUtils 完全一致的做法）：
+ //   - 几何体用 localPts（相对于 ox/oy/oz 的局部坐标）构建
+ //   - mesh.position.set(ox, oy, oz) 还原世界坐标
+ //   - group 本身保持在 (0,0,0)，不再额外设置 position
+ //   - 端点球体直接用世界坐标作为 position（group 在原点，无父级偏移）
  // ─────────────────────────────────────────────────────────────
  
- const _endpointGeom = new THREE.SphereGeometry(0.12, 8, 6)
+ const _sphereGeom = new THREE.SphereGeometry(TUBE_RADIUS * 1.2, 8, 6)
  
- const addEndpointMarkers = (p0, p1, color, scene) => {
-   const makeMesh = (pos) => {
-     const m = new THREE.Mesh(
-       _endpointGeom,
-       new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 }),
+ const buildTubeMesh = (worldPts, colorStr, scene, props) => {
+   const color = new THREE.Color(colorStr)
+ 
+   // 局部原点 = 首点世界坐标（与 potreeCenterLineUtils 完全一致）
+   const ox = worldPts[0].x
+   const oy = worldPts[0].y
+   const oz = worldPts[0].z
+ 
+   // 几何体用局部坐标构建，消除 Float32 大坐标精度丢失
+   const localPts = worldPts.map(p =>
+     new THREE.Vector3(p.x - ox, p.y - oy, p.z - oz)
+   )
+ 
+   const curve = new THREE.CatmullRomCurve3(localPts, false, 'catmullrom', 0)
+   const tubularSegments = localPts.length * 2
+ 
+   const geo = new THREE.TubeGeometry(curve, tubularSegments, TUBE_RADIUS, TUBE_SEGMENTS, false)
+   const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+ 
+   const tubeMesh = new THREE.Mesh(geo, mat)
+   // ★ 关键：mesh.position 还原世界坐标，group 在 (0,0,0) 不叠加偏移
+   tubeMesh.position.set(ox, oy, oz)
+   tubeMesh.frustumCulled = false
+ 
+   // 端点球体：group 在原点，所以直接用世界坐标
+   const makeSphere = (worldPos) => {
+     const s = new THREE.Mesh(
+       _sphereGeom,
+       new THREE.MeshBasicMaterial({ color }),
      )
-     m.position.copy(pos)
-     m.renderOrder = 10
-     return m
+     s.position.set(worldPos.x, worldPos.y, worldPos.z)
+     s.frustumCulled = false
+     return s
    }
-   const m0 = makeMesh(p0)
-   const m1 = makeMesh(p1)
-   scene.add(m0)
-   scene.add(m1)
-   return [m0, m1]
+ 
+   const s0 = makeSphere(worldPts[0])
+   const s1 = makeSphere(worldPts[worldPts.length - 1])
+ 
+   // group 位置保持 (0,0,0)，只作为容器方便统一 dispose
+   const group = new THREE.Group()
+   group.add(tubeMesh, s0, s1)
+   group.frustumCulled = false
+ 
+   group.userData = {
+     featureProps:    props,
+     featureType:     'width',
+     _tubeMesh:       tubeMesh,
+     _geo:            geo,
+     _mat:            mat,
+     _endpointMeshes: [s0, s1],
+   }
+ 
+   scene.add(group)
+   return group
  }
  
  // ─────────────────────────────────────────────────────────────
- // Potree.Measure 构建（主函数）
+ // 主函数：buildWidthMeasures
  // ─────────────────────────────────────────────────────────────
  
  /**
   * 从 GeoJSON 构建宽度线集合。
+  * 返回 THREE.Group 数组（外部 API 与原版 Potree.Measure 数组兼容）。
   *
   * @param {object}  geojson
   * @param {object}  viewer
-  * @param {number}  fallbackZ    完全失败时备用 Z（应为世界坐标 Z）
-  * @param {number}  lineWidth    像素线宽，默认 3
+  * @param {number}  fallbackZ
+  * @param {number}  lineWidth    保留参数（兼容原版调用签名，实际粗细由 TUBE_RADIUS 控制）
   * @param {number}  zOffset      贴地偏移（m），默认 0.5
-  * @param {boolean} debugCRS     是否打印坐标系诊断
-  * @returns {Array}
+  * @param {boolean} debugCRS
+  * @returns {Array<THREE.Group>}
   */
  export const buildWidthMeasures = (
    geojson,
@@ -257,17 +311,10 @@
    zOffset = 0.5,
    debugCRS = false,
  ) => {
-   if (typeof Potree === 'undefined' || !Potree.Measure) {
-     console.warn('[buildWidthMeasures] Potree.Measure 不可用')
-     return []
-   }
    if (!geojson?.features?.length) return []
  
-   const pc = viewer.scene.pointclouds[0]
- 
-   // ⚠️ 关键修正：将 Potree 本地坐标包围盒转为世界坐标，
-   //    才能和 GeoJSON hintZ（世界坐标）正确比较。
-   const worldBb   = getWorldBoundingBox(pc)
+   const pc      = viewer.scene.pointclouds[0]
+   const worldBb = getWorldBoundingBox(pc)
    const bbMinZ    = worldBb?.min?.z ?? (fallbackZ - 200)
    const bbMaxZ    = worldBb?.max?.z ?? (fallbackZ + 200)
    const bbCenterZ = (bbMinZ + bbMaxZ) * 0.5
@@ -276,68 +323,59 @@
      console.log('[buildWidthMeasures] 世界坐标包围盒 Z 范围:', bbMinZ.toFixed(2), '~', bbMaxZ.toFixed(2))
      const first = geojson.features[0]?.geometry?.coordinates?.[0]
      if (first) {
-       console.log('[buildWidthMeasures] 第一个 hintZ:', first[2], '  在范围内?', first[2] >= bbMinZ - 50 && first[2] <= bbMaxZ + 50)
+       console.log('[buildWidthMeasures] 第一个 hintZ:', first[2])
        diagnoseCRS(viewer, first[0], first[1])
      }
    }
  
    const threeScene = viewer.scene.scene
-   const measures   = []
  
-   for (const feature of geojson.features) {
-     const coords = feature.geometry?.coordinates
-     if (!coords || coords.length < 2) continue
+   // ★ 关键优化：合并所有 feature 目标点，一次性 sampleAllZ
+   const validFeatures = geojson.features.filter(f => {
+     const c = f.geometry?.coordinates
+     return c && c.length >= 2
+   })
  
-     const props    = feature.properties ?? {}
-     const colorStr = props.color ?? '#00FF00'
-     const color    = new THREE.Color(colorStr)
+   const allTargets          = []
+   const featureTargetRanges = []
+ 
+   for (const feature of validFeatures) {
+     const coords   = feature.geometry.coordinates
+     const [x0, y0] = coords[0]
+     const [x1, y1] = coords[1]
+     const targets  = buildLineTargets(x0, y0, x1, y1)
+     featureTargetRanges.push({ start: allTargets.length, count: targets.length })
+     for (const t of targets) allTargets.push(t)
+   }
+ 
+   // 一次树遍历，完成所有 Z 采样
+   const allZ = sampleAllZ(allTargets, viewer)
+ 
+   const groups = []
+ 
+   for (let fi = 0; fi < validFeatures.length; fi++) {
+     const feature = validFeatures[fi]
+     const coords  = feature.geometry.coordinates
+     const props   = feature.properties ?? {}
  
      const [x0, y0, geoZ0 = null] = coords[0]
      const [x1, y1, geoZ1 = null] = coords[1]
  
-     const pts = sampleTerrainLine(
-       x0, y0, x1, y1,
-       viewer,
-       bbCenterZ, bbMinZ, bbMaxZ,
-       zOffset,
+     const { start, count } = featureTargetRanges[fi]
+     const targets = allTargets.slice(start, start + count)
+ 
+     const worldPts = resolveLinePoints(
+       targets, allZ, start,
        geoZ0, geoZ1,
+       bbCenterZ, bbMinZ, bbMaxZ, zOffset,
      )
  
-     const measure = new Potree.Measure()
-     measure.name            = `width_measure_${props.surveypointName}`
-     measure.showDistances   = false
-     measure.showArea        = false
-     measure.showAngles      = false
-     measure.showCoordinates = false
-     measure.showEdges       = true
-     measure.closed          = false
-     measure.color           = color
- 
-     for (const pt of pts) measure.addMarker(pt)
- 
-     for (const edge of measure.edges ?? []) {
-       if (!edge.material) continue
-       edge.material.color     = color
-       edge.material.linewidth = lineWidth
-     }
- 
-     for (const sphere of measure.spheres ?? []) {
-       sphere.visible = false
-     }
- 
-     const endMarkers = addEndpointMarkers(pts[0], pts[pts.length - 1], color, threeScene)
- 
-     measure.userData = {
-       featureProps:     props,
-       featureType:      'width',
-       _endpointMarkers: endMarkers,
-     }
- 
-     viewer.scene.addMeasurement(measure)
-     measures.push(measure)
+     const colorStr = props.color ?? '#0BFF41'
+     const group    = buildTubeMesh(worldPts, colorStr, threeScene, props)
+     groups.push(group)
    }
  
-   return measures
+   return groups
  }
  
  // ─────────────────────────────────────────────────────────────
@@ -347,15 +385,14 @@
  export const disposeWidthMeasures = (measures, viewer) => {
    if (!measures?.length) return
    const threeScene = viewer?.scene?.scene
-   for (const m of measures) {
-     const markers = m.userData?._endpointMarkers
-     if (markers?.length && threeScene) {
-       for (const mesh of markers) {
-         threeScene.remove(mesh)
-         mesh.material?.dispose()
-       }
+   for (const group of measures) {
+     if (threeScene) threeScene.remove(group)
+     group.userData?._geo?.dispose()
+     group.userData?._mat?.dispose()
+     for (const mesh of group.userData?._endpointMeshes ?? []) {
+       mesh.geometry?.dispose()
+       mesh.material?.dispose()
      }
-     viewer?.scene?.removeMeasurement?.(m)
    }
    measures.length = 0
  }
@@ -368,19 +405,20 @@
    if (!measures?.length) return null
  
    const raycaster = new THREE.Raycaster()
-   raycaster.params.Line2 = { threshold: 0.5 }
    raycaster.setFromCamera(
      { x: (mouseX / rect.width) * 2 - 1, y: -(mouseY / rect.height) * 2 + 1 },
      camera,
    )
  
-   for (const m of measures) {
-     if (raycaster.intersectObjects(m.edges ?? [], false).length)
-       return m.userData?.featureProps ?? null
-     const endMarkers = m.userData?._endpointMarkers ?? []
-     if (raycaster.intersectObjects(endMarkers, false).length)
-       return m.userData?.featureProps ?? null
+   for (const group of measures) {
+     const tubeMesh   = group.userData?._tubeMesh
+     const endMarkers = group.userData?._endpointMeshes ?? []
+     const targets    = tubeMesh ? [tubeMesh, ...endMarkers] : endMarkers
+     if (raycaster.intersectObjects(targets, false).length) {
+       return group.userData?.featureProps ?? null
+     }
    }
+ 
    return null
  }
  

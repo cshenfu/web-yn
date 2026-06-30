@@ -62,16 +62,17 @@ const props = defineProps({
   roadName:       { type: String,  default: '' },
   tasks:          { type: Array,   default: () => [] },
   indicatorLabel: { type: String,  default: '' },
+  comparisonIndicator: { type: Object,  default: null }, 
 })
 
 defineEmits(['close'])
 
 // 设计值（固定）
-const designCut  = 10256
-const designFill = 456
+const designCut  = computed(() => props.comparisonIndicator?.excavationDesignValue ?? 0)
+const designFill = computed(() => props.comparisonIndicator?.backfillDesignValue   ?? 0)
 
 // 设计合计
-const designTotal = designCut + designFill
+const designTotal = computed(() => designCut.value + designFill.value)
 
 // 从每条任务的 callbackDataJson.volumeJson 中提取并求和
 const parseVolume = (task, field) => {
@@ -84,21 +85,16 @@ const parseVolume = (task, field) => {
   }
 }
 
-const scanCut = computed(() =>
-  props.tasks.reduce((sum, t) => sum + parseVolume(t, 'cut_volume'), 0)
-)
-
-const scanFill = computed(() =>
-  props.tasks.reduce((sum, t) => sum + parseVolume(t, 'fill_volume'), 0)
-)
+const scanCut    = computed(() => props.comparisonIndicator?.excavationScanValue  ?? 0)
+const scanFill   = computed(() => props.comparisonIndicator?.backfillScanValue    ?? 0)
 
 // 扫描合计
 const scanTotal = computed(() => scanCut.value + scanFill.value)
 
 // 偏差率 = (扫描合计 - 设计合计) / 设计合计
 const deviationRate = computed(() => {
-  if (designTotal === 0) return 0
-  return (scanTotal.value - designTotal) / designTotal
+  if (designTotal.value === 0) return 0
+  return (scanTotal.value - designTotal.value) / designTotal.value
 })
 
 // 偏差率显示字符串，带正负号，保留两位小数

@@ -230,7 +230,7 @@ const handleLogout = async () => {
 /* ── 原有普通按钮样式（保留不变）── */
 .head-left { height: 100%; display: flex; align-items: center; cursor: pointer; }
 .system-name { font-family: 'Alimama', sans-serif !important; font-size: 18px; font-weight: 700; color: #1f2937; white-space: nowrap; transform: translateX(150%) translateY(5PX); }
-.head-center { height: 100%; display: flex; align-items: center; gap: 16px; }
+.head-center { height: 100%; display: flex; align-items: center; gap: 16px;margin-left: 120px; }
 .head-menu-item {
   height: 55px; line-height: 55px; font-size: 16px; color: #4b5563;
   cursor: pointer; position: relative; transition: color 0.2s; bottom: -8px;
