@@ -781,8 +781,8 @@ const clearAllLayers = () => {
 // ─────────────────────────────────────────────────────────────
 // 工序 → 点云 URL 映射（后期可改为接口动态获取）
 const PROCESS_CLOUD_URL = {
-  earthwork: 'http://172.16.13.146:7979/clouds/X21y/cloud.js',
-  dian_ceng: 'http://172.16.13.146:7979/clouds/X21r/cloud.js',
+  earthwork: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
+  dian_ceng: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
 }
 
 const onRoadChange = (val) => {
@@ -1206,8 +1206,8 @@ const clearLongitudinalElevation = () => {
 // 后期改为接口动态获取时只修改此映射或替换 getViewModeUrl 函数
 const VIEW_MODE_CLOUD_URL = {
   data:     null,                                                        // 恢复工序主点云
-  current:  'http://172.16.13.146:7979/clouds/X21y/cloud.js',           // 当前工序
-  previous: 'http://172.16.13.146:7979/clouds/X21r/cloud.js',           // 上一工序
+  current:  'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',           // 当前工序
+  previous: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',           // 上一工序
   analysis: null,                                                        // 预留
 }
 
