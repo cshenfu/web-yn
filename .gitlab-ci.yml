@@ -266,4 +266,4 @@ deploy-prod:
         -d @/tmp/feishu.json
   environment:
     name: production
-    url: http://123.57.69.168:5099
+    url: http://123.57.69.168:30002
