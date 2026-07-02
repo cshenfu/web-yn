@@ -18,7 +18,7 @@ variables:
   DEPLOY_DIR: "/opt/web/yunnan-web"
   IMAGE_TAG: "${CI_COMMIT_SHORT_SHA}"
   CONTAINER_PORT: "80"
-  HOST_PORT: "5099"
+  HOST_PORT: "30002"
   TEST_HOST: "172.16.14.71"
   PROD_HOST: "123.57.69.168"
   SSH_PORT: "22"
