@@ -71,7 +71,7 @@ const routes = [
 ]
 
 const router = createRouter({
-  history: createWebHistory('/yn/'),
+  history: createWebHistory(),
   routes
 })
 
