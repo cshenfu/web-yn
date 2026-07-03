@@ -58,7 +58,7 @@ docker-build:
       variables:
         BUILD_COMMAND: "npm run build"
   script:
-    - echo "=== [1] 构建 | 分支：${CI_COMMIT_BRANCH} ==="
+    - echo "=== [1 构建 | 分支：${CI_COMMIT_BRANCH} ==="
     - node -v && npm -v
     - echo "=== [2] 安装依赖 ==="
     - npm config set registry https://registry.npmmirror.com
