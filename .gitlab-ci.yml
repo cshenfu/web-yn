@@ -2,8 +2,8 @@
 # 前端项目 GitLab CI/CD（对齐 whln-gis-cicd）
 #
 # 分支策略：
-#   test 分支 → 自动构建并部署测试环境
-#   tag       → 自动构建并部署生产环境
+#   test / dev 分支 → 自动构建并部署测试环境
+#   tag             → 自动构建并部署生产环境
 #
 # 部署目录：/opt/application/yunnan-web
 # 宿主机端口：30002 → 容器 80
@@ -76,7 +76,7 @@ build:
   variables:
     DOCKER_BUILDKIT: "1"
   rules:
-    - if: '$CI_COMMIT_BRANCH == "test"'
+    - if: '$CI_COMMIT_BRANCH == "test" || $CI_COMMIT_BRANCH == "dev"'
       variables:
         NPM_SCRIPT: "build:test"
     - if: '$CI_COMMIT_TAG'
@@ -141,7 +141,7 @@ build:
 deploy_test:
   extends: .deploy
   rules:
-    - if: '$CI_COMMIT_BRANCH == "test"'
+    - if: '$CI_COMMIT_BRANCH == "test" || $CI_COMMIT_BRANCH == "dev"'
   variables:
     DEPLOY_ENV: "test"
     DEPLOY_HOST: "$DEPLOY_HOST_TEST"
