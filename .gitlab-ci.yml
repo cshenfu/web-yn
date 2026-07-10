@@ -116,9 +116,7 @@ build:
       scp $SSH_OPTS docker-compose.yml "${TARGET}:${DEPLOY_PATH}/docker-compose.yml"
       ssh $SSH_OPTS "$TARGET" "
         set -e
-        test -f '${DEPLOY_PATH}/${APP_ENV_FILE}' ||
-          { echo 'ERROR: 缺少应用配置文件 ${DEPLOY_PATH}/${APP_ENV_FILE}（需运维预先创建）'; exit 1; }
-        printf 'APP_IMAGE=%s\nAPP_ENV_FILE=%s\n' '${FULL_IMAGE}' '${APP_ENV_FILE}' > '${DEPLOY_PATH}/.env'
+        printf 'APP_IMAGE=%s\n' '${FULL_IMAGE}' > '${DEPLOY_PATH}/.env'
         cd '${DEPLOY_PATH}'
         docker compose pull
         docker compose down --remove-orphans 2>/dev/null || true
@@ -145,7 +143,6 @@ deploy_test:
   variables:
     DEPLOY_ENV: "test"
     DEPLOY_HOST: "$DEPLOY_HOST_TEST"
-    APP_ENV_FILE: ".env.test"
 
 deploy_prod:
   extends: .deploy
@@ -156,4 +153,3 @@ deploy_prod:
   variables:
     DEPLOY_ENV: "prod"
     DEPLOY_HOST: "$DEPLOY_HOST_PROD"
-    APP_ENV_FILE: ".env.prod"
