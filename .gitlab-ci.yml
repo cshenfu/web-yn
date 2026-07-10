@@ -1,269 +1,159 @@
 # =============================================================================
-# 前端项目 GitLab CI/CD Pipeline (Docker 容器部署)
+# 前端项目 GitLab CI/CD（对齐 whln-gis-cicd）
 #
 # 分支策略：
-#   test 分支  → 自动部署测试服务器
-#   main 分支  → 手动确认部署生产服务器
+#   test 分支 → 自动构建并部署测试环境
+#   tag       → 自动构建并部署生产环境
 #
-# 部署目录：/opt/web/landuse-fd-web
-# 容器端口：5099
+# 部署目录：/opt/application/yunnan-web
+# 宿主机端口：30002 → 容器 80
 #
 # GitLab CI/CD > Variables 中必须配置：
-#   SSH_USER       服务器 SSH 用户名（如 root）
-#   SSH_PASSWORD   服务器 SSH 密码
+#   REGISTRY_USER / REGISTRY_PASSWORD   私有镜像仓库账号
+#   SSH_PRIVATE_KEY                     部署用 SSH 私钥（File 或多行变量）
+#   DEPLOY_HOST_TEST / DEPLOY_HOST_PROD 测试/生产服务器地址
+#   FEISHU_WEBHOOK_URL                  飞书机器人 Webhook（可选）
 # =============================================================================
-
-variables:
-  APP_NAME: "yunnan-web"
-  DEPLOY_DIR: "/opt/web/yunnan-web"
-  IMAGE_TAG: "${CI_COMMIT_SHORT_SHA}"
-  CONTAINER_PORT: "80"
-  HOST_PORT: "30002"
-  TEST_HOST: "172.16.14.71"
-  PROD_HOST: "123.57.69.168"
-  SSH_PORT: "22"
-  # === 分环境 SSH 凭据 ===
-  TEST_SSH_USER: "root"
-  TEST_SSH_PASSWORD: "wuhuanGE6688"
-
-  PROD_SSH_USER: "root"
-  PROD_SSH_PASSWORD: "Wuhuan-=4321"
-
-  FEISHU_WEBHOOK: "https://open.feishu.cn/open-apis/bot/v2/hook/1523e639-db94-48a5-a248-0299f96f4f06"
-  BUILD_COMMAND: ""
-
-workflow:
-  rules:
-    - if: $CI_COMMIT_BRANCH == "test"
-    - if: $CI_COMMIT_BRANCH == "main"
-
-cache:
-  key: "${CI_PROJECT_PATH}-${CI_COMMIT_BRANCH}-node"
-  paths:
-    - node_modules/
 
 stages:
   - build
-  - deploy-test
-  - deploy-prod
+  - deploy
 
-# ---------------------------------------------------------------------------
-# Stage 1: Node.js 构建
-# ---------------------------------------------------------------------------
-docker-build:
+default:
+  tags:
+    - whln-gis-runner
+
+variables:
+  REGISTRY_PUSH: "172.16.12.155:38082"
+  REGISTRY_PULL: "docker.wh-ge.com"
+  IMAGE_NAME: "yunnan-web"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  NPM_SCRIPT: "build"
+  DEPLOY_USER: "root"
+  DEPLOY_PATH: "/opt/application/${IMAGE_NAME}"
+  GIT_DEPTH: "1"
+
+# 飞书部署通知（interactive 卡片）。开始时间由 before_script 写入 .deploy_start_time。
+.feishu_notify: &feishu_notify
+  - |
+    if [ -z "${FEISHU_WEBHOOK_URL:-}" ]; then
+      echo ">>> 跳过飞书通知：未配置 FEISHU_WEBHOOK_URL"
+    elif ! command -v curl >/dev/null 2>&1; then
+      echo ">>> 跳过飞书通知：未找到 curl"
+    else
+      END_TIME=$(date +%s)
+      START_FILE="${CI_PROJECT_DIR:-.}/.deploy_start_time"
+      if [ -f "$START_FILE" ]; then START_TIME=$(cat "$START_FILE"); else START_TIME=$END_TIME; fi
+      DURATION=$((END_TIME - START_TIME))
+      DUR_MIN=$((DURATION / 60)); DUR_SEC=$((DURATION % 60))
+      if [ "$DUR_MIN" -gt 0 ]; then DURATION_FMT="${DUR_MIN}分${DUR_SEC}秒"; else DURATION_FMT="${DUR_SEC}秒"; fi
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        BUILD_VERSION="${CI_COMMIT_TAG}"
+        BRANCHES=$(git ls-remote --heads "${CI_REPOSITORY_URL}" 2>/dev/null \
+          | awk -v sha="${CI_COMMIT_SHA}" '$1 == sha { sub("refs/heads/", "", $2); print $2 }')
+        if echo "$BRANCHES" | grep -qx main; then BUILD_BRANCH="main";
+        elif echo "$BRANCHES" | grep -qx master; then BUILD_BRANCH="master";
+        else BUILD_BRANCH=$(echo "$BRANCHES" | grep -vx test | head -1); fi
+        [ -z "$BUILD_BRANCH" ] && BUILD_BRANCH="未知"
+        echo ">>> 构建分支：${BUILD_BRANCH}（ls-remote 候选：$(echo "$BRANCHES" | tr '\n' ' ')）"
+      else
+        BUILD_VERSION="${CI_COMMIT_SHORT_SHA}"
+        BUILD_BRANCH="${CI_COMMIT_REF_NAME}"
+      fi
+      if [ "${CI_JOB_STATUS:-}" = "success" ]; then STATUS_TEXT="成功"; CARD_TPL="green"; EMOJI="✅"; else STATUS_TEXT="失败"; CARD_TPL="red"; EMOJI="❌"; fi
+      printf '{"msg_type":"interactive","card":{"header":{"title":{"tag":"plain_text","content":"%s %s"},"template":"%s"},"elements":[{"tag":"div","text":{"tag":"lark_md","content":"📋 **任务名称：** %s\\n🔢 **任务编号：** #%s\\n%s **构建状态：** %s\\n⏱️ **构建用时：** %s\\n🌿 **构建分支：** %s\\n🏷️ **构建版本：** %s\\n👤 **执行者：** %s"}},{"tag":"action","actions":[{"tag":"button","text":{"tag":"plain_text","content":"更改记录"},"url":"%s/-/commit/%s","type":"primary"},{"tag":"button","text":{"tag":"plain_text","content":"控制台"},"url":"%s","type":"primary"}]}]}}' \
+        "${CI_PROJECT_NAME}" "${STATUS_TEXT}" "${CARD_TPL}" \
+        "${CI_PROJECT_NAME}" "${CI_PIPELINE_ID}" "${EMOJI}" "${STATUS_TEXT}" \
+        "${DURATION_FMT}" "${BUILD_BRANCH}" "${BUILD_VERSION}" "${GITLAB_USER_NAME}" \
+        "${CI_PROJECT_URL}" "${CI_COMMIT_SHA}" "${CI_JOB_URL}" > /tmp/feishu.json
+      curl -s -X POST "${FEISHU_WEBHOOK_URL}" -H "Content-Type: application/json" -d @/tmp/feishu.json
+      echo ""
+      echo ">>> 飞书通知已发送"
+    fi
+
+build:
   stage: build
-  image: node:20-alpine
-  tags:
-    - docker-node
+  variables:
+    DOCKER_BUILDKIT: "1"
   rules:
-    - if: '$CI_COMMIT_BRANCH == "test" || $CI_COMMIT_BRANCH == "develop"'
+    - if: '$CI_COMMIT_BRANCH == "test"'
       variables:
-        BUILD_COMMAND: "npm run build:test"
-    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "master"'
+        NPM_SCRIPT: "build:test"
+    - if: '$CI_COMMIT_TAG'
       variables:
-        BUILD_COMMAND: "npm run build"
+        IMAGE_TAG: "$CI_COMMIT_TAG"
+        NPM_SCRIPT: "build"
   script:
-    - echo "=== [1] 构建 | 分支：${CI_COMMIT_BRANCH} ==="
-    - node -v && npm -v
-    - echo "=== [2] 安装依赖 ==="
-    - npm config set registry https://registry.npmmirror.com
-    - npm install --legacy-peer-deps
-    - echo "=== [3] 构建前端项目 ==="
-    - ${BUILD_COMMAND}
-    - echo "=== [4] 检查构建产物 ==="
-    - ls -la dist/
-    - echo "=== [5] 准备部署包（只含 dist + Dockerfile）==="
-    - mkdir -p build-context
-    - cp -r dist build-context/
-    - printf 'FROM docker.wh-ge.com/nginx:1.25-alpine\nLABEL app="%s"\nCOPY dist /usr/share/nginx/html\nCOPY nginx.conf /etc/nginx/conf.d/default.conf\nEXPOSE 80\nCMD ["nginx", "-g", "daemon off;"]\n' "${APP_NAME}" > build-context/Dockerfile
-    - printf 'server {\n    listen 80;\n    server_name localhost;\n    root /usr/share/nginx/html;\n    index index.html;\n    charset utf-8;\n\n    \n    location ~* \\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|map|json)$ {\n        expires 7d;\n        try_files $uri =404;\n    }\n\n        location / {\n        try_files $uri $uri/ /index.html;\n    }\n}\n' > build-context/nginx.conf
-    - ls -la build-context/
+    - echo ">>> 登录私有仓库 ${REGISTRY_PUSH}"
+    - echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY_PUSH" -u "$REGISTRY_USER" --password-stdin
+    - echo ">>> 构建镜像 ${REGISTRY_PUSH}/${IMAGE_NAME}:${IMAGE_TAG}（npm run ${NPM_SCRIPT}）"
+    - docker build --build-arg NPM_SCRIPT="${NPM_SCRIPT}" -t "${REGISTRY_PUSH}/${IMAGE_NAME}:${IMAGE_TAG}" .
+    - echo ">>> 推送镜像到私有仓库"
+    - docker push "${REGISTRY_PUSH}/${IMAGE_NAME}:${IMAGE_TAG}"
+  after_script:
+    - docker logout "$REGISTRY_PUSH" || true
+    - docker rmi "${REGISTRY_PUSH}/${IMAGE_NAME}:${IMAGE_TAG}" || true
+    - docker image prune -f || true
 
-
-  artifacts:
-    paths:
-      - build-context/
-    expire_in: 30 minutes
-
-# ---------------------------------------------------------------------------
-# Stage 2: 部署测试环境
-# ---------------------------------------------------------------------------
-deploy-test:
-  stage: deploy-test
-  image: alpine:3.19
-  dependencies:
-    - docker-build
-  tags:
-    - docker-node
-  rules:
-    - if: $CI_COMMIT_BRANCH == "test"
+.deploy:
+  stage: deploy
+  needs: ["build"]
+  variables:
+    FULL_IMAGE: "${REGISTRY_PULL}/${IMAGE_NAME}:${IMAGE_TAG}"
   before_script:
-    - apk add --no-cache openssh-client sshpass curl
-    - mkdir -p ~/.ssh
-    - ssh-keyscan -H -p ${SSH_PORT} ${TEST_HOST} >> ~/.ssh/known_hosts 2>/dev/null || true
-    - DEPLOY_START_TIME=$(date +%s)
-    - echo ${DEPLOY_START_TIME} > /tmp/deploy_start
+    - date +%s > "$CI_PROJECT_DIR/.deploy_start_time"
   script:
-    - echo "=== [6] 上传构建产物至测试服务器 ${TEST_HOST} ==="
-    - sshpass -p "${TEST_SSH_PASSWORD}" ssh -o StrictHostKeyChecking=no -p ${SSH_PORT} ${TEST_SSH_USER}@${TEST_HOST} "mkdir -p ${DEPLOY_DIR}"
-    - sshpass -p "${TEST_SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} build-context/Dockerfile ${TEST_SSH_USER}@${TEST_HOST}:${DEPLOY_DIR}
-    - sshpass -p "${TEST_SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} -r build-context/dist ${TEST_SSH_USER}@${TEST_HOST}:${DEPLOY_DIR}
-    - sshpass -p "${TEST_SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} build-context/nginx.conf ${TEST_SSH_USER}@${TEST_HOST}:${DEPLOY_DIR}
-
-
-    - echo "=== [7] 构建 Docker 镜像并启动容器 ==="
     - |
-      sshpass -p "${TEST_SSH_PASSWORD}" ssh -o StrictHostKeyChecking=no -p ${SSH_PORT} ${TEST_SSH_USER}@${TEST_HOST} "
-        cd ${DEPLOY_DIR} &&
-        docker build -t ${APP_NAME}:${IMAGE_TAG} . &&
-        docker stop ${APP_NAME}-test || true &&
-        docker rm ${APP_NAME}-test || true &&
-        docker run -d --name ${APP_NAME}-test -p ${HOST_PORT}:${CONTAINER_PORT} --restart=always ${APP_NAME}:${IMAGE_TAG} &&
-        docker image prune -f
+      DEPLOY_KEY="$CI_PROJECT_DIR/deploy_key"
+      tr -d '\r' < "$SSH_PRIVATE_KEY" > "$DEPLOY_KEY"
+      [ -n "$(tail -c1 "$DEPLOY_KEY")" ] && printf '\n' >> "$DEPLOY_KEY"
+      chmod 600 "$DEPLOY_KEY"
+      SSH_OPTS="-i ${DEPLOY_KEY} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+      TARGET="${DEPLOY_USER}@${DEPLOY_HOST}"
+
+      echo ">>> [${DEPLOY_ENV}] 部署 ${FULL_IMAGE} -> ${TARGET}"
+      ssh $SSH_OPTS "$TARGET" "mkdir -p '${DEPLOY_PATH}'"
+      scp $SSH_OPTS docker-compose.yml "${TARGET}:${DEPLOY_PATH}/docker-compose.yml"
+      ssh $SSH_OPTS "$TARGET" "
+        set -e
+        test -f '${DEPLOY_PATH}/${APP_ENV_FILE}' ||
+          { echo 'ERROR: 缺少应用配置文件 ${DEPLOY_PATH}/${APP_ENV_FILE}（需运维预先创建）'; exit 1; }
+        printf 'APP_IMAGE=%s\nAPP_ENV_FILE=%s\n' '${FULL_IMAGE}' '${APP_ENV_FILE}' > '${DEPLOY_PATH}/.env'
+        cd '${DEPLOY_PATH}'
+        docker compose pull
+        docker compose down --remove-orphans 2>/dev/null || true
+        docker rm -f '${IMAGE_NAME}' 2>/dev/null || true
+        docker compose up -d --remove-orphans
+        # 清理本仓库旧镜像（仅保留当前部署版本）
+        KEEP_IMAGE='${FULL_IMAGE}'
+        REPO='${REGISTRY_PULL}/${IMAGE_NAME}'
+        docker images --format '{{.Repository}}:{{.Tag}}' \"\${REPO}\" 2>/dev/null | while read -r img; do
+          [ \"\${img}\" = \"\${KEEP_IMAGE}\" ] && continue
+          docker rmi \"\${img}\" 2>/dev/null || true
+        done
+        docker image prune -f || true
+        docker compose ps
       "
   after_script:
-    - |
-      DEPLOY_START_TIME=$(cat /tmp/deploy_start 2>/dev/null || echo $(date +%s))
-      DEPLOY_END_TIME=$(date +%s)
-      DURATION=$((DEPLOY_END_TIME - DEPLOY_START_TIME))
-      MINS=$((DURATION / 60)); SECS=$((DURATION % 60))
-      [ $MINS -gt 0 ] && DURATION_FMT="${MINS}分${SECS}秒" || DURATION_FMT="${SECS}秒"
-      if [ "${CI_JOB_STATUS}" = "success" ]; then
-        STATUS_TEXT="成功"; COLOR="green"; EMOJI="✅"
-      else
-        STATUS_TEXT="失败"; COLOR="red"; EMOJI="❌"
-      fi
-      TITLE="${CI_PROJECT_NAME} 测试环境部署${STATUS_TEXT}"
-      CONTENT="📋 **项目名称：** ${CI_PROJECT_NAME}\n🔢 **流水线：** #${CI_PIPELINE_ID}\n${EMOJI} **部署状态：** ${STATUS_TEXT}\n⏱️ **耗时：** ${DURATION_FMT}\n👤 **执行者：** ${GITLAB_USER_NAME}\n🌿 **分支：** ${CI_COMMIT_REF_NAME}\n💬 **提交信息：** ${CI_COMMIT_MESSAGE}"
-      cat > /tmp/feishu.json << FEISHU_END
-      {
-        "msg_type": "interactive",
-        "card": {
-          "header": {
-            "title": { "tag": "plain_text", "content": "${TITLE}" },
-            "template": "${COLOR}"
-          },
-          "elements": [
-            {
-              "tag": "div",
-              "text": { "tag": "lark_md", "content": "${CONTENT}" }
-            },
-            {
-              "tag": "action",
-              "actions": [
-                {
-                  "tag": "button",
-                  "text": { "tag": "plain_text", "content": "查看流水线" },
-                  "url": "${CI_JOB_URL}",
-                  "type": "default"
-                },
-                {
-                  "tag": "button",
-                  "text": { "tag": "plain_text", "content": "提交记录" },
-                  "url": "${CI_PROJECT_URL}/-/commit/${CI_COMMIT_SHA}",
-                  "type": "default"
-                }
-              ]
-            }
-          ]
-        }
-      }
-      FEISHU_END
-      curl -s -X POST "${FEISHU_WEBHOOK}" \
-        -H "Content-Type: application/json" \
-        -d @/tmp/feishu.json
-  environment:
-    name: test
-    url: http://47.94.242.53:5099
+    - *feishu_notify
+    - rm -f "$CI_PROJECT_DIR/deploy_key" 2>/dev/null || true
 
-# ---------------------------------------------------------------------------
-# Stage 3: 部署生产环境（手动触发）
-# ---------------------------------------------------------------------------
-deploy-prod:
-  stage: deploy-prod
-  image: alpine:3.19
-  dependencies:
-    - docker-build
-  tags:
-    - docker-node
+deploy_test:
+  extends: .deploy
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
-  before_script:
-    - apk add --no-cache openssh-client sshpass curl
-    - mkdir -p ~/.ssh
-    - ssh-keyscan -H -p ${SSH_PORT} ${PROD_HOST} >> ~/.ssh/known_hosts 2>/dev/null || true
-    - DEPLOY_START_TIME=$(date +%s)
-    - echo ${DEPLOY_START_TIME} > /tmp/deploy_start
-  script:
-    - echo "=== [6] 上传构建产物至生产服务器 ${PROD_HOST} ==="
-    - sshpass -p "${SSH_PASSWORD}" ssh -o StrictHostKeyChecking=no -p ${SSH_PORT} ${SSH_USER}@${PROD_HOST} "mkdir -p ${DEPLOY_DIR}"
-    - sshpass -p "${SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} build-context/Dockerfile ${SSH_USER}@${PROD_HOST}:${DEPLOY_DIR}
-    - sshpass -p "${SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} -r build-context/dist ${SSH_USER}@${PROD_HOST}:${DEPLOY_DIR}
-    - sshpass -p "${SSH_PASSWORD}" scp -o StrictHostKeyChecking=no -P ${SSH_PORT} build-context/nginx.conf ${SSH_USER}@${PROD_HOST}:${DEPLOY_DIR}
+    - if: '$CI_COMMIT_BRANCH == "test"'
+  variables:
+    DEPLOY_ENV: "test"
+    DEPLOY_HOST: "$DEPLOY_HOST_TEST"
+    APP_ENV_FILE: ".env.test"
 
-
-    - echo "=== [7] 构建 Docker 镜像并启动容器 ==="
-    - |
-      sshpass -p "${SSH_PASSWORD}" ssh -o StrictHostKeyChecking=no -p ${SSH_PORT} ${SSH_USER}@${PROD_HOST} "
-        cd ${DEPLOY_DIR} &&
-        docker rm -f ${APP_NAME}-prod || true &&
-        docker build -t ${APP_NAME}:${IMAGE_TAG} . &&
-        docker run -d --name ${APP_NAME}-prod -p ${HOST_PORT}:${CONTAINER_PORT} --restart=always ${APP_NAME}:${IMAGE_TAG} &&
-        docker image prune -f --filter label=app=${APP_NAME}
-      
-      "
-  after_script:
-    - |
-      DEPLOY_START_TIME=$(cat /tmp/deploy_start 2>/dev/null || echo $(date +%s))
-      DEPLOY_END_TIME=$(date +%s)
-      DURATION=$((DEPLOY_END_TIME - DEPLOY_START_TIME))
-      MINS=$((DURATION / 60)); SECS=$((DURATION % 60))
-      [ $MINS -gt 0 ] && DURATION_FMT="${MINS}分${SECS}秒" || DURATION_FMT="${SECS}秒"
-      if [ "${CI_JOB_STATUS}" = "success" ]; then
-        STATUS_TEXT="成功"; COLOR="green"; EMOJI="✅"
-      else
-        STATUS_TEXT="失败"; COLOR="red"; EMOJI="❌"
-      fi
-      TITLE="${CI_PROJECT_NAME} 生产环境部署${STATUS_TEXT}"
-      CONTENT="📋 **项目名称：** ${CI_PROJECT_NAME}\n🔢 **流水线：** #${CI_PIPELINE_ID}\n${EMOJI} **部署状态：** ${STATUS_TEXT}\n⏱️ **耗时：** ${DURATION_FMT}\n👤 **执行者：** ${GITLAB_USER_NAME}\n🌿 **分支：** ${CI_COMMIT_REF_NAME}\n💬 **提交信息：** ${CI_COMMIT_MESSAGE}"
-      cat > /tmp/feishu.json << FEISHU_END
-      {
-        "msg_type": "interactive",
-        "card": {
-          "header": {
-            "title": { "tag": "plain_text", "content": "${TITLE}" },
-            "template": "${COLOR}"
-          },
-          "elements": [
-            {
-              "tag": "div",
-              "text": { "tag": "lark_md", "content": "${CONTENT}" }
-            },
-            {
-              "tag": "action",
-              "actions": [
-                {
-                  "tag": "button",
-                  "text": { "tag": "plain_text", "content": "查看流水线" },
-                  "url": "${CI_JOB_URL}",
-                  "type": "default"
-                },
-                {
-                  "tag": "button",
-                  "text": { "tag": "plain_text", "content": "提交记录" },
-                  "url": "${CI_PROJECT_URL}/-/commit/${CI_COMMIT_SHA}",
-                  "type": "default"
-                }
-              ]
-            }
-          ]
-        }
-      }
-      FEISHU_END
-      curl -s -X POST "${FEISHU_WEBHOOK}" \
-        -H "Content-Type: application/json" \
-        -d @/tmp/feishu.json
-  environment:
-    name: production
-    url: http://123.57.69.168:5099
+deploy_prod:
+  extends: .deploy
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      variables:
+        IMAGE_TAG: "$CI_COMMIT_TAG"
+  variables:
+    DEPLOY_ENV: "prod"
+    DEPLOY_HOST: "$DEPLOY_HOST_PROD"
+    APP_ENV_FILE: ".env.prod"

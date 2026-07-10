@@ -1,0 +1,17 @@
+.git
+.idea
+.vscode
+.cursor
+node_modules
+dist
+dist-ssr
+*.log
+*.local
+*.tar
+.env
+.env.*
+!.env.example
+build-context
+build.bat
+.gitlab-ci.yml
+README*

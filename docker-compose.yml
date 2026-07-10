@@ -1,0 +1,11 @@
+services:
+  yunnan-web:
+    image: ${APP_IMAGE}
+    container_name: yunnan-web
+    ports:
+      - "30002:80"
+    env_file:
+      - ${APP_ENV_FILE}
+    environment:
+      - TZ=Asia/Shanghai
+    restart: unless-stopped
