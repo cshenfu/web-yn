@@ -10,7 +10,7 @@ RUN npm run ${NPM_SCRIPT}
 
 # 运行阶段：nginx 托管 dist
 FROM docker.wh-ge.com/nginx:1.25-alpine
-LABEL app="yunnan-web"
+LABEL app="web-yn"
 ENV TZ=Asia/Shanghai
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /build/dist /usr/share/nginx/html
