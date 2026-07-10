@@ -1,247 +1,182 @@
 <template>
-    <div>
-      <!-- 施工图纸 -->
-      <div class="section-block">
-        <div class="section-title">
-          <span class="title-bar"></span>
-          施工图纸
-        </div>
-  
-        <el-form label-width="110px">
-          <el-form-item label="升压站图纸">
-            <input
-              type="file"
-              accept=".dwg,.pdf,.doc,.docx,.jpg,.png"
-              style="display:none"
-              ref="ssDwgInput"
-              multiple
-              @change="handleSsDwgChange"
-            />
-            <el-button type="primary" plain :icon="UploadIcon" @click="ssDwgInput?.click()">
-              点击上传
-            </el-button>
-            <div v-if="substationForm.dwgFiles.length" class="ss-file-list">
-              <div v-for="(name, i) in substationForm.dwgFiles" :key="i" class="ss-file-item">
-                <span class="uploaded-name">{{ name }}</span>
-                <el-icon class="ss-file-remove" @click="removeSsDwgFile(i)"><Close /></el-icon>
-              </div>
-            </div>
-            <div class="upload-hint">
-              支持dwg,pdf,doc,docx,jpg,png格式（最多上传5个，每个最大100M）
-            </div>
-          </el-form-item>
-        </el-form>
+  <div>
+    <!-- ───────── 施工图纸 ───────── -->
+    <div class="section-block">
+      <div class="section-title">
+        <span class="title-bar"></span>
+        施工图纸
       </div>
-  
-      <!-- 关键数据 -->
-      <div class="section-block">
-        <div class="section-title">
-          <span class="title-bar"></span>
-          关键数据
-        </div>
-  
-        <el-form ref="substationFormRef" :model="substationForm" label-width="110px">
-          <el-form-item label="施工项目" prop="projectsChecked" :rules="substationProjectRules">
-            <el-checkbox-group v-model="substationForm.projectsChecked">
-              <el-checkbox
-                v-for="proj in substationProjectOptions"
-                :key="proj"
-                :label="proj"
-              >
-                {{ proj }}
-              </el-checkbox>
-            </el-checkbox-group>
-          </el-form-item>
-        </el-form>
-  
-        <!-- 建筑类项目 -->
-        <template v-for="bldg in substationBuildingTypes" :key="bldg">
-          <div
-            v-if="substationForm.projectsChecked.includes(bldg)"
-            class="road-sub-form"
-          >
-            <div class="road-sub-title">{{ bldg }}</div>
-  
-            <el-form :model="substationBuildingForms[bldg]" label-width="140px">
-              <el-form-item label="建筑外墙范围" required>
-                <input
-                  type="file"
-                  accept=".kml,.kmz"
-                  style="display:none"
-                  :ref="(el) => setSsBldgRef(bldg, 'wall', el)"
-                  @change="handleSsBldgFileChange($event, bldg, 'wallFile')"
-                />
-                <el-button type="primary" plain size="small" :icon="UploadIcon" @click="triggerSsBldgFile(bldg, 'wall')">
-                  点击上传
-                </el-button>
-                <span v-if="substationBuildingForms[bldg].wallFile" class="uploaded-name">
-                  {{ substationBuildingForms[bldg].wallFile }}
-                </span>
-                <div class="upload-hint">支持kml/kmz格式（需为面类型数据）</div>
-              </el-form-item>
-  
-              <el-form-item label="建筑主体高度" required>
-                <el-input
-                  v-model="substationBuildingForms[bldg].height"
-                  placeholder="请输入"
-                  style="width: 200px"
-                  @input="(v) => onNumericInput(substationBuildingForms[bldg], 'height', v)"
-                >
-                  <template #append>m</template>
-                </el-input>
-              </el-form-item>
-  
-              <el-form-item label="土石方量" required>
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  style="display:none"
-                  :ref="(el) => setSsBldgRef(bldg, 'earth', el)"
-                  @change="handleSsBldgFileChange($event, bldg, 'earthFile')"
-                />
-                <el-button type="primary" plain size="small" :icon="UploadIcon" @click="triggerSsBldgFile(bldg, 'earth')">
-                  点击上传
-                </el-button>
-                <span v-if="substationBuildingForms[bldg].earthFile" class="uploaded-name">
-                  {{ substationBuildingForms[bldg].earthFile }}
-                </span>
-                <div class="upload-hint">
-                  支持xlsx格式，请
-                  <span class="download-link" @click.stop="handleDownloadTemplate('substationEarth')">下载数据模板</span>
-                </div>
-              </el-form-item>
-  
-              <el-form-item label="土石方情况">
-                <el-radio-group v-model="substationBuildingForms[bldg].soilType">
-                  <el-radio label="岩质">岩质</el-radio>
-                  <el-radio label="土质">土质</el-radio>
-                </el-radio-group>
-              </el-form-item>
-  
-              <el-form-item label="施工工序">
-                <div class="process-section">
-                  <div class="process-btn-row">
-                    <button
-                      v-for="proc in substationBuildingProcessOptions"
-                      :key="proc"
-                      type="button"
-                      class="process-btn"
-                      :class="{ disabled: substationBuildingForms[bldg].processes.includes(proc) }"
-                      :disabled="substationBuildingForms[bldg].processes.includes(proc)"
-                      @click="addSsBldgProcess(bldg, proc)"
-                    >
-                      {{ proc }}
-                    </button>
-                  </div>
-                  <div class="process-hint">
-                    说明：请按照实际扫描工序选择，系统会按照该工序及设计顺序计算工程量。
-                  </div>
-                  <div v-if="substationBuildingForms[bldg].processes.length" class="process-sequence">
-                    <template v-for="(p, idx) in substationBuildingForms[bldg].processes" :key="idx">
-                      <span v-if="idx > 0" class="arrow">→</span>
-                      <span class="process-tag">{{ p }}</span>
-                    </template>
-                  </div>
-                </div>
-              </el-form-item>
-            </el-form>
+      <el-form label-width="110px">
+        <el-form-item label="升压站图纸">
+          <OmniUploader
+            v-model="dwgModel"
+            accept=".dwg,.pdf,.doc,.docx,.jpg,.png"
+            biz-type="升压站图纸文件"
+            button-text="点击上传"
+            :user-name="userName"
+            :show-progress="true"
+            @start="() => (isUploading = true)"
+            @end="() => (isUploading = false)"
+            @success="(dto) => { dwgDto = { ...dto } }"
+            @remove="() => { dwgDto = null }"
+            @error="handleUploadError"
+          />
+          <div class="upload-hint">
+            支持dwg,pdf,doc,docx,jpg,png格式（最大100M）
           </div>
-        </template>
-  
-        <!-- 站内道路 -->
-        <div
-          v-if="substationForm.projectsChecked.includes('站内道路')"
-          class="road-sub-form"
+        </el-form-item>
+      </el-form>
+    </div>
+
+    <!-- ───────── 关键数据 ───────── -->
+    <div class="section-block">
+      <div class="section-title">
+        <span class="title-bar"></span>
+        关键数据
+      </div>
+
+      <el-form ref="formRef" :model="form" label-width="110px">
+        <el-form-item
+          label="施工项目"
+          prop="checkedTypes"
+          :rules="[
+            {
+              type: 'array',
+              required: true,
+              min: 1,
+              message: '请至少选择一个施工项目',
+              trigger: 'change',
+            },
+          ]"
         >
-          <div class="road-sub-title">站内道路</div>
-  
-          <el-form :model="substationRoadForm" label-width="140px">
-            <div class="width-row">
-              <el-form-item label="路面宽度" required>
-                <el-input
-                  v-model="substationRoadForm.roadWidth"
-                  placeholder="请输入"
-                  @input="(v) => onNumericInput(substationRoadForm, 'roadWidth', v)"
-                >
-                  <template #append>m</template>
-                </el-input>
-              </el-form-item>
-  
-              <el-form-item label="路基宽度" required>
-                <el-input
-                  v-model="substationRoadForm.baseWidth"
-                  placeholder="请输入"
-                  @input="(v) => onNumericInput(substationRoadForm, 'baseWidth', v)"
-                >
-                  <template #append>m</template>
-                </el-input>
-              </el-form-item>
-            </div>
-  
-            <el-form-item label="道路中心线" required>
-              <input
-                type="file"
+          <el-checkbox-group v-model="form.checkedTypes">
+            <el-checkbox
+              v-for="opt in TYPE_OPTIONS"
+              :key="opt.value"
+              :label="opt.value"
+            >
+              {{ opt.label }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+      </el-form>
+
+      <!-- ── 建筑类型面板（综合楼 / 生产楼 / 附属用房 / 危废间）── -->
+      <template v-for="opt in BUILDING_TYPE_OPTIONS" :key="opt.value">
+        <div
+          v-if="form.checkedTypes.includes(opt.value)"
+          class="sub-block"
+        >
+          <div class="sub-title">{{ opt.label }}</div>
+
+          <el-form :model="bldgForms[opt.value]" label-width="140px">
+            <!-- 建筑外墙范围 -->
+            <el-form-item label="建筑外墙范围" required>
+              <OmniUploader
+                v-model="bldgForms[opt.value].wallModel"
                 accept=".kml,.kmz"
-                style="display:none"
-                ref="ssRoadCenterInput"
-                @change="handleSsRoadFileChange($event, 'centerLine')"
+                biz-type="平台边界数据文件"
+                button-text="点击上传"
+                :user-name="userName"
+                :show-progress="true"
+                @start="() => (isUploading = true)"
+                @end="() => (isUploading = false)"
+                @success="(dto, file) => onBldgUpload(opt.value, 'wall', dto, file)"
+                @remove="() => onBldgRemove(opt.value, 'wall')"
+                @error="handleUploadError"
               />
-              <el-button type="primary" plain size="small" :icon="UploadIcon" @click="ssRoadCenterInput?.click()">
-                点击上传
-              </el-button>
-              <span v-if="substationRoadForm.centerLine" class="uploaded-name">
-                {{ substationRoadForm.centerLine }}
-              </span>
-              <div class="upload-hint">支持kml/kmz格式（须有道路编号）</div>
+              <div
+                v-if="!bldgForms[opt.value].wallModel && bldgParsed[opt.value].buildingMainRange"
+                class="echo-hint"
+              >
+                已有数据（如需更新请重新上传）
+              </div>
+              <div class="upload-hint">支持kml/kmz格式（需为面类型数据）</div>
             </el-form-item>
-  
-            <el-form-item label="路面纵断高程海拔">
-              <input
-                type="file"
-                accept=".xlsx,.kml,.kmz"
-                style="display:none"
-                ref="ssRoadElevationInput"
-                @change="handleSsRoadFileChange($event, 'elevation')"
+
+            <!-- 建筑主体高度 -->
+            <el-form-item label="建筑主体高度" required>
+              <el-input
+                v-model="bldgForms[opt.value].height"
+                placeholder="请输入"
+                style="width: 200px"
+                @input="(v) => onNumericInput(bldgForms[opt.value], 'height', v)"
+              >
+                <template #append>m</template>
+              </el-input>
+            </el-form-item>
+
+            <!-- 土石方量 -->
+            <el-form-item label="土石方量" required>
+              <OmniUploader
+                v-model="bldgForms[opt.value].earthModel"
+                accept=".xlsx"
+                biz-type="土石方量"
+                button-text="点击上传"
+                :user-name="userName"
+                :show-progress="true"
+                @start="() => (isUploading = true)"
+                @end="() => (isUploading = false)"
+                @success="(dto, file) => onBldgUpload(opt.value, 'earth', dto, file)"
+                @remove="() => onBldgRemove(opt.value, 'earth')"
+                @error="handleUploadError"
               />
-              <el-button type="primary" plain size="small" :icon="UploadIcon" @click="ssRoadElevationInput?.click()">
-                点击上传
-              </el-button>
-              <span v-if="substationRoadForm.elevation" class="uploaded-name">
-                {{ substationRoadForm.elevation }}
-              </span>
+              <div
+                v-if="!bldgForms[opt.value].earthModel && bldgParsed[opt.value].earthworkVolumeStr?.length"
+                class="echo-hint"
+              >
+                已有数据（如需更新请重新上传）
+              </div>
               <div class="upload-hint">
-                支持xlsx,kml/kmz格式，xlsx请
-                <span class="download-link" @click.stop="handleDownloadTemplate('elevation')">下载数据模板</span>
+                支持xlsx格式，请
+                <span
+                  class="download-link"
+                  @click.stop="handleDownloadTemplate('substationEarth')"
+                >下载数据模板</span>
               </div>
             </el-form-item>
-  
-            <el-form-item label="施工工序" required>
+
+            <!-- 土石方情况 -->
+            <el-form-item label="土石方情况">
+              <el-radio-group v-model="bldgForms[opt.value].soilType">
+                <el-radio label="岩质">岩质</el-radio>
+                <el-radio label="土质">土质</el-radio>
+              </el-radio-group>
+            </el-form-item>
+
+            <!-- 施工工序 -->
+            <el-form-item label="施工工序">
               <div class="process-section">
                 <div class="process-btn-row">
                   <button
-                    v-for="proc in roadProcessOptions"
+                    v-for="proc in BLDG_PROCESS_OPTIONS"
                     :key="proc.key"
                     type="button"
                     class="process-btn"
-                    :class="{ disabled: isSsRoadProcessSelected(proc.key) }"
-                    :disabled="isSsRoadProcessSelected(proc.key)"
-                    @click="addSsRoadProcess(proc)"
+                    :class="{ active: isBldgProcessSelected(opt.value, proc.key) }"
+                    @click="toggleBldgProcess(opt.value, proc)"
                   >
                     {{ proc.key }}
                   </button>
                 </div>
                 <div class="process-hint">
-                  说明：请按照实际扫描的工序选择，系统会按照该工序及顺序计算工程量。
+                  说明：请按照实际扫描工序选择，系统会按照该工序及顺序计算工程量。
                 </div>
-                <div v-if="substationRoadForm.processes.length" class="process-sequence">
-                  <template v-for="(proc, index) in substationRoadForm.processes" :key="index">
-                    <span v-if="index > 0" class="arrow">→</span>
+                <div
+                  v-if="bldgForms[opt.value].processes.length"
+                  class="process-sequence"
+                >
+                  <template
+                    v-for="(p, pi) in bldgForms[opt.value].processes"
+                    :key="pi"
+                  >
+                    <span v-if="pi > 0" class="arrow">→</span>
                     <span class="process-tag">
-                      {{ proc.key }}
-                      <template v-if="proc.needThickness">
+                      {{ p.key }}
+                      <template v-if="p.needThickness">
                         （厚度
                         <el-input
-                          v-model="proc.thickness"
+                          v-model="p.thickness"
                           size="small"
                           placeholder="0"
                           style="width: 56px; margin: 0 4px"
@@ -255,339 +190,827 @@
             </el-form-item>
           </el-form>
         </div>
+      </template>
+
+      <!-- ── 站内道路面板 ── -->
+      <div v-if="form.checkedTypes.includes(4)" class="sub-block">
+        <div class="sub-title">升压站站内道路</div>
+
+        <el-form :model="roadForm" label-width="140px">
+          <!-- 宽度行 -->
+          <div class="width-row">
+            <el-form-item label="路面宽度" required>
+              <el-input
+                v-model="roadForm.roadWidth"
+                placeholder="请输入"
+                @input="(v) => onNumericInput(roadForm, 'roadWidth', v)"
+              >
+                <template #append>m</template>
+              </el-input>
+            </el-form-item>
+            <el-form-item label="路基宽度" required>
+              <el-input
+                v-model="roadForm.baseWidth"
+                placeholder="请输入"
+                @input="(v) => onNumericInput(roadForm, 'baseWidth', v)"
+              >
+                <template #append>m</template>
+              </el-input>
+            </el-form-item>
+          </div>
+
+          <!-- 道路中心线 -->
+          <el-form-item label="道路中心线" required>
+            <OmniUploader
+              v-model="roadForm.centerModel"
+              accept=".kml,.kmz"
+              biz-type="道路中心线"
+              button-text="点击上传"
+              :user-name="userName"
+              :show-progress="true"
+              @start="() => (isUploading = true)"
+              @end="() => (isUploading = false)"
+              @success="(dto, file) => onRoadUpload('center', dto, file)"
+              @remove="() => onRoadRemove('center')"
+              @error="handleUploadError"
+            />
+            <div
+              v-if="!roadForm.centerModel && roadParsed.roadCenterLine"
+              class="echo-hint"
+            >
+              已有数据（如需更新请重新上传）
+            </div>
+            <div class="upload-hint">支持kml/kmz格式（须有道路编号）</div>
+          </el-form-item>
+
+          <!-- 路面纵断高程海拔 -->
+          <el-form-item label="路面纵断高程海拔">
+            <OmniUploader
+              v-model="roadForm.elevationModel"
+              accept=".xlsx,.kml,.kmz"
+              biz-type="路面纵断高程海拔"
+              button-text="点击上传"
+              :user-name="userName"
+              :show-progress="true"
+              @start="() => (isUploading = true)"
+              @end="() => (isUploading = false)"
+              @success="(dto, file) => onRoadUpload('elevation', dto, file)"
+              @remove="() => onRoadRemove('elevation')"
+              @error="handleUploadError"
+            />
+            <div
+              v-if="!roadForm.elevationModel && roadParsed.verticalElevationStr?.length"
+              class="echo-hint"
+            >
+              已有数据（如需更新请重新上传）
+            </div>
+            <div class="upload-hint">
+              支持xlsx,kml/kmz格式，xlsx请
+              <span
+                class="download-link"
+                @click.stop="handleDownloadTemplate('elevation')"
+              >下载数据模板</span>
+            </div>
+          </el-form-item>
+
+          <!-- 施工工序 -->
+          <el-form-item label="施工工序" required>
+            <div class="process-section">
+              <div class="process-btn-row">
+                <button
+                  v-for="proc in ROAD_PROCESS_OPTIONS"
+                  :key="proc.key"
+                  type="button"
+                  class="process-btn"
+                  :class="{ active: isRoadProcessSelected(proc.key) }"
+                  @click="toggleRoadProcess(proc)"
+                >
+                  {{ proc.key }}
+                </button>
+              </div>
+              <div class="process-hint">
+                说明：请按照实际扫描的工序选择，系统会按照该工序及顺序计算工程量。
+              </div>
+              <div v-if="roadForm.processes.length" class="process-sequence">
+                <template
+                  v-for="(p, pi) in roadForm.processes"
+                  :key="pi"
+                >
+                  <span v-if="pi > 0" class="arrow">→</span>
+                  <span class="process-tag">
+                    {{ p.key }}
+                    <template v-if="p.needThickness">
+                      （厚度
+                      <el-input
+                        v-model="p.thickness"
+                        size="small"
+                        placeholder="0"
+                        style="width: 56px; margin: 0 4px"
+                      />
+                      cm）
+                    </template>
+                  </span>
+                </template>
+              </div>
+            </div>
+          </el-form-item>
+        </el-form>
       </div>
     </div>
-  </template>
-  
-  <script setup>
-  import { ref, reactive, watch } from 'vue'
-  import { ElMessage } from 'element-plus'
-  import { Upload as UploadIcon, Close } from '@element-plus/icons-vue'
-  
-  const props = defineProps({
-    projectId: { type: String, default: '' }
-  })
-  
-  const isDirty = ref(false)
-  
-  const substationProjectOptions = ['综合楼', '生产楼', '附属用房', '站内道路', '危废间']
-  const substationBuildingTypes = ['综合楼', '生产楼', '附属用房', '危废间']
-  const substationBuildingProcessOptions = [
-    '场地平整', '基坑开挖', '垫层', '底板钢筋', '底板浇筑',
-    '基础钢筋绑扎', '基础浇筑', '框架钢筋绑扎', '框架浇筑'
-  ]
-  const roadProcessOptions = [
-    { key: '土石方', needThickness: false },
-    { key: '换填', needThickness: false },
-    { key: '垫层', needThickness: true },
-    { key: '基层', needThickness: true },
-    { key: '面层', needThickness: true },
-    { key: '挡墙', needThickness: false },
-    { key: '边沟', needThickness: false }
-  ]
-  
-  const substationProjectRules = [
-    { type: 'array', required: true, min: 1, message: '请至少选择一个施工项目', trigger: 'change' }
-  ]
-  
-  const substationFormRef = ref(null)
-  const substationForm = reactive({
-    dwgFiles: [],
-    projectsChecked: []
-  })
-  
-  const ssDwgInput = ref(null)
-  const ssRoadCenterInput = ref(null)
-  const ssRoadElevationInput = ref(null)
-  
-  const handleSsDwgChange = (event) => {
-    const files = Array.from(event.target.files || [])
-    for (const f of files) {
-      if (substationForm.dwgFiles.length >= 5) {
-        ElMessage.warning('最多上传5个文件')
-        break
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, watch, nextTick, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Close } from '@element-plus/icons-vue'
+import OmniUploader from '@/components/upload/Upload.vue'
+import * as api from '@/api/modules/project'
+import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
+
+const props = defineProps({
+  projectId: { type: [String, Number], default: '' },
+})
+
+const userName = sessionStorage.getItem('userName')
+
+// ─── 状态标记 ──────────────────────────────────────────────────
+const isDirty          = ref(false)
+const isUploading      = ref(false)
+const isEdit           = ref(false)
+const substationMainId = ref(null)
+
+// ─── 类型常量 ──────────────────────────────────────────────────
+const TYPE_OPTIONS = [
+  { value: 1, label: '综合楼' },
+  { value: 2, label: '生产楼' },
+  { value: 3, label: '附属用房' },
+  { value: 4, label: '升压站站内道路' },
+  { value: 5, label: '危废间' },
+]
+const BUILDING_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== 4)
+const BUILDING_TYPE_CODES   = BUILDING_TYPE_OPTIONS.map((o) => o.value) // [1,2,3,5]
+
+// ─── 枚举映射 ──────────────────────────────────────────────────
+/** earthworkCondition: 1=岩质, 2=土质（后端用整数） */
+const SOIL_CONDITION_MAP = { 岩质: 1, 土质: 2 }
+const SOIL_CONDITION_REVERSE_MAP = {
+  1: '岩质', 2: '土质', '1': '岩质', '2': '土质',
+}
+
+const BLDG_PROCESS_CODE_MAP = {
+  场地平整: 1, 基坑开挖: 2, 垫层: 3,
+  底板钢筋: 4, 底板浇筑: 5, 基础钢筋绑扎: 6,
+  基础浇筑: 7, 框架钢筋绑扎: 8, 框架浇筑: 9,
+}
+const BLDG_PROCESS_CODE_REVERSE_MAP = Object.fromEntries(
+  Object.entries(BLDG_PROCESS_CODE_MAP).map(([k, v]) => [v, k])
+)
+
+const ROAD_PROCESS_CODE_MAP = {
+  土石方: 1, 换填: 2, 垫层: 3,
+  基层: 4, 面层: 5, 挡墙: 6, 边沟: 7,
+}
+const ROAD_PROCESS_CODE_REVERSE_MAP = Object.fromEntries(
+  Object.entries(ROAD_PROCESS_CODE_MAP).map(([k, v]) => [v, k])
+)
+
+const BLDG_PROCESS_OPTIONS = [
+  { key: '场地平整',     needThickness: false },
+  { key: '基坑开挖',     needThickness: false },
+  { key: '垫层',         needThickness: true  },
+  { key: '底板钢筋',     needThickness: false },
+  { key: '底板浇筑',     needThickness: false },
+  { key: '基础钢筋绑扎', needThickness: false },
+  { key: '基础浇筑',     needThickness: false },
+  { key: '框架钢筋绑扎', needThickness: false },
+  { key: '框架浇筑',     needThickness: false },
+]
+
+const ROAD_PROCESS_OPTIONS = [
+  { key: '土石方', needThickness: false },
+  { key: '换填',   needThickness: false },
+  { key: '垫层',   needThickness: true  },
+  { key: '基层',   needThickness: true  },
+  { key: '面层',   needThickness: true  },
+  { key: '挡墙',   needThickness: false },
+  { key: '边沟',   needThickness: false },
+]
+
+// ─── 主表单 ────────────────────────────────────────────────────
+const formRef = ref(null)
+const form    = reactive({ checkedTypes: [] })
+
+// ─── 顶层施工图纸（单文件）────────────────────────────────────
+const dwgModel = ref(null)   // OmniUploader v-model（用于回显）
+let   dwgDto   = null        // 非响应式 CommonFileDTO
+
+// ─── 建筑类型表单（key = substationRelaType: 1/2/3/5）─────────
+const _createBldgForm = () => ({
+  height:     '',
+  soilType:   '土质',
+  wallModel:  null,   // OmniUploader v-model
+  earthModel: null,   // OmniUploader v-model
+  processes:  [],     // [{ key, needThickness, thickness }]
+})
+
+const bldgForms = reactive({
+  1: _createBldgForm(),
+  2: _createBldgForm(),
+  3: _createBldgForm(),
+  5: _createBldgForm(),
+})
+
+// 非响应式：DTOs + 服务端记录 id
+const bldgDtos          = {}   // typeCode → { wallDto, earthDto }
+const bldgTypeServerIds = {}   // typeCode → server record id（update 时传 id）
+
+// 响应式：解析结果（模板 echo-hint 依赖响应式更新）
+const bldgParsed = reactive({})
+
+BUILDING_TYPE_CODES.forEach((tc) => {
+  bldgDtos[tc]   = { wallDto: null, earthDto: null }
+  bldgParsed[tc] = { buildingMainRange: null, earthworkVolumeStr: null }
+})
+
+// ─── 建筑外墙范围解析（KML/KMZ → JSON string）─────────────────
+const _parseBuildingRangeFile = async (tc, file) => {
+  const ext = file.name.split('.').pop().toLowerCase()
+  try {
+    let parsed = null
+    if (ext === 'kml')      parsed = await parseKml(file)
+    else if (ext === 'kmz') parsed = await parseKmz(file)
+    bldgParsed[tc].buildingMainRange = parsed ? JSON.stringify(parsed.features) : null
+  } catch (err) {
+    ElMessage.warning(`【建筑外墙范围】解析失败：${err.message}`)
+    bldgParsed[tc].buildingMainRange = null
+  }
+}
+
+// ─── 建筑土石方量解析（XLSX → parseXlsx）────────────────────
+const _parseBldgEarthworkFile = async (tc, file) => {
+  try {
+    const { rows } = await parseXlsx(file)
+    bldgParsed[tc].earthworkVolumeStr = rows.map(r => ({
+      name:             String(r['名称'] ?? r['项目名称'] ?? ''),
+      excavationVolume: Number(r['挖方量'] ?? r['挖方量(m³)'] ?? 0) || 0,
+      fillVolume:       Number(r['填方量'] ?? r['填方量(m³)'] ?? 0) || 0,
+    }))
+  } catch (err) {
+    ElMessage.error(`解析土石方量文件失败：${err.message}`)
+    bldgParsed[tc].earthworkVolumeStr = null
+  }
+}
+
+// ─── 建筑类型上传回调 ─────────────────────────────────────────
+const onBldgUpload = (tc, field, dto, file) => {
+  if (field === 'wall') {
+    bldgDtos[tc].wallDto = { ...dto }
+    if (file) _parseBuildingRangeFile(tc, file)
+  } else if (field === 'earth') {
+    bldgDtos[tc].earthDto = { ...dto }
+    if (file) _parseBldgEarthworkFile(tc, file)
+  }
+}
+
+const onBldgRemove = (tc, field) => {
+  if (field === 'wall') {
+    bldgDtos[tc].wallDto              = null
+    bldgParsed[tc].buildingMainRange  = null
+  } else if (field === 'earth') {
+    bldgDtos[tc].earthDto             = null
+    bldgParsed[tc].earthworkVolumeStr = null
+  }
+}
+
+// ─── 建筑类型工序 ─────────────────────────────────────────────
+const isBldgProcessSelected = (tc, key) =>
+  bldgForms[tc].processes.some((p) => p.key === key)
+
+const toggleBldgProcess = (tc, proc) => {
+  const procs = bldgForms[tc].processes
+  const idx   = procs.findIndex((p) => p.key === proc.key)
+  if (idx !== -1) procs.splice(idx, 1)
+  else procs.push({ key: proc.key, needThickness: proc.needThickness, thickness: '' })
+}
+
+// ─── 站内道路表单 ─────────────────────────────────────────────
+const roadForm = reactive({
+  roadWidth:      '',
+  baseWidth:      '',
+  centerModel:    null,
+  elevationModel: null,
+  processes:      [],
+})
+
+// 非响应式
+const roadDtos   = { centerDto: null, elevationDto: null }
+
+// 响应式：道路解析结果（echo-hint 需要）
+const roadParsed = reactive({ roadCenterLine: null, verticalElevationStr: null })
+let   roadTypeServerId = null   // 服务端 type 记录 id
+
+// ─── 道路中心线解析（KML/KMZ → JSON string）──────────────────
+const _parseRoadCenterFile = async (file) => {
+  const ext = file.name.split('.').pop().toLowerCase()
+  try {
+    let parsed = null
+    if (ext === 'kml')      parsed = await parseKml(file)
+    else if (ext === 'kmz') parsed = await parseKmz(file)
+    roadParsed.roadCenterLine = parsed ? JSON.stringify(parsed.features) : null
+  } catch (err) {
+    ElMessage.warning(`道路中心线解析失败：${err.message}`)
+    roadParsed.roadCenterLine = null
+  }
+}
+
+// ─── 纵断高程解析（XLSX → parseXlsx | KML/KMZ → features）────
+const _parseElevationFile = async (file) => {
+  const ext = file.name.split('.').pop().toLowerCase()
+  try {
+    if (ext === 'xlsx') {
+      const { rows } = await parseXlsx(file)
+      roadParsed.verticalElevationStr = rows.map(r => ({
+        roadName:        String(r['道路名称'] ?? ''),
+        stakeNumber:     String(r['桩号'] ?? ''),
+        designElevation: Number(r['设计高程(m)'] ?? 0) || 0,
+        xcoordinate:     r['X'] != null ? Number(r['X']) : undefined,
+        ycoordinate:     r['Y'] != null ? Number(r['Y']) : undefined,
+      }))
+    } else {
+      let parsed = null
+      if (ext === 'kml')      parsed = await parseKml(file)
+      else if (ext === 'kmz') parsed = await parseKmz(file)
+      // 只取 Point 类型，映射为 RoadProfileElevationImportDTO
+      roadParsed.verticalElevationStr = (parsed?.points || []).map(p => ({
+        roadName:        p.name || '',
+        stakeNumber:     p.name || '',
+        designElevation: p.coordinates?.alt ?? 0,
+        xcoordinate:     p.coordinates?.lng,
+        ycoordinate:     p.coordinates?.lat,
+      }))
+    }
+  } catch (err) {
+    ElMessage.warning(`路面纵断高程解析失败：${err.message}`)
+    roadParsed.verticalElevationStr = null
+  }
+}
+
+// ─── 道路上传回调 ─────────────────────────────────────────────
+const onRoadUpload = (field, dto, file) => {
+  if (field === 'center') {
+    roadDtos.centerDto = { ...dto }
+    if (file) _parseRoadCenterFile(file)
+  } else if (field === 'elevation') {
+    roadDtos.elevationDto = { ...dto }
+    if (file) _parseElevationFile(file)
+  }
+}
+
+const onRoadRemove = (field) => {
+  if (field === 'center') {
+    roadDtos.centerDto              = null
+    roadParsed.roadCenterLine       = null
+  } else if (field === 'elevation') {
+    roadDtos.elevationDto           = null
+    roadParsed.verticalElevationStr = null
+  }
+}
+
+const isRoadProcessSelected = (key) =>
+  roadForm.processes.some((p) => p.key === key)
+
+const toggleRoadProcess = (proc) => {
+  const procs = roadForm.processes
+  const idx   = procs.findIndex((p) => p.key === proc.key)
+  if (idx !== -1) procs.splice(idx, 1)
+  else procs.push({ key: proc.key, needThickness: proc.needThickness, thickness: '' })
+}
+
+// ─── 工具函数 ──────────────────────────────────────────────────
+const onNumericInput = (obj, field, value) => {
+  obj[field] = String(value)
+    .replace(/[^\d.]/g, '')
+    .replace(/(\..*)\./g, '$1')
+}
+
+const handleUploadError = (err) => {
+  ElMessage.error(`上传失败：${err?.message || '请稍后重试'}`)
+}
+
+const handleDownloadTemplate = (type) => {
+  ElMessage.info(`下载 ${type} 数据模板`)
+}
+
+/** 将上传 DTO 转为接口所需的 CommonFileDTO 格式 */
+const toFileDTO = (dto, bizType) => ({
+  fileBusinessType: bizType,
+  fileName:         dto.fileName   || dto.name      || '',
+  filePath:         dto.filePath   || dto.objectKey || '',
+  fileSuffix:       dto.fileSuffix || '',
+})
+
+// ─── 数据回显 ──────────────────────────────────────────────────
+const getSubstationInfo = async () => {
+  try {
+    const res  = await api.getsubstationDetail(props.projectId)
+    const data = res?.data
+    if (!data) return
+
+    isEdit.value           = true
+    substationMainId.value = data.id
+
+    // 顶层施工图纸回显（取第一个文件）
+    if (data.constructionFiles?.length) {
+      const f      = data.constructionFiles[0]
+      dwgDto       = { ...f }
+      dwgModel.value = { ...f }
+    }
+
+    // 类型列表回显
+    if (data.substationTypes?.length) {
+      form.checkedTypes = data.substationTypes.map((t) => t.substationRelaType)
+
+      for (const item of data.substationTypes) {
+        const tc = item.substationRelaType
+
+        // ── 站内道路（type 4）
+        if (tc === 4) {
+          roadTypeServerId = item.id ?? null
+
+          if (item.roadWidth != null) roadForm.roadWidth = String(item.roadWidth)
+          if (item.baseWidth != null) roadForm.baseWidth = String(item.baseWidth)
+
+          if (item.roadCenterLine)              roadParsed.roadCenterLine       = item.roadCenterLine
+          if (item.verticalElevationStr?.length) roadParsed.verticalElevationStr = item.verticalElevationStr
+
+          // 工序回显
+          roadForm.processes = (item.constructionSequence || []).map((seq) => {
+            const key = seq.step || ROAD_PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || ''
+            const opt = ROAD_PROCESS_OPTIONS.find((p) => p.key === key)
+            return {
+              key,
+              needThickness: opt?.needThickness ?? false,
+              thickness:     seq.thickness != null ? String(seq.thickness) : '',
+            }
+          })
+
+          // constructionFiles 里仍存中心线 / 纵断高程文件 DTO → 回显到对应 uploader
+          if (item.constructionFiles?.length) {
+            item.constructionFiles.forEach((f) => {
+              if (f.fileBusinessType === '道路中心线') {
+                roadDtos.centerDto      = { ...f }
+                roadForm.centerModel    = { ...f }
+              } else if (f.fileBusinessType === '路面纵断高程海拔') {
+                roadDtos.elevationDto   = { ...f }
+                roadForm.elevationModel = { ...f }
+              }
+            })
+          }
+
+          continue
+        }
+
+        // ── 建筑类型（1/2/3/5）
+        if (!BUILDING_TYPE_CODES.includes(tc)) continue
+
+        if (item.id != null) bldgTypeServerIds[tc] = item.id
+
+        const bf = bldgForms[tc]
+
+        if (item.buildingMainHeight != null)
+          bf.height = String(item.buildingMainHeight)
+        if (item.earthworkCondition != null)
+          bf.soilType = SOIL_CONDITION_REVERSE_MAP[item.earthworkCondition] || '土质'
+
+        // 解析结果回填
+        if (item.buildingMainRange)          bldgParsed[tc].buildingMainRange  = item.buildingMainRange
+        if (item.earthworkVolumeStr?.length) bldgParsed[tc].earthworkVolumeStr = item.earthworkVolumeStr
+
+        // 工序回显
+        bf.processes = (item.constructionSequence || []).map((seq) => {
+          const key = seq.step || BLDG_PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || ''
+          const opt = BLDG_PROCESS_OPTIONS.find((p) => p.key === key)
+          return {
+            key,
+            needThickness: opt?.needThickness ?? false,
+            thickness:     seq.thickness != null ? String(seq.thickness) : '',
+          }
+        })
+
+        // constructionFiles 里存外墙范围 / 土石方文件 DTO → 回显到对应 uploader
+        if (item.constructionFiles?.length) {
+          item.constructionFiles.forEach((f) => {
+            if (f.fileBusinessType === '平台边界数据文件') {
+              bldgDtos[tc].wallDto = { ...f }
+              bf.wallModel         = { ...f }
+            } else if (f.fileBusinessType === '土石方量') {
+              bldgDtos[tc].earthDto = { ...f }
+              bf.earthModel         = { ...f }
+            }
+          })
+        }
       }
-      if (f.size > 100 * 1024 * 1024) {
-        ElMessage.warning(`【${f.name}】超过100M`)
-        continue
-      }
-      substationForm.dwgFiles.push(f.name)
     }
-    event.target.value = ''
-  }
-  
-  const removeSsDwgFile = (index) => {
-    substationForm.dwgFiles.splice(index, 1)
-  }
-  
-  const createSubstationBuildingForm = () => ({
-    wallFile: '',
-    height: '',
-    earthFile: '',
-    soilType: '土质',
-    processes: []
-  })
-  
-  const substationBuildingForms = reactive({
-    综合楼: createSubstationBuildingForm(),
-    生产楼: createSubstationBuildingForm(),
-    附属用房: createSubstationBuildingForm(),
-    危废间: createSubstationBuildingForm()
-  })
-  
-  const ssBldgFileInputRefs = {}
-  
-  const setSsBldgRef = (bldg, field, el) => {
-    ssBldgFileInputRefs[`${bldg}-${field}`] = el
-  }
-  
-  const triggerSsBldgFile = (bldg, field) => {
-    const input = ssBldgFileInputRefs[`${bldg}-${field}`]
-    if (input) input.click()
-  }
-  
-  const handleSsBldgFileChange = (event, bldg, field) => {
-    const file = event.target.files[0]
-    if (!file) return
-    substationBuildingForms[bldg][field] = file.name
-    event.target.value = ''
-  }
-  
-  const addSsBldgProcess = (bldg, proc) => {
-    if (substationBuildingForms[bldg].processes.includes(proc)) return
-    substationBuildingForms[bldg].processes.push(proc)
-  }
-  
-  const substationRoadForm = reactive({
-    roadWidth: '',
-    baseWidth: '',
-    centerLine: '',
-    elevation: '',
-    processes: []
-  })
-  
-  const handleSsRoadFileChange = (event, field) => {
-    const file = event.target.files[0]
-    if (!file) return
-    substationRoadForm[field] = file.name
-    event.target.value = ''
-  }
-  
-  const isSsRoadProcessSelected = (key) =>
-    substationRoadForm.processes.some((p) => p.key === key)
-  
-  const addSsRoadProcess = (proc) => {
-    if (isSsRoadProcessSelected(proc.key)) return
-    substationRoadForm.processes.push({ key: proc.key, needThickness: proc.needThickness, thickness: '' })
-  }
-  
-  const onNumericInput = (obj, field, value) => {
-    obj[field] = String(value).replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
-  }
-  
-  const handleDownloadTemplate = (type) => {
-    ElMessage.info(`下载 ${type} 数据模板`)
-  }
-  
-  watch([substationForm, substationBuildingForms, substationRoadForm], () => {
-    isDirty.value = true
-  }, { deep: true })
-  
-  const save = async () => {
-    if (substationForm.projectsChecked.length === 0) {
-      ElMessage.error('请至少选择一个施工项目')
-      return false
-    }
-    for (const bldg of substationBuildingTypes) {
-      if (!substationForm.projectsChecked.includes(bldg)) continue
-      const f = substationBuildingForms[bldg]
-      if (!f.wallFile) { ElMessage.error(`【${bldg}】请上传建筑外墙范围`); return false }
-      if (!f.height) { ElMessage.error(`【${bldg}】请输入建筑主体高度`); return false }
-      if (!f.earthFile) { ElMessage.error(`【${bldg}】请上传土石方量`); return false }
-    }
-    if (substationForm.projectsChecked.includes('站内道路')) {
-      if (!substationRoadForm.roadWidth) { ElMessage.error('【站内道路】请输入路面宽度'); return false }
-      if (!substationRoadForm.baseWidth) { ElMessage.error('【站内道路】请输入路基宽度'); return false }
-      if (!substationRoadForm.centerLine) { ElMessage.error('【站内道路】请上传道路中心线'); return false }
-      if (substationRoadForm.processes.length === 0) { ElMessage.error('【站内道路】请选择施工工序'); return false }
-    }
-  
-    try {
-      // TODO: 替换为实际接口
-      // await saveSubstationData({ projectId: props.projectId, substationForm, substationBuildingForms, substationRoadForm })
-      ElMessage.success('升压站数据保存成功')
-      isDirty.value = false
-      return true
-    } catch {
-      ElMessage.error('保存失败，请稍后重试')
-      return false
-    }
-  }
-  
-  const reset = () => {
+
+    await nextTick()
     isDirty.value = false
+  } catch (err) {
+    console.error('[SubstationTab] getSubstationInfo error:', err)
   }
-  
-  defineExpose({ isDirty, save, reset })
-  </script>
-  
-  <style scoped>
-  .section-block {
-    margin-bottom: 20px;
+}
+
+// ─── 脏标记 ────────────────────────────────────────────────────
+watch([form, bldgForms, roadForm, dwgModel], () => { isDirty.value = true }, { deep: true })
+
+// ─── 保存 ──────────────────────────────────────────────────────
+const save = async () => {
+  // ── 校验
+  if (form.checkedTypes.length === 0) {
+    ElMessage.error('请至少选择一个施工项目')
+    return false
   }
-  
-  .section-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 600;
-    color: #303133;
-    margin-bottom: 14px;
+
+  for (const opt of BUILDING_TYPE_OPTIONS) {
+    const tc = opt.value
+    if (!form.checkedTypes.includes(tc)) continue
+    const bf     = bldgForms[tc]
+    const dtos   = bldgDtos[tc]
+    const parsed = bldgParsed[tc]
+
+    // 新建时必须上传；编辑时已有解析数据即可通过
+    const hasWall  = !!dtos.wallDto  || !!parsed.buildingMainRange
+    const hasEarth = !!dtos.earthDto || !!parsed.earthworkVolumeStr?.length
+
+    if (!hasWall)   { ElMessage.error(`【${opt.label}】请上传建筑外墙范围`); return false }
+    if (!bf.height) { ElMessage.error(`【${opt.label}】请输入建筑主体高度`); return false }
+    if (!hasEarth)  { ElMessage.error(`【${opt.label}】请上传土石方量`);     return false }
   }
-  
-  .title-bar {
-    display: inline-block;
-    width: 3px;
-    height: 16px;
-    border-radius: 2px;
-    background: #303133;
+
+  if (form.checkedTypes.includes(4)) {
+    const hasCenter = !!roadDtos.centerDto || !!roadParsed.roadCenterLine
+    if (!roadForm.roadWidth)             { ElMessage.error('【站内道路】请输入路面宽度');   return false }
+    if (!roadForm.baseWidth)             { ElMessage.error('【站内道路】请输入路基宽度');   return false }
+    if (!hasCenter)                      { ElMessage.error('【站内道路】请上传道路中心线'); return false }
+    if (roadForm.processes.length === 0) { ElMessage.error('【站内道路】请选择施工工序');   return false }
   }
-  
-  .upload-hint {
-    margin-top: 6px;
-    font-size: 12px;
-    color: #909399;
-    line-height: 18px;
+
+  // ── 构建 substationTypes
+  const substationTypes = []
+
+  for (const opt of BUILDING_TYPE_OPTIONS) {
+    const tc = opt.value
+    if (!form.checkedTypes.includes(tc)) continue
+
+    const bf     = bldgForms[tc]
+    const dtos   = bldgDtos[tc]
+    const parsed = bldgParsed[tc]
+
+    // 把 wall/earth 文件 DTO 放入 constructionFiles（后端靠 fileBusinessType 区分用途）
+    const constructionFiles = [
+      dtos.wallDto  && toFileDTO(dtos.wallDto,  '平台边界数据文件'),
+      dtos.earthDto && toFileDTO(dtos.earthDto, '土石方量'),
+    ].filter(Boolean)
+
+    const constructionSequence = bf.processes.map((p) => ({
+      step:            p.key,
+      roadProcessCode: BLDG_PROCESS_CODE_MAP[p.key],
+      thickness:       p.needThickness ? (Number(p.thickness) || null) : null,
+    }))
+
+    const typeItem = {
+      substationRelaType: tc,
+      buildingMainHeight: bf.height ? Number(bf.height) : undefined,
+      buildingMainRange:  parsed.buildingMainRange  || undefined,
+      earthworkCondition: SOIL_CONDITION_MAP[bf.soilType],
+      earthworkVolumeStr: parsed.earthworkVolumeStr?.length
+        ? parsed.earthworkVolumeStr
+        : undefined,
+      constructionFiles,
+      constructionSequence,
+    }
+
+    if (isEdit.value && bldgTypeServerIds[tc] != null) {
+      typeItem.id = bldgTypeServerIds[tc]
+    }
+
+    substationTypes.push(typeItem)
   }
-  
-  .download-link {
-    color: #409eff;
-    cursor: pointer;
+
+  // 站内道路
+  if (form.checkedTypes.includes(4)) {
+    const roadConstructionFiles = [
+      roadDtos.centerDto    && toFileDTO(roadDtos.centerDto,    '道路中心线'),
+      roadDtos.elevationDto && toFileDTO(roadDtos.elevationDto, '路面纵断高程海拔'),
+    ].filter(Boolean)
+
+    const roadConstructionSequence = roadForm.processes.map((p) => ({
+      step:            p.key,
+      roadProcessCode: ROAD_PROCESS_CODE_MAP[p.key],
+      thickness:       p.needThickness ? (Number(p.thickness) || null) : null,
+    }))
+
+    const roadItem = {
+      substationRelaType:   4,
+      roadWidth:            roadForm.roadWidth ? Number(roadForm.roadWidth) : undefined,
+      baseWidth:            roadForm.baseWidth ? Number(roadForm.baseWidth) : undefined,
+      roadCenterLine:       roadParsed.roadCenterLine || undefined,
+      verticalElevationStr: roadParsed.verticalElevationStr?.length
+        ? roadParsed.verticalElevationStr
+        : undefined,
+      constructionFiles:    roadConstructionFiles,
+      constructionSequence: roadConstructionSequence,
+    }
+
+    if (isEdit.value && roadTypeServerId != null) {
+      roadItem.id = roadTypeServerId
+    }
+
+    substationTypes.push(roadItem)
   }
-  
-  .download-link:hover {
-    color: #66b1ff;
+
+  // 顶层施工图纸（单文件，包装成数组）
+  const constructionFiles = dwgDto
+    ? [toFileDTO(dwgDto, '升压站图纸文件')]
+    : []
+
+  const payload = isEdit.value
+    ? {
+        id: substationMainId.value,
+        constructionFiles,
+        substationTypes,
+      }
+    : {
+        projectId: Number(props.projectId),
+        constructionFiles,
+        substationTypes,
+      }
+
+  try {
+    if (isEdit.value) {
+      await api.updatesubstation(payload)
+    } else {
+      await api.createsubstation(payload)
+      // 创建成功后刷新详情，确保后续再保存时 id 全部正确
+      await getSubstationInfo()
+    }
+    isEdit.value  = true
+    isDirty.value = false
+    ElMessage.success('升压站数据保存成功')
+    return true
+  } catch {
+    ElMessage.error('保存失败，请稍后重试')
+    return false
   }
-  
-  .road-sub-form {
-    margin: 10px 0;
-    padding: 16px;
-    background: #f5f7fa;
-    border-radius: 6px;
-  }
-  
-  .road-sub-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: #303133;
-    margin-bottom: 14px;
-  }
-  
-  .width-row {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-  
-  .width-row :deep(.el-form-item) {
-    margin-bottom: 18px;
-  }
-  
-  .process-section {
-    width: 100%;
-  }
-  
-  .process-btn-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  
-  .process-btn {
-    padding: 4px 12px;
-    border: 1px solid #d9d9d9;
-    border-radius: 4px;
-    background: #ffffff;
-    color: #303133;
-    font-size: 13px;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.2s;
-  }
-  
-  .process-btn:hover:not(.disabled) {
-    border-color: #409eff;
-    color: #409eff;
-  }
-  
-  .process-btn.disabled {
-    background: #f5f5f5;
-    color: #c0c4cc;
-    border-color: #e4e7ed;
-    cursor: not-allowed;
-  }
-  
-  .process-hint {
-    font-size: 12px;
-    color: #909399;
-    line-height: 18px;
-    margin-bottom: 10px;
-  }
-  
-  .process-sequence {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    padding: 10px;
-    background: #ffffff;
-    border: 1px solid #e4e7ed;
-    border-radius: 4px;
-    min-height: 40px;
-  }
-  
-  .process-tag {
-    display: inline-flex;
-    align-items: center;
-    font-size: 13px;
-    color: #303133;
-  }
-  
-  .arrow {
-    color: #909399;
-    font-size: 13px;
-    padding: 0 2px;
-  }
-  
-  .ss-file-list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin-top: 6px;
-  }
-  
-  .ss-file-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  
-  .ss-file-remove {
-    cursor: pointer;
-    color: #909399;
-    font-size: 14px;
-  }
-  
-  .ss-file-remove:hover {
-    color: #f56c6c;
-  }
-  
-  .uploaded-name {
-    margin-left: 10px;
-    font-size: 12px;
-    color: #67c23a;
-  }
-  </style>
-  
+}
+
+const reset = () => {
+  isDirty.value = false
+}
+
+onMounted(async () => {
+  await getSubstationInfo()
+})
+
+defineExpose({ isDirty, save, reset, isUploading })
+</script>
+
+<style scoped>
+.section-block {
+  margin-bottom: 20px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 14px;
+}
+
+.title-bar {
+  display: inline-block;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: #303133;
+}
+
+/* ─── 提示文字 ──────────────────────────── */
+.upload-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 18px;
+}
+
+.echo-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #67c23a;
+}
+
+.download-link {
+  color: #409eff;
+  cursor: pointer;
+}
+
+.download-link:hover {
+  color: #66b1ff;
+}
+
+/* ─── 子类型 block ──────────────────────── */
+.sub-block {
+  margin: 10px 0;
+  padding: 16px;
+  background: #f5f7fa;
+  border-radius: 6px;
+}
+
+.sub-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 14px;
+}
+
+/* ─── 路宽双列布局 ─────────────────────── */
+.width-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.width-row :deep(.el-form-item) {
+  margin-bottom: 18px;
+}
+
+/* ─── 工序选择器 ────────────────────────── */
+.process-section {
+  width: 100%;
+}
+
+.process-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.process-btn {
+  padding: 4px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #303133;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.process-btn:hover:not(.active) {
+  border-color: #409eff;
+  color: #409eff;
+}
+
+.process-btn.active {
+  background: #ecf5ff;
+  color: #409eff;
+  border-color: #409eff;
+}
+
+.process-hint {
+  font-size: 12px;
+  color: #909399;
+  line-height: 18px;
+  margin-bottom: 10px;
+}
+
+.process-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  min-height: 40px;
+}
+
+.process-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  color: #303133;
+}
+
+.arrow {
+  color: #909399;
+  font-size: 13px;
+  padding: 0 2px;
+}
+</style>

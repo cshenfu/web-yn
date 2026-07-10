@@ -77,6 +77,68 @@ export async function getRoadDetail(id) {
 }
 
 
+// ***************************创建风机基础*****************************************
+export async function createTurbineProject(data) {
+  return await publicService2.post('/admin-api/det/info/design-turbine-foundation/create', data);
+}
+
+// 更新风机基础
+export async function updateTurbineProject(data) {
+  return await publicService2.put('/admin-api/det/info/design-turbine-foundation/update', data);
+}
+
+// 删除类型
+export async function deletTurbine(id) {
+  return await publicService2.post('/admin-api/det/info/design-turbine-foundation/type/delete', id);
+}
+
+
+// 通过ID获取风机基础信息
+export async function getTurbineDetail(id) {
+  return await publicService2.get(`/admin-api/det/info/design-turbine-foundation/get-by-project?projectId=${id}`);
+}
+
+// ***************************创建吊装平台*****************************************
+export async function createHoistPlatform(data) {
+  return await publicService2.post('/admin-api/det/info/design-hoist-platform/create', data);
+}
+
+// 更新风机基础
+export async function updateHoistPlatform(data) {
+  return await publicService2.put('/admin-api/det/info/design-hoist-platform/update', data);
+}
+
+// // 删除类型
+// export async function deletTurbine(id) {
+//   return await publicService2.post('/admin-api/det/info/design-hoist-platform/delete', id);
+// }
+
+
+// 通过ID获取风机基础信息
+export async function getHoistPlatformDetail(id) {
+  return await publicService2.get(`/admin-api/det/info/design-hoist-platform/list-by-project?projectId=${id}`);
+}
+
+// ***************************创建升压站*****************************************
+export async function createsubstation(data) {
+  return await publicService2.post('/admin-api/det/info/design-substation/create', data);
+}
+
+// 更新风机基础
+export async function updatesubstation(data) {
+  return await publicService2.put('/admin-api/det/info/design-substation/update', data);
+}
+
+// 删除类型
+export async function deletsubstation(id) {
+  return await publicService2.del('/admin-api/det/info/design-substation/type/delete', id);
+}
+
+
+// 通过ID获取风机基础信息
+export async function getsubstationDetail(id) {
+  return await publicService2.get(`/admin-api/det/info/design-substation/get-by-project?projectId=${id}`);
+}
 
 // 上传大文件
 
