@@ -21,7 +21,7 @@ stages:
 
 default:
   tags:
-    - whln-gis-runner
+    - whln-web-runner
 
 variables:
   REGISTRY_PUSH: "172.16.12.155:38082"
