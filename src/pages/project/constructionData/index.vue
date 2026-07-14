@@ -302,18 +302,13 @@ const handleFileChange = async (e) => {
     if (credRes.code !== 200) throw new Error('获取上传凭证失败')
     const creds = credRes.data
 
-    // ★ 两个文件并行上传，各自独立跟踪进度，取平均值显示
-    const progresses = [0, 0]
-    await Promise.all(
-      files.map((file, i) =>
-        uploadToRustfs(creds, file, (pct) => {
-          progresses[i] = pct
-          state.progress = Math.round(
-            progresses.reduce((a, b) => a + b, 0) / files.length
-          )
-        })
-      )
-    )
+    // ★ 两个文件顺序上传，避免并发分片互相干扰
+    for (let i = 0; i < files.length; i++) {
+      await uploadToRustfs(creds, files[i], (pct) => {
+        // 第 i 个文件占总进度的 1/n，整体进度 = 前几个已完成 + 当前文件进度
+        state.progress = Math.round((i * 100 + pct) / files.length)
+      })
+    }
     state.progress = 100
 
     await saveBigFile({
@@ -357,7 +352,7 @@ const uploadToRustfs = (creds, file, onProgress) => {
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
 
   const client = new S3Client({
-    endpoint:    'http://172.16.12.155:19000',
+    endpoint:    'https://rustfs.wh-ge.com',
     region:      'us-east-1',
     credentials: {
       accessKeyId:     creds.accessKey,
@@ -374,8 +369,8 @@ const uploadToRustfs = (creds, file, onProgress) => {
       Body:        file,
       ContentType: file.type || 'application/octet-stream',
     },
-    queueSize:         8,               // ★ 并发分片数：从 4 提高到 8
-    partSize:          5 * 1024 * 1024, // ★ 分片大小：从 20MB 降到 5MB，浏览器最优
+    queueSize:         3,               // ★ 并发分片数：从 4 提高到 8
+    partSize:          10 * 1024 * 1024, // ★ 分片大小：从 20MB 降到 5MB，浏览器最优
     leavePartsOnError: false,           // false = 失败时自动清理已上传分片
   })
 
