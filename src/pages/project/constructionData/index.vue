@@ -359,6 +359,8 @@ const uploadToRustfs = (creds, file, onProgress) => {
       secretAccessKey: creds.secretKey,
     },
     forcePathStyle: true,
+    requestChecksumCalculation: 'WHEN_REQUIRED',  // ← 加这行
+    responseChecksumValidation: 'WHEN_REQUIRED',  // ← 加这行
   })
 
   const upload = new Upload({
