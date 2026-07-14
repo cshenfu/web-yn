@@ -1,7 +1,7 @@
 services:
-  yunnan-web:
+  web-yn:
     image: ${APP_IMAGE}
-    container_name: yunnan-web
+    container_name: web-yn
     ports:
       - "30002:80"
     environment:
