@@ -79,6 +79,7 @@
 
                 <!-- 上传按钮 -->
                 <button
+                v-if="item.key != 'progress.platform.pointCloud'"
                   class="upload-btn"
                   :class="{ uploading: getState(item.key).uploading }"
                   :disabled="getState(item.key).uploading || getState(item.key).loading"
