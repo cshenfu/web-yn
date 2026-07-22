@@ -688,8 +688,8 @@ const clearAllLayers = () => {
 // 下拉框事件
 // ─────────────────────────────────────────────────────────────
 const PROCESS_CLOUD_URL = {
-  earthwork: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-  dian_ceng: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
+  earthwork: 'https://rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
+  dian_ceng: 'https://rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
 }
 
 const onRoadChange = (val) => {
@@ -1107,8 +1107,8 @@ const clearLongitudinalElevation = () => {
 // ─────────────────────────────────────────────────────────────
 const VIEW_MODE_CLOUD_URL = {
   data:     null,
-  current:  'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-  previous: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
+  current:  'https://rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
+  previous: 'https://rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
   analysis: null,
 }
 

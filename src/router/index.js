@@ -26,7 +26,7 @@ const routes = [
       {
         path: '/potree',   // 绝对路径：URL 仍是 /potree
         name: 'potree',
-        component: () => import('@/pages/potree/index2.vue')
+        component: () => import('@/pages/potree/index.vue')
       },
     ]
   },
