@@ -152,10 +152,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import SearchBar from '@/components/searchBar/index.vue'
 import { projectTableColumns } from './manageList'
 import { getProvince } from '@/api/modules/base'
@@ -337,7 +337,7 @@ const handleConstructionData = (row) => {
 
 const handleView = (row) => {
   router.push({
-    path:'/potree',
+    path:'/cesium',
     query: { projectId: row.id, projectName: row.projectName }
   })
 }
@@ -346,16 +346,53 @@ const computedTrack = (row) => {
   console.log('计算追踪', row)
 }
 
-const deletProject = (row) => {
-  console.log('删除项目', row)
+const deletProject = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `是否删除 ${row.projectName} 项目？`,
+      '删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText:  '取消',
+        type:              'warning',
+        confirmButtonClass: 'el-button--danger',
+      }
+    )
+  } catch {
+    // 用户点取消，不做任何处理
+    return
+  }
+
+  try {
+    const res = await api.deleteProject(row.id)
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      // 若当前页只剩一条记录且不是第一页，退回上一页
+      if (projectList.value.length === 1 && pageInfo.value.pageNum > 1) {
+        pageInfo.value.pageNum -= 1
+      }
+      getProjectList()
+    } else {
+      ElMessage.error(res.msg || '删除失败')
+    }
+  } catch (e) {
+    console.error('删除项目失败:', e)
+    ElMessage.error('删除失败，请重试')
+  }
 }
 
 // ─── 初始化 ─────────────────────────────────────────────────
-onMounted(async () => {
+const initPage = async () => {
   await getManageInfo()
   await getAreaData()
   getProjectList()
-})
+}
+
+// 首次进入页面
+onMounted(initPage)
+
+// keep-alive 缓存下，从创建/编辑页返回时重新刷新列表
+onActivated(getProjectList)
 </script>
 
 <style scoped>

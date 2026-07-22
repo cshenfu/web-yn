@@ -13,19 +13,25 @@ const routes = [
     component: () => import('@/pages/login/index.vue')
   },
 
-  // 不显示公共 Head 的页面
+  // ✅ cesium + potree 共享可视化 Layout，Head 只挂载一次，URL 不变
   {
-    path: '/cesium',
-    name: 'cesium',
-    component: () => import('@/pages/cesium/index.vue')
-  },
-  {
-    path: '/potree',
-    name: 'potree',
-    component: () => import('@/pages/potree/index2.vue')
+    path: '/visualization',
+    component: () => import('@/layout/VisualizationLayout.vue'),
+    children: [
+      {
+        path: '/cesium',   // 绝对路径：URL 仍是 /cesium
+        name: 'cesium',
+        component: () => import('@/pages/cesium/index.vue')
+      },
+      {
+        path: '/potree',   // 绝对路径：URL 仍是 /potree
+        name: 'potree',
+        component: () => import('@/pages/potree/index2.vue')
+      },
+    ]
   },
 
-  // 显示公共 Head 的页面都放到 layout 下面
+  // 显示公共 Head 的页面（原有，保持不变）
   {
     path: '/layout',
     component: () => import('@/layout/index.vue'),

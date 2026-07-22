@@ -1,97 +1,70 @@
 <template>
   <div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0; top: 0">
-    <div class="potree-head-wrapper">
-      <Head
-        title="风电场施工数字孪生平台"
-        tag-text="可视化平台"
-        theme="visualization"
-        :menus="potreeMenus"
-        :active-key="activePotreeMenu"
-        @menu-click="handlePotreeMenuClick"
-      />
-    </div>
-
     <div class="select-btn">
+
+      <!-- ① 道路类型 -->
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路类型">
+        <span class="select-label">道路类型</span>
+        <el-select
+          v-model="selectedRoadType"
+          placeholder="请选择道路类型"
+          :loading="roadLoading"
+          clearable
+          @change="onRoadTypeChange"
+          class="select-control"
+        >
+          <el-option v-for="item in roadTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+
+      <!-- ② 路段名称 -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="路段">
         <span class="select-label">路段名称</span>
-        <el-select v-model="selectedRoad" placeholder="请选择路段名称" :loading="roadLoading" clearable @change="onRoadChange" class="select-control">
+        <el-select
+          v-model="selectedRoad"
+          placeholder="请选择路段名称"
+          :disabled="!selectedRoadType"
+          clearable
+          @change="onRoadChange"
+          class="select-control"
+        >
           <el-option v-for="item in roadOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
 
+      <!-- ③ 施工工序 -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="工序">
         <span class="select-label">施工工序</span>
-        <el-select v-model="selectedProcess" placeholder="请选择施工工序" :disabled="!selectedRoad" clearable @change="onProcessChange" class="select-control">
+        <el-select
+          v-model="selectedProcess"
+          placeholder="请选择施工工序"
+          :disabled="!selectedRoad"
+          clearable
+          @change="onProcessChange"
+          class="select-control"
+        >
           <el-option v-for="item in processOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
 
+      <!-- ④ 对比指标 -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="指标">
         <span class="select-label">对比指标</span>
-        <el-select v-model="selectedIndicator" placeholder="请选择对比指标" :disabled="!selectedProcess" clearable @change="onIndicatorChange" class="select-control">
+        <el-select
+          v-model="selectedIndicator"
+          placeholder="请选择对比指标"
+          :disabled="!selectedProcess"
+          clearable
+          @change="onIndicatorChange"
+          class="select-control"
+        >
           <el-option v-for="item in indicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
-
-      <!-- 视图模式按钮栏（始终显示） -->
-      <!-- <div class="view-mode-bar">
-        <button
-          class="view-btn"
-          :class="{ 'view-btn--active': activeViewMode === 'data' }"
-          @click="onViewModeClick('data')"
-        >数据</button>
-
-        <button
-          class="view-btn"
-          :class="{ 'view-btn--active': activeViewMode === 'current' }"
-          @click="onViewModeClick('current')"
-        >
-          <span class="view-btn__eye" @click.stop="toggleEyeVisible('current')" title="显示/隐藏">
-            <svg v-if="eyeVisible.current" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-              <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
-            </svg>
-            <svg v-else viewBox="0 0 24 24" width="14" height="14" fill="currentColor" opacity="0.4">
-              <path d="M12 7a5 5 0 0 1 5 5c0 .64-.13 1.26-.36 1.82l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.74-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.36 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65a3 3 0 0 0 3 3c.22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53a5 5 0 0 1-5-5c0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16a3 3 0 0 0-3-3l-.17.01z"/>
-            </svg>
-          </span>
-          当前工序
-        </button>
-
-        <button
-          class="view-btn"
-          :class="{ 'view-btn--active': activeViewMode === 'previous' }"
-          @click="onViewModeClick('previous')"
-        >
-          <span class="view-btn__eye" @click.stop="toggleEyeVisible('previous')" title="显示/隐藏">
-            <svg v-if="eyeVisible.previous" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-              <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
-            </svg>
-            <svg v-else viewBox="0 0 24 24" width="14" height="14" fill="currentColor" opacity="0.4">
-              <path d="M12 7a5 5 0 0 1 5 5c0 .64-.13 1.26-.36 1.82l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.74-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.36 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65a3 3 0 0 0 3 3c.22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53a5 5 0 0 1-5-5c0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16a3 3 0 0 0-3-3l-.17.01z"/>
-            </svg>
-          </span>
-          上一工序
-        </button>
-
-        <button
-          class="view-btn"
-          :class="{ 'view-btn--active': activeViewMode === 'analysis' }"
-          @click="onViewModeClick('analysis')"
-        >
-          <span class="view-btn__eye" @click.stop="toggleEyeVisible('analysis')" title="显示/隐藏">
-            <svg v-if="eyeVisible.analysis" viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-              <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>
-            </svg>
-            <svg v-else viewBox="0 0 24 24" width="14" height="14" fill="currentColor" opacity="0.4">
-              <path d="M12 7a5 5 0 0 1 5 5c0 .64-.13 1.26-.36 1.82l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.74-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.36 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65a3 3 0 0 0 3 3c.22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53a5 5 0 0 1-5-5c0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16a3 3 0 0 0-3-3l-.17.01z"/>
-            </svg>
-          </span>
-          指标分析
-        </button>
-      </div> -->
     </div>
 
     <EarthworkPanel
@@ -259,10 +232,10 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as THREE from 'three'
 import * as api from '@/api/modules/pointcloud'
+import * as projectApi from '@/api/modules/project'
 import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
-import Head from '@/layout/components/Head.vue'
 import {
   waitForPointCloudReady,
   buildWidthMeasures,
@@ -292,7 +265,6 @@ import {
   hitTestLongitudinalElevationPoints,
 } from '@/utils/potreeLongitudinglElevationUtils.js'
 import { useRoute, useRouter } from 'vue-router'
-import { MOCK_DATA, data as RAW_DATA, data2 as RAW_DATA2 } from '@/mock/mock.js'
 
 const route  = useRoute()
 const router = useRouter()
@@ -355,12 +327,6 @@ const _normalizeEarthwork = (raw) => {
   }
 }
 
-// 工序 → 原始数据映射（新增工序时在此扩展）
-const PROCESS_DATA_MAP = {
-  earthwork: RAW_DATA,
-  dian_ceng: RAW_DATA2,
-}
-
 // fd_param.code → 对比指标下拉选项映射
 const _FD_CODE_TO_OPTION = {
   width:                  { label: '宽度',     value: 'road_width'             },
@@ -371,7 +337,7 @@ const _FD_CODE_TO_OPTION = {
   earthwork_volume:       { label: '土石方',   value: 'earthwork'              },
 }
 
-// ROAD_DATA 随工序切换而更新，声明为 let 以便重新赋值
+// ROAD_DATA 随工序切换而更新
 let ROAD_DATA = {}
 
 // ─────────────────────────────────────────────────────────────
@@ -381,27 +347,6 @@ const POINT_BUDGET = 700_000
 const LRU_KEEP_PTS = 400_000
 const LRU_CLEAN_MS = 8_000
 
-// ── head ──────────────────────────────────────────────────────
-const activePotreeMenu = ref('road')
-
-const potreeMenus = [
-  { name: '数据总览', key: 'overview' },
-  { name: '道路工程', key: 'road'     },
-  { name: '风机基础', key: 'fanBase'  },
-  { name: '吊装平台', key: 'lifting'  },
-  { name: '升压站',   key: 'booster'  },
-]
-
-const handlePotreeMenuClick = (item) => {
-  if (item.key === 'road') return
-  if (item.key === 'overview') {
-    activePotreeMenu.value = item.key
-    router.push('/cesium')
-    return
-  }
-  ElMessage({ message: '暂无数据', type: 'warning', duration: 2000 })
-}
-
 // ── Potree 实例与状态 ─────────────────────────────────────────
 let viewer            = null
 let currentPointCloud = null
@@ -410,8 +355,7 @@ let shapeNode         = null
 let _visibilityHandler = null
 let _lruCleanupTimer   = null
 
-// ── 相机视角保存（切换点云时保留当前视角）────────────────────
-// Potree viewer.scene.view 有 position / yaw / pitch / radius
+// ── 相机视角保存 ──────────────────────────────────────────────
 let _savedCameraState = null
 
 const saveCameraState = () => {
@@ -448,17 +392,20 @@ const pointCloudName = ref('lion')
 const pointCloudShp  = ref('http://172.16.14.94:7979/clouds/testz.shp')
 const pointArr  = ref(null)
 const tiffArr   = ref(null)
-const mockData  = ref([])
 let sceneGroundZ = 0
 
 // ── 下拉框 ────────────────────────────────────────────────────
 const roadLoading       = ref(false)
+const selectedRoadType  = ref(null)   // 新增：道路类型
 const selectedRoad      = ref(null)
 const selectedProcess   = ref(null)
 const selectedIndicator = ref(null)
 
+// 道路详情原始数据（来自 getRoadDetail 接口）
+const roadDetailData = ref(null)
+
 // ── 视图模式按钮栏 ────────────────────────────────────────────
-const activeViewMode = ref(null)   // 'data' | 'current' | 'previous' | 'analysis'
+const activeViewMode = ref(null)
 const eyeVisible     = ref({ current: true, previous: true, analysis: true })
 
 // ── 宽度线段 ──────────────────────────────────────────────────
@@ -479,7 +426,7 @@ let _thicknessFeatureCenters = []
 // ── 路径偏移面 ────────────────────────────────────────────────
 let pathOffsetMeshes = []
 
-// ── 填挖方面（新：Overlay Canvas）────────────────────────────
+// ── 填挖方面（Overlay Canvas）────────────────────────────────
 let earthworkMeshObjects = []
 
 // ── 土石方气泡窗 ──────────────────────────────────────────────
@@ -644,36 +591,34 @@ const findNearestCenter = (centers, clickX, clickY, cam, rect) => {
 // ─────────────────────────────────────────────────────────────
 // 计算属性
 // ─────────────────────────────────────────────────────────────
+
+// ① 道路类型选项（从接口数据派生）
+const roadTypeOptions = computed(() => {
+  const types = roadDetailData.value?.roadTypes ?? []
+  return types.map(t => ({ label: t.roadTypeDesc, value: t.roadType }))
+})
+
+// ② 路段名称选项（当前类型的 roadNameList）
 const roadOptions = computed(() => {
-  if (!Array.isArray(mockData.value)) return []
-  const seen = new Set()
-  return mockData.value.reduce((acc, item) => {
-    if (!seen.has(item.roadName)) {
-      seen.add(item.roadName)
-      acc.push({ label: item.roadName, value: item.roadName })
-    }
-    return acc
-  }, [])
+  if (!selectedRoadType.value || !roadDetailData.value) return []
+  const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
+  return (type?.roadNameList ?? []).map(name => ({ label: name, value: name }))
 })
 
+// ③ 施工工序选项（当前类型的 constructionSequence）
 const processOptions = computed(() => {
-  if (!selectedRoad.value || !Array.isArray(mockData.value)) return []
-  const seen = new Set()
-  return mockData.value.reduce((acc, item) => {
-    if (item.roadName !== selectedRoad.value) return acc
-    if (!seen.has(item.processCode)) {
-      seen.add(item.processCode)
-      acc.push({ label: item.processName, value: item.processCode })
-    }
-    return acc
-  }, [])
+  if (!selectedRoadType.value || !roadDetailData.value) return []
+  const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
+  return (type?.constructionSequence ?? []).map(s => ({
+    label: s.step,
+    value: s.roadProcessCode,
+  }))
 })
 
-// 当前工序的原始数据（ref），切换工序时更新，驱动下方 indicatorOptions 联动
+// 当前工序请求回来的原始数据，驱动对比指标联动
 const currentRawData = ref(null)
 
-// 对比指标选项：从当前工序数据的 fd_param 中动态派生
-// 哪些 code 存在就显示哪些，不存在的不出现（如土石方工序无厚度则不显示厚度）
+// ④ 对比指标选项（从 getRoadData 响应的 fd_param 派生）
 const indicatorOptions = computed(() => {
   const fdParam = currentRawData.value?.data?.fd_param ?? []
   return fdParam
@@ -685,12 +630,7 @@ const selectedIndicatorLabel = computed(() =>
   indicatorOptions.value.find(o => o.value === selectedIndicator.value)?.label ?? ''
 )
 
-const filteredTasks = computed(() => {
-  if (!selectedRoad.value || !selectedProcess.value || !Array.isArray(mockData.value)) return []
-  return mockData.value.filter(
-    item => item.roadName === selectedRoad.value && item.processCode === selectedProcess.value
-  )
-})
+const filteredTasks = computed(() => [])  // 道路工程暂无任务列表，保留接口兼容
 
 // ── 采样点列表面板（宽度 / 厚度 / 纵断高程）─────────────────
 const SURVEY_PANEL_INDICATORS = new Set(['road_width', 'road_thickness', 'longitudinal_elevation'])
@@ -779,40 +719,68 @@ const clearAllLayers = () => {
 // ─────────────────────────────────────────────────────────────
 // 下拉框事件
 // ─────────────────────────────────────────────────────────────
-// 工序 → 点云 URL 映射（后期可改为接口动态获取）
-const PROCESS_CLOUD_URL = {
-  earthwork: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-  dian_ceng: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-}
 
-const onRoadChange = (val) => {
+// ① 道路类型变更：重置后三级
+const onRoadTypeChange = (val) => {
+  selectedRoad.value      = null
   selectedProcess.value   = null
   selectedIndicator.value = null
+  ROAD_DATA = {}
+  currentRawData.value = null
   clearAllLayers()
-  // 路段切换只清理，不加载点云；选择工序后再加载
   if (!val) unloadPointCloud()
 }
 
-const onProcessChange = (val) => {
+// ② 路段名称变更：重置工序和指标
+const onRoadChange = (val) => {
+  selectedProcess.value   = null
+  selectedIndicator.value = null
+  ROAD_DATA = {}
+  currentRawData.value = null
+  clearAllLayers()
+  if (!val) unloadPointCloud()
+}
+
+// ③ 施工工序变更：调接口获取可视化数据
+const onProcessChange = async (val) => {
   selectedIndicator.value = null
   activeViewMode.value    = null
   eyeVisible.value        = { current: true, previous: true, analysis: true }
   clearAllLayers()
+
   if (!val) {
     unloadPointCloud()
     ROAD_DATA = {}
     currentRawData.value = null
     return
   }
-  // 根据工序切换数据源，动态生成对比指标选项
-  const raw = PROCESS_DATA_MAP[val] ?? null
-  ROAD_DATA = _normalizeMockData(raw)
-  currentRawData.value = raw
-  // 根据工序加载对应点云
-  const url = PROCESS_CLOUD_URL[val]
-  if (url) loadPointCloud(url)
+
+  try {
+    const res = await api.getRoadData({
+      projectId:           route.query.projectId,
+      roadType:            selectedRoadType.value,
+      roadSectionName:     selectedRoad.value,
+      processCode:         val,
+      previousProcessFlag: true,
+    })
+
+    if (res.code === 200) {
+      currentRawData.value = res
+      ROAD_DATA = _normalizeMockData(res)
+
+      // 如果接口返回点云地址，自动加载
+      const cloudUrl = res.data?.pointCloudUrl
+      if (cloudUrl) loadPointCloud(cloudUrl)
+    } else {
+      ElMessage.error(res.msg || '获取道路数据失败')
+    }
+  } catch (err) {
+    console.error('[onProcessChange]', err)
+    ElMessage.error('获取道路数据失败，请重试')
+  }
 }
 
+// ④ 对比指标变更：渲染对应叠加层
 const onIndicatorChange = (val) => {
   clearAllLayers()
   panelVisible.value              = false
@@ -875,15 +843,20 @@ const onIndicatorChange = (val) => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 数据获取
+// 数据获取：初始化道路详情（下拉框数据源）
 // ─────────────────────────────────────────────────────────────
 const getMountedData = async () => {
   roadLoading.value = true
   try {
-    mockData.value = MOCK_DATA
+    const res = await projectApi.getRoadDetail(route.query.projectId)
+    if (res.code === 200) {
+      roadDetailData.value = res.data
+    } else {
+      ElMessage.error(res.msg || '获取道路详情失败')
+    }
   } catch (err) {
     console.error('[getMountedData]', err)
-    mockData.value = []
+    ElMessage.error('获取道路详情失败')
   } finally {
     roadLoading.value = false
   }
@@ -1199,32 +1172,20 @@ const clearLongitudinalElevation = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 垫层点云管理
+// 视图模式（垫层点云管理）
 // ─────────────────────────────────────────────────────────────
-
-// 视图模式 → 点云 URL（每个模式一个点云）
-// 后期改为接口动态获取时只修改此映射或替换 getViewModeUrl 函数
 const VIEW_MODE_CLOUD_URL = {
-  data:     null,                                                        // 恢复工序主点云
-  current:  'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',           // 当前工序
-  previous: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',           // 上一工序
-  analysis: null,                                                        // 预留
+  data:     null,
+  current:  'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
+  previous: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
+  analysis: null,
 }
 
-/**
- * 视图模式按钮点击
- * - data     → 恢复当前工序对应的主点云
- * - current  → 加载当前工序点云（X21r），保留视角
- * - previous → 加载上一工序点云（X21d），保留视角
- * - analysis → 预留
- */
 const onViewModeClick = (mode) => {
   activeViewMode.value = mode
 
   if (mode === 'data') {
-    // 恢复到工序对应点云
-    const url = PROCESS_CLOUD_URL[selectedProcess.value]
-    if (url) loadPointCloud(url)
+    // 道路工程：重新触发工序请求即可
     return
   }
 
@@ -1235,13 +1196,10 @@ const onViewModeClick = (mode) => {
   }
 
   if (mode === 'analysis') {
-    // 预留：触发指标层展示
+    // 预留
   }
 }
 
-/**
- * 眼睛图标：切换当前已加载主点云的可见性，不卸载、不重新加载
- */
 const toggleEyeVisible = (mode) => {
   eyeVisible.value[mode] = !eyeVisible.value[mode]
   if (currentPointCloud) {
@@ -1249,11 +1207,8 @@ const toggleEyeVisible = (mode) => {
   }
 }
 
-/**
- * 清理所有垫层点云（现已统一通过 currentPointCloud 管理，此函数保留兼容）
- */
 const unloadDianCengAll = () => {
-  // 点云现在统一通过 currentPointCloud 管理，无需单独卸载
+  // 点云统一通过 currentPointCloud 管理
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1314,15 +1269,9 @@ const stopLruCleanup = () => {
 // ─────────────────────────────────────────────────────────────
 // 点云加载 / 卸载
 // ─────────────────────────────────────────────────────────────
-/**
- * 加载单个点云
- * @param {string} url     - 点云 cloud.js 地址（必填）
- * @param {Function} onReady - 加载完成回调（可选）
- */
 const loadPointCloud = (url, onReady) => {
   if (!viewer || !url) return
 
-  // 切换前保存视角（已有点云时才保存，首次加载不保存）
   const isSwitch = !!currentPointCloud
   if (isSwitch) saveCameraState()
 
@@ -1335,7 +1284,6 @@ const loadPointCloud = (url, onReady) => {
     mat.size = 1
     mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
 
-    // 首次加载 fitToScreen，切换时还原视角
     if (_savedCameraState) {
       restoreCameraState()
     } else {
@@ -1396,7 +1344,6 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', _visibilityHandler)
 
   await getMountedData()
-  // loadPointCloud()
 })
 
 onUnmounted(() => {
@@ -1470,16 +1417,6 @@ onUnmounted(() => {
 .select-btn :deep(.el-input__inner::placeholder) { color: #999; }
 .select-btn :deep(.el-select__caret) { color: #666; }
 
-.potree-page    { width: 100%; height: 100vh; overflow: hidden; }
-.potree-content { height: calc(100vh - 80px); }
-.potree-head-wrapper {
-  position: absolute;
-  left: 0; top: 0;
-  z-index: 9999;
-  width: 100%;
-  height: 80px;
-}
-
 /* ── 图例浮层 ─────────────────────────────────────────────── */
 .center-line-legend {
   position: absolute;
@@ -1540,40 +1477,6 @@ onUnmounted(() => {
 }
 .stat-label { color: rgba(255,255,255,0.55); }
 .stat-val   { font-weight: 500; color: #fff; }
-
-.thickness-popup {
-  position: fixed;
-  z-index: 3000;
-  min-width: 200px;
-  padding: 10px 14px 12px;
-  background: rgba(10, 20, 40, 0.90);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #e8eaf0;
-  font-size: 13px;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-  transform: translate(-50%, calc(-100% - 12px));
-  pointer-events: auto;
-}
-.thickness-popup__close {
-  position: absolute;
-  top: 6px; right: 8px;
-  cursor: pointer;
-  color: rgba(255,255,255,0.5);
-  font-size: 16px;
-  line-height: 1;
-}
-.thickness-popup__close:hover { color: #fff; }
-.thickness-popup__title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #fff;
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.15);
-  padding-right: 16px;
-}
 
 /* ── 视图模式按钮栏 ───────────────────────────────────────── */
 .view-mode-bar {

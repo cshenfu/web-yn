@@ -1,0 +1,76 @@
+<template>
+  <div class="vis-layout">
+    <Head
+      theme="visualization"
+      mode="custom"
+      :menus="menus"
+      :active-key="activeKey"
+      @menu-click="handleMenuClick"
+      @go-home="handleGoHome"
+    />
+    <router-view />
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import Head from '@/layout/components/Head.vue'
+
+const router = useRouter()
+const route  = useRoute()
+
+const menus = [
+  { name: '数据总览', key: 'overview' },
+  { name: '道路工程', key: 'road'     },
+  { name: '风机基础', key: 'fanBase'  },
+  { name: '吊装平台', key: 'lifting'  },
+  { name: '升压站',   key: 'booster'  },
+]
+
+// 根据当前路由自动高亮菜单项
+const activeKey = computed(() => {
+  if (route.name === 'cesium') return 'overview'
+  if (route.name === 'potree') return 'road'
+  return ''
+})
+
+const handleGoHome = () => router.push('/yn/projectManage')
+
+// 提取需要在页面间保留的 query 参数
+const sharedQuery = () => {
+  const { projectId, projectName } = route.query
+  const q = {}
+  if (projectId)   q.projectId   = projectId
+  if (projectName) q.projectName = projectName
+  return q
+}
+
+const handleMenuClick = (item) => {
+  if (item.key === 'overview') {
+    router.push({ path: '/cesium', query: sharedQuery() })
+    return
+  }
+  if (item.key === 'road') {
+    router.push({ path: '/potree', query: sharedQuery() })
+    return
+  }
+  ElMessage({ message: '暂无数据', type: 'warning', duration: 2000 })
+}
+</script>
+
+<style scoped>
+/* 占满全屏，作为 cesium / potree 子页面的定位父级 */
+.vis-layout {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* 确保 Head 浮在 3D 内容上方 */
+:deep(.page-head) {
+  position: relative;
+  z-index: 1000;
+}
+</style>

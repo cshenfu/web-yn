@@ -3,11 +3,17 @@ export async function getDiffData(data) {
     return await publicService4.post('/gis-base-service/dem/cut_fill_zones', data);
 }
 
-export async function getMockData(data) {
-    return await publicService2.get(`/admin-api/det/road/show/getShowConstructionData`,data);
+export async function getMockData(projectId) {
+    return await publicService2.get(`/admin-api/det/road/show/getShowConstructionData/${projectId}`,);
 }
 
 
 export async function getRoadData(data) {
     return await publicService2.post(`/admin-api/det/road/show/getRoadShowDataByProjectId`,data);
+}
+
+
+// 获取数据总览
+export async function getAllViewDataById(projectId) {
+    return await publicService2.get(`/admin-api/det/overview/summary?projectId=${projectId}`);
 }

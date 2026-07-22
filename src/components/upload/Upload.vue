@@ -26,18 +26,22 @@
           <el-progress :percentage="uploadProgress" :stroke-width="6" />
         </div>
 
-        <el-button
-          v-if="multiFiles.length < maxCount"
-          type="primary"
-          plain
-          :size="size"
-          :loading="uploading"
-          :icon="UploadFilled"
-          :disabled="disabled"
-          @click="triggerFileSelect"
-        >
-          {{ buttonText }}
-        </el-button>
+        <div class="uploader-row">
+          <el-button
+            v-if="multiFiles.length < maxCount"
+            type="primary"
+            plain
+            :size="size"
+            :loading="uploading"
+            :icon="UploadFilled"
+            :disabled="disabled"
+            @click="triggerFileSelect"
+          >
+            {{ buttonText }}
+          </el-button>
+          <!-- 行内错误提示（多文件模式） -->
+          <span v-if="inlineError" class="inline-error">{{ inlineError }}</span>
+        </div>
       </div>
 
       <div v-if="hint" class="upload-hint">{{ hint }}</div>
@@ -65,6 +69,9 @@
           {{ uploadedName }}
           <el-icon class="remove-btn" @click="handleRemove"><Close /></el-icon>
         </span>
+
+        <!-- 行内错误提示（单文件模式），文件移除后在按钮右侧显示 -->
+        <span v-if="inlineError && !uploadedName" class="inline-error">{{ inlineError }}</span>
       </div>
 
       <div v-if="uploading && showProgress" class="upload-progress">
@@ -144,6 +151,11 @@ const props = defineProps({
   maxCount: {
     type: Number,
     default: 0,
+  },
+  // 外部传入的行内错误提示（由父组件在校验失败后设置，显示在按钮右侧）
+  inlineError: {
+    type: String,
+    default: "",
   },
 });
 
@@ -295,39 +307,38 @@ const onFileChange = async (e) => {
   uploading.value = true;
   emit("start");
   // ── 多文件模式：依次上传所有选中文件 ──
- // ── 多文件模式：依次上传所有选中文件 ──
-if (props.maxCount > 1) {
-  const remaining = props.maxCount - (Array.isArray(props.modelValue) ? props.modelValue.length : 0);
-  const toUpload = files.slice(0, remaining); // 超出上限的静默截断
+  if (props.maxCount > 1) {
+    const remaining = props.maxCount - (Array.isArray(props.modelValue) ? props.modelValue.length : 0);
+    const toUpload = files.slice(0, remaining); // 超出上限的静默截断
 
-  let accumulated = Array.isArray(props.modelValue) ? [...props.modelValue] : [];
+    let accumulated = Array.isArray(props.modelValue) ? [...props.modelValue] : [];
 
-  // 包一层 try/finally，保证无论成功/失败都触发 end
-  try {
-    for (const file of toUpload) {
-      try {
-        const res = await uploadSingleFile(file);
-        if (!res) continue;
-        accumulated = [...accumulated, res.result];
-        emit("update:modelValue", accumulated);
-        emit("success", res.result, res.file, res.uploadRes);
-        ElMessage.success(`文件 "${file.name}" 上传成功`);
-      } catch (err) {
-        errorMsg.value = err.message || "上传失败，请重试";
-        ElMessage.error(`文件 "${file.name}" 上传失败：${errorMsg.value}`);
-        emit("error", err, file);
+    // 包一层 try/finally，保证无论成功/失败都触发 end
+    try {
+      for (const file of toUpload) {
+        try {
+          const res = await uploadSingleFile(file);
+          if (!res) continue;
+          accumulated = [...accumulated, res.result];
+          emit("update:modelValue", accumulated);
+          emit("success", res.result, res.file, res.uploadRes);
+          ElMessage.success(`文件 "${file.name}" 上传成功`);
+        } catch (err) {
+          errorMsg.value = err.message || "上传失败，请重试";
+          ElMessage.error(`文件 "${file.name}" 上传失败：${errorMsg.value}`);
+          emit("error", err, file);
+        }
       }
+    } finally {
+      // 所有文件处理完毕，重置状态 + 触发 end
+      if (props.showProgress) {
+        setTimeout(() => { uploadProgress.value = 0; }, 1000);
+      }
+      uploading.value = false;
+      emit("end");
     }
-  } finally {
-    // 所有文件处理完毕，重置状态 + 触发 end
-    if (props.showProgress) {
-      setTimeout(() => { uploadProgress.value = 0; }, 1000);
-    }
-    uploading.value = false;
-    emit("end"); // 关键补充：触发 end 事件
+    return;
   }
-  return;
-}
 
   // ── 单文件模式：只处理第一个文件 ──
   const file = files[0];
@@ -349,7 +360,6 @@ if (props.maxCount > 1) {
     uploadProgress.value = 0;
   } finally {
     uploading.value = false;
-    console.log("触发end")
     emit("end");
   }
 };
@@ -447,6 +457,14 @@ defineExpose({
   font-size: 12px;
   color: #f56c6c;
   line-height: 1.5;
+}
+
+/* 行内错误提示：显示在上传按钮右侧 */
+.inline-error {
+  font-size: 12px;
+  color: #f56c6c;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {

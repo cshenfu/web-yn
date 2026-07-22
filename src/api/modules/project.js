@@ -20,7 +20,7 @@ export async function updateProject(data) {
  * 1.3 删除项目
  */
 export async function deleteProject(id) {
-  return await publicService2.delete(`/admin-api/det/info/project/delete?id=${id}`);
+  return await publicService2.del(`/admin-api/det/info/project/delete?id=${id}`);
 }
 
 /**
@@ -162,3 +162,12 @@ export async function getKeyUrl(data) {
   return await publicService2.get(`/admin-api/det/fs/getDetNewFileByProjectId`,data);
 }
 
+
+
+// 获取工序枚举
+
+export async function queryProcessCodeByDesignType(data) {
+  const fd = new FormData()
+  fd.append('designType', data)
+  return await publicService2.post(`/admin-api/det/info/project/queryProcessCodeByDesignType`,fd);
+}

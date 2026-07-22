@@ -93,7 +93,7 @@ const props = defineProps({
   theme:     { type: String, default: 'default' },
 })
 
-const emit = defineEmits(['menu-click'])
+const emit = defineEmits(['menu-click', 'go-home'])
 const route  = useRoute()
 const router = useRouter()
 
@@ -136,9 +136,14 @@ const activeMenu  = computed(() => {
   return route.path
 })
 
-const goHome    = () => { if (props.mode === 'route') router.push('/yn/projectManage') }
-const goCesium  = () => { window.history.state?.back ? router.back() : router.push('/cesium') }
-
+const goHome = () => { 
+  console.log("eeeeeeee") 
+  if (props.mode === 'custom') { 
+    emit('go-home'); 
+    return 
+  }; 
+  router.push('/yn/projectManage') 
+}
 const handleMenuClick = (item) => {
   console.log(item)
   if (props.mode === 'custom') { emit('menu-click', item); return }
