@@ -50,14 +50,14 @@
         </el-select>
       </div>
 
-      <!-- ④ 对比指标 -->
+      <!-- ④ 对比指标（从接口数据派生，potree 不显示） -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="指标">
         <span class="select-label">对比指标</span>
         <el-select
           v-model="selectedIndicator"
           placeholder="请选择对比指标"
-          :disabled="!selectedProcess"
+          :disabled="!selectedProcess || !indicatorOptions.length"
           clearable
           @change="onIndicatorChange"
           class="select-control"
@@ -270,9 +270,14 @@ const route  = useRoute()
 const router = useRouter()
 
 // ─────────────────────────────────────────────────────────────
-// 新格式适配器
+// 新 API 格式适配器
+// callBackDTOList 是 array of arrays，每个子数组包含同批次数据
+// 相同 code 的条目合并 geometry，取第一个非空 comparisonIndicators / volumeSummary
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * geometry type 映射（用于构建 GeoJSON feature）
+ */
 const _GEOM_TYPE_MAP = {
   width:                  'LineString',
   thickness:              'Point',
@@ -281,53 +286,9 @@ const _GEOM_TYPE_MAP = {
   path_offset:            'Polygon',
 }
 
-let _earthBgClick      = null
-let _earthBgMouseDown  = null
-
-const _normalizeMockData = (raw) => {
-  const result  = {}
-  const fdParam = raw?.data?.fd_param ?? []
-  for (const entry of fdParam) {
-    const code     = entry.code
-    const geomType = _GEOM_TYPE_MAP[code]
-    if (!geomType) continue
-    result[code] = {
-      comparisonIndicators: [entry.comparisonIndicators],
-      geojson: {
-        type: 'FeatureCollection',
-        features: (entry.geometry ?? []).map(item => {
-          let actualType = geomType
-          if (code === 'path_offset') {
-            actualType = typeof item.coordinates?.[0]?.[0]?.[0] === 'number'
-              ? 'Polygon'
-              : 'MultiPolygon'
-          }
-          return {
-            type: 'Feature',
-            geometry: { type: actualType, coordinates: item.coordinates },
-            properties: item.properties,
-          }
-        }),
-      },
-    }
-  }
-  return result
-}
-
-const _normalizeEarthwork = (raw) => {
-  const entry = raw?.data?.fd_param?.find(p => p.code === 'earthwork_volume')
-  if (!entry) return null
-  return {
-    cutFillZones: (entry.geometry ?? []).map(item => ({
-      ...item.properties,
-      geometry: { type: 'Polygon', coordinates: item.coordinates },
-    })),
-    volumeSummary:        entry.volumeSummary,
-    comparisonIndicators: [entry.comparisonIndicators],
-  }
-}
-
-// fd_param.code → 对比指标下拉选项映射
+/**
+ * code → 第四个下拉框选项映射（potree 不出现在下拉框中）
+ */
 const _FD_CODE_TO_OPTION = {
   width:                  { label: '宽度',     value: 'road_width'             },
   thickness:              { label: '厚度',     value: 'road_thickness'         },
@@ -337,8 +298,103 @@ const _FD_CODE_TO_OPTION = {
   earthwork_volume:       { label: '土石方',   value: 'earthwork'              },
 }
 
-// ROAD_DATA 随工序切换而更新
-let ROAD_DATA = {}
+/**
+ * 将 callBackDTOList（array of arrays）按 code 聚合：
+ *   - geometry 全部合并
+ *   - comparisonIndicators / volumeSummary 取第一个非空值
+ *   - output_files 全部合并（potree 用于取点云路径）
+ */
+const _parseApiData = (responseData) => {
+  const groups = responseData?.data?.processCurrentData?.callBackDTOList ?? []
+
+  // 1. 扫描所有组，找到包含 potree 条目的那组，提取点云路径
+  let potreeUrl = null
+  for (const group of groups) {
+    const potreeEntry = group.find(e => e.code === 'potree')
+    if (potreeEntry) {
+      const files = potreeEntry.output_files ?? []
+      if (files.length) {
+        const base = files[0].replace(/\/+$/, '')
+        potreeUrl = base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
+      }
+      break
+    }
+  }
+
+  // 2. 取第一个不含 potree 条目的组作为最新数据（不做跨组合并）
+  const dataGroup = groups.find(g => !g.some(e => e.code === 'potree')) ?? []
+
+  // 3. 按 code 建索引
+  const grouped = {}
+  for (const entry of dataGroup) {
+    if (!entry.code) continue
+    grouped[entry.code] = {
+      code:                 entry.code,
+      name:                 entry.name,
+      comparisonIndicators: entry.comparisonIndicators ?? null,
+      volumeSummary:        entry.volumeSummary ?? null,
+      geometry:             entry.geometry ?? [],
+      output_files:         entry.output_files ?? [],
+    }
+  }
+
+  return { grouped, potreeUrl }
+}
+
+/**
+ * grouped → ROAD_DATA
+ * 产出结构与组件内各 loadXxx 函数期望的格式保持一致：
+ *   { comparisonIndicators: [item], geojson: FeatureCollection }
+ */
+const _buildRoadData = (grouped) => {
+  const result = {}
+  for (const [code, entry] of Object.entries(grouped)) {
+    if (code === 'potree') continue
+    const geomType = _GEOM_TYPE_MAP[code]
+    if (!geomType) continue
+    result[code] = {
+      comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+      geojson: {
+        type: 'FeatureCollection',
+        features: (entry.geometry ?? []).map(item => {
+          let actualType = geomType
+          if (code === 'path_offset') {
+            // 判断是 Polygon 还是 MultiPolygon
+            actualType = typeof item.coordinates?.[0]?.[0]?.[0] === 'number'
+              ? 'Polygon'
+              : 'MultiPolygon'
+          }
+          return {
+            type:       'Feature',
+            geometry:   { type: actualType, coordinates: item.coordinates },
+            properties: item.properties,
+          }
+        }),
+      },
+    }
+  }
+  return result
+}
+
+/**
+ * grouped → 土石方数据
+ * 产出结构与 buildEarthworkMeshes / EarthworkPanel 期望格式一致：
+ *   { cutFillZones: [{ type, label, color, area, geometry, ...}], volumeSummary, comparisonIndicators }
+ */
+const _buildEarthworkData = (grouped) => {
+  const entry = grouped?.['earthwork_volume']
+  if (!entry) return null
+  return {
+    cutFillZones: (entry.geometry ?? []).map(item => ({
+      // properties 包含 type / label / color / area / id
+      ...item.properties,
+      geometry: { type: 'Polygon', coordinates: item.coordinates },
+    })),
+    volumeSummary:        entry.volumeSummary,
+    comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+  }
+}
+
 
 // ─────────────────────────────────────────────────────────────
 // 常量
@@ -354,6 +410,9 @@ let shapeNode         = null
 
 let _visibilityHandler = null
 let _lruCleanupTimer   = null
+
+let _earthBgClick     = null
+let _earthBgMouseDown = null
 
 // ── 相机视角保存 ──────────────────────────────────────────────
 let _savedCameraState = null
@@ -387,16 +446,13 @@ const centerOffsetStat        = ref(null)
 const pathOffsetLegendVisible = ref(false)
 const pathOffsetStat          = ref(null)
 
-const pointCloudPath = ref('http://172.16.13.146:7979/clouds/demo/cloud.js')
-const pointCloudName = ref('lion')
-const pointCloudShp  = ref('http://172.16.14.94:7979/clouds/testz.shp')
-const pointArr  = ref(null)
-const tiffArr   = ref(null)
+const pointCloudName = ref('pointcloud')
+const tiffArr        = ref(null)
 let sceneGroundZ = 0
 
 // ── 下拉框 ────────────────────────────────────────────────────
 const roadLoading       = ref(false)
-const selectedRoadType  = ref(null)   // 新增：道路类型
+const selectedRoadType  = ref(null)
 const selectedRoad      = ref(null)
 const selectedProcess   = ref(null)
 const selectedIndicator = ref(null)
@@ -404,7 +460,7 @@ const selectedIndicator = ref(null)
 // 道路详情原始数据（来自 getRoadDetail 接口）
 const roadDetailData = ref(null)
 
-// ── 视图模式按钮栏 ────────────────────────────────────────────
+// ── 视图模式 ──────────────────────────────────────────────────
 const activeViewMode = ref(null)
 const eyeVisible     = ref({ current: true, previous: true, analysis: true })
 
@@ -417,16 +473,16 @@ let _widthRebuildTimer   = null
 let _widthFeatureCenters = []
 
 // ── 厚度球体 ──────────────────────────────────────────────────
-let thicknessSpheres       = []
-let _thicknessClickHandler = null
-let _thicknessDownHandler  = null
+let thicknessSpheres         = []
+let _thicknessClickHandler   = null
+let _thicknessDownHandler    = null
 let _thicknessDownX = 0, _thicknessDownY = 0
 let _thicknessFeatureCenters = []
 
 // ── 路径偏移面 ────────────────────────────────────────────────
 let pathOffsetMeshes = []
 
-// ── 填挖方面（Overlay Canvas）────────────────────────────────
+// ── 土石方面 ──────────────────────────────────────────────────
 let earthworkMeshObjects = []
 
 // ── 土石方气泡窗 ──────────────────────────────────────────────
@@ -461,10 +517,10 @@ const stopZoneTagTracking = () => {
 // ── 道路中心线 ────────────────────────────────────────────────
 let _centerLineObjects = []
 
-// ── 纵断线高程 ────────────────────────────────────────────────
-let _longitudinalHandle       = null
-let _longitudinalClickHandler = null
-let _longitudinalDownHandler  = null
+// ── 纵断高程 ──────────────────────────────────────────────────
+let _longitudinalHandle         = null
+let _longitudinalClickHandler   = null
+let _longitudinalDownHandler    = null
 let _longitudinalDownX = 0, _longitudinalDownY = 0
 let _longitudinalFeatureCenters = []
 
@@ -529,18 +585,8 @@ const project = (v3, cam, w, h) => {
   return { x: (p.x + 1) * 0.5 * w, y: (1 - p.y) * 0.5 * h, behind: p.z > 1 }
 }
 
-const transJsonData    = (json) => JSON.parse(json)
-const buildMetadataUrl = (localPath, type) => {
-  const baseUrl = 'http://172.16.12.155:9821/huadian'
-  const key     = 'huadian/'
-  const idx     = localPath.indexOf(key)
-  if (idx === -1) return `${baseUrl}/metadata.json`
-  const sub = localPath.slice(idx + key.length)
-  return type === 'shp' ? `${baseUrl}/${sub}` : `${baseUrl}/${sub}/metadata.json`
-}
-
 // ─────────────────────────────────────────────────────────────
-// GeoJSON feature 3D 中心点提取
+// GeoJSON feature 3D 中心点
 // ─────────────────────────────────────────────────────────────
 const computeFeatureCenter = (feature) => {
   const geom   = feature?.geometry
@@ -551,7 +597,6 @@ const computeFeatureCenter = (feature) => {
     const [x, y, z] = coords
     return new THREE.Vector3(x, y, z ?? 0)
   }
-
   if (geom.type === 'LineString') {
     const mid = Math.floor(coords.length / 2)
     return new THREE.Vector3(
@@ -560,17 +605,14 @@ const computeFeatureCenter = (feature) => {
       ((coords[0][2] ?? 0) + (coords[mid][2] ?? 0)) / 2,
     )
   }
-
   if (geom.type === 'MultiPoint') {
     let x = 0, y = 0, z = 0
     for (const [px, py, pz] of coords) { x += px; y += py; z += (pz ?? 0) }
     return new THREE.Vector3(x / coords.length, y / coords.length, z / coords.length)
   }
-
   if (geom.type === 'Polygon') {
     return calcCentroid3D(coords[0])
   }
-
   return null
 }
 
@@ -589,23 +631,35 @@ const findNearestCenter = (centers, clickX, clickY, cam, rect) => {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 当前工序的 grouped 数据（驱动第四个下拉框 & 所有图层加载）
+// ─────────────────────────────────────────────────────────────
+
+// 聚合后的接口数据，格式：{ [code]: { comparisonIndicators, volumeSummary, geometry[], output_files[] } }
+const currentGroupedData = ref(null)
+
+// 实际用于各图层渲染的 ROAD_DATA（按 code 索引的规范化 GeoJSON 数据）
+let ROAD_DATA = {}
+
+// ─────────────────────────────────────────────────────────────
 // 计算属性
 // ─────────────────────────────────────────────────────────────
 
-// ① 道路类型选项（从接口数据派生）
+// ① 道路类型选项
 const roadTypeOptions = computed(() => {
-  const types = roadDetailData.value?.roadTypes ?? []
-  return types.map(t => ({ label: t.roadTypeDesc, value: t.roadType }))
+  return (roadDetailData.value?.roadTypes ?? []).map(t => ({
+    label: t.roadTypeDesc,
+    value: t.roadType,
+  }))
 })
 
-// ② 路段名称选项（当前类型的 roadNameList）
+// ② 路段名称选项（当前类型下）
 const roadOptions = computed(() => {
   if (!selectedRoadType.value || !roadDetailData.value) return []
   const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
   return (type?.roadNameList ?? []).map(name => ({ label: name, value: name }))
 })
 
-// ③ 施工工序选项（当前类型的 constructionSequence）
+// ③ 施工工序选项（当前类型下）
 const processOptions = computed(() => {
   if (!selectedRoadType.value || !roadDetailData.value) return []
   const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
@@ -615,22 +669,19 @@ const processOptions = computed(() => {
   }))
 })
 
-// 当前工序请求回来的原始数据，驱动对比指标联动
-const currentRawData = ref(null)
-
-// ④ 对比指标选项（从 getRoadData 响应的 fd_param 派生）
+// ④ 对比指标选项：从聚合数据的 code 列表动态派生，potree 不出现
 const indicatorOptions = computed(() => {
-  const fdParam = currentRawData.value?.data?.fd_param ?? []
-  return fdParam
-    .map(entry => _FD_CODE_TO_OPTION[entry.code])
-    .filter(Boolean)
+  if (!currentGroupedData.value) return []
+  return Object.keys(currentGroupedData.value)
+    .filter(code => code !== 'potree' && _FD_CODE_TO_OPTION[code])
+    .map(code => _FD_CODE_TO_OPTION[code])
 })
 
 const selectedIndicatorLabel = computed(() =>
   indicatorOptions.value.find(o => o.value === selectedIndicator.value)?.label ?? ''
 )
 
-const filteredTasks = computed(() => [])  // 道路工程暂无任务列表，保留接口兼容
+const filteredTasks = computed(() => [])
 
 // ── 采样点列表面板（宽度 / 厚度 / 纵断高程）─────────────────
 const SURVEY_PANEL_INDICATORS = new Set(['road_width', 'road_thickness', 'longitudinal_elevation'])
@@ -698,7 +749,6 @@ const onSurveyRowClick = (feature) => {
     stats:     _surveyDataMap[ind]?.()?.comparisonIndicators?.[0] ?? null,
     feature:   feature,
   }
-
   startMeasurePopupTracking(v3)
 }
 
@@ -713,35 +763,30 @@ const clearAllLayers = () => {
   clearEarthworkMeshes()
   clearLongitudinalElevation()
   closeMeasurePopup()
-  unloadDianCengAll()
 }
 
 // ─────────────────────────────────────────────────────────────
 // 下拉框事件
 // ─────────────────────────────────────────────────────────────
-
-// ① 道路类型变更：重置后三级
 const onRoadTypeChange = (val) => {
   selectedRoad.value      = null
   selectedProcess.value   = null
   selectedIndicator.value = null
-  ROAD_DATA = {}
-  currentRawData.value = null
   clearAllLayers()
   if (!val) unloadPointCloud()
 }
 
-// ② 路段名称变更：重置工序和指标
 const onRoadChange = (val) => {
   selectedProcess.value   = null
   selectedIndicator.value = null
-  ROAD_DATA = {}
-  currentRawData.value = null
   clearAllLayers()
   if (!val) unloadPointCloud()
 }
 
-// ③ 施工工序变更：调接口获取可视化数据
+/**
+ * 工序切换：调用第三个下拉框接口，聚合数据，加载点云
+ * ⚠️ 请将 api.getRoadProcessData 替换为你的实际接口函数名及参数
+ */
 const onProcessChange = async (val) => {
   selectedIndicator.value = null
   activeViewMode.value    = null
@@ -751,7 +796,7 @@ const onProcessChange = async (val) => {
   if (!val) {
     unloadPointCloud()
     ROAD_DATA = {}
-    currentRawData.value = null
+    currentGroupedData.value = null
     return
   }
 
@@ -764,23 +809,27 @@ const onProcessChange = async (val) => {
       previousProcessFlag: true,
     })
 
-    if (res.code === 200) {
-      currentRawData.value = res
-      ROAD_DATA = _normalizeMockData(res)
+    // 取第一个不含 potree 的组作为最新数据，同时提取点云路径
+    const { grouped, potreeUrl } = _parseApiData(res)
+    currentGroupedData.value = grouped
 
-      // 如果接口返回点云地址，自动加载
-      const cloudUrl = res.data?.pointCloudUrl
-      if (cloudUrl) loadPointCloud(cloudUrl)
+    // 构建各图层渲染所需的 ROAD_DATA
+    ROAD_DATA = _buildRoadData(grouped)
+
+    // 加载点云（potree 可能出现在任意一组）
+    if (potreeUrl) {
+      loadPointCloud(potreeUrl)
     } else {
-      ElMessage.error(res.msg || '获取道路数据失败')
+      unloadPointCloud()
     }
   } catch (err) {
+    ElMessage.error('获取工序数据失败')
     console.error('[onProcessChange]', err)
-    ElMessage.error('获取道路数据失败，请重试')
+    ROAD_DATA = {}
+    currentGroupedData.value = null
   }
 }
 
-// ④ 对比指标变更：渲染对应叠加层
 const onIndicatorChange = (val) => {
   clearAllLayers()
   panelVisible.value              = false
@@ -795,18 +844,21 @@ const onIndicatorChange = (val) => {
   if (!val) return
 
   if (val === 'road_width') {
-    loadWidthLines(ROAD_DATA.width.geojson)
+    loadWidthLines(ROAD_DATA.width?.geojson)
 
   } else if (val === 'road_thickness') {
-    loadThicknessSpheres(ROAD_DATA.thickness.geojson)
+    loadThicknessSpheres(ROAD_DATA.thickness?.geojson)
 
   } else if (val === 'longitudinal_elevation') {
-    loadLongitudinalElevation(ROAD_DATA.longitudinal_elevation.geojson)
+    const geoData = ROAD_DATA.longitudinal_elevation
+    if (!geoData) return
+    loadLongitudinalElevation(geoData.geojson)
     longitudinalLegendVisible.value = true
-    const _stat = ROAD_DATA.longitudinal_elevation.comparisonIndicators?.[0] ?? null
+    const _stat = geoData.comparisonIndicators?.[0] ?? null
     longitudinalStat.value = _stat
+    // 从 feature 坐标实时计算最大/最小偏差（单位 mm）
     if (_stat) {
-      const deviations = (ROAD_DATA.longitudinal_elevation.geojson.features ?? [])
+      const deviations = (geoData.geojson.features ?? [])
         .map(f => {
           const fz = f.geometry.coordinates[2]
           const dv = f.properties.designValue
@@ -824,39 +876,38 @@ const onIndicatorChange = (val) => {
     }
 
   } else if (val === 'center_offset') {
-    loadCenterLines(ROAD_DATA.center_offset.geojson)
+    const geoData = ROAD_DATA.center_offset
+    if (!geoData) return
+    loadCenterLines(geoData.geojson)
     centerLegendVisible.value = true
-    const surveyFeature = ROAD_DATA.center_offset.geojson.features[0]
-    centerOffsetStat.value = surveyFeature?.properties ?? null
+    centerOffsetStat.value = geoData.geojson.features[0]?.properties ?? null
 
   } else if (val === 'path_offset') {
-    loadPathOffsetMeshes(ROAD_DATA.path_offset.geojson)
+    const geoData = ROAD_DATA.path_offset
+    if (!geoData) return
+    loadPathOffsetMeshes(geoData.geojson)
     pathOffsetLegendVisible.value = true
-    pathOffsetStat.value = ROAD_DATA.path_offset.comparisonIndicators?.[0] ?? null
+    pathOffsetStat.value = geoData.comparisonIndicators?.[0] ?? null
 
   } else if (val === 'earthwork') {
-    const earthData = _normalizeEarthwork(currentRawData.value)
+    const earthData = _buildEarthworkData(currentGroupedData.value)
     tiffArr.value      = earthData
     panelVisible.value = true
-    if (earthData) loadEarthworkMeshes(earthData.cutFillZones)
+    if (earthData?.cutFillZones?.length) loadEarthworkMeshes(earthData.cutFillZones)
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// 数据获取：初始化道路详情（下拉框数据源）
+// 数据获取（挂载时：道路详情，驱动前两个下拉框）
 // ─────────────────────────────────────────────────────────────
 const getMountedData = async () => {
   roadLoading.value = true
   try {
     const res = await projectApi.getRoadDetail(route.query.projectId)
-    if (res.code === 200) {
-      roadDetailData.value = res.data
-    } else {
-      ElMessage.error(res.msg || '获取道路详情失败')
-    }
+    roadDetailData.value = res?.data ?? null
   } catch (err) {
     console.error('[getMountedData]', err)
-    ElMessage.error('获取道路详情失败')
+    roadDetailData.value = null
   } finally {
     roadLoading.value = false
   }
@@ -916,7 +967,7 @@ const loadWidthLines = async (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'road_width',
-        stats:     ROAD_DATA.width.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.width?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_widthFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -938,10 +989,7 @@ const loadWidthLines = async (geojson) => {
 }
 
 const clearWidthLines = () => {
-  if (_widthRebuildTimer !== null) {
-    clearTimeout(_widthRebuildTimer)
-    _widthRebuildTimer = null
-  }
+  if (_widthRebuildTimer !== null) { clearTimeout(_widthRebuildTimer); _widthRebuildTimer = null }
   const gl = viewer?.renderer?.domElement
   if (gl) {
     if (_widthClickHandler) gl.removeEventListener('click',     _widthClickHandler)
@@ -992,7 +1040,7 @@ const loadThicknessSpheres = (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'road_thickness',
-        stats:     ROAD_DATA.thickness.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.thickness?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_thicknessFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -1030,7 +1078,7 @@ const loadPathOffsetMeshes = (geojson) => {
         x:         screenX,
         y:         screenY,
         indicator: 'path_offset',
-        stats:     ROAD_DATA.path_offset.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.path_offset?.comparisonIndicators?.[0] ?? null,
         feature,
       }
     },
@@ -1046,7 +1094,7 @@ const clearPathOffsetMeshes = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 填挖方面（Overlay Canvas）：加载与清理
+// 土石方面（Overlay Canvas）：加载与清理
 // ─────────────────────────────────────────────────────────────
 const loadEarthworkMeshes = (cutFillZones) => {
   if (!viewer || !cutFillZones?.length) return
@@ -1061,6 +1109,7 @@ const loadEarthworkMeshes = (cutFillZones) => {
   }
   gl.addEventListener('mousedown', _earthBgMouseDown)
   gl.addEventListener('click', _earthBgClick)
+
   earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
     onZoneClick: (zone, screenX, screenY) => {
       zoneTag.value = {
@@ -1090,9 +1139,9 @@ const clearEarthworkMeshes = () => {
   _earthBgClick     = null
   _earthBgMouseDown = null
   disposeEarthworkMeshes(earthworkMeshObjects, viewer)
-  earthworkMeshObjects = []
+  earthworkMeshObjects  = []
   stopZoneTagTracking()
-  _zoneTagCenter       = null
+  _zoneTagCenter        = null
   zoneTag.value.visible = false
 }
 
@@ -1106,7 +1155,7 @@ const loadCenterLines = (geojson) => {
 
 const clearCenterLines = () => {
   disposeCenterLines(_centerLineObjects, viewer)
-  _centerLineObjects = []
+  _centerLineObjects        = []
   centerLegendVisible.value = false
   centerOffsetStat.value    = null
 }
@@ -1135,7 +1184,9 @@ const loadLongitudinalElevation = (geojson) => {
     cam.updateMatrixWorld(true)
 
     const rect  = gl.getBoundingClientRect()
-    const props = hitTestLongitudinalElevationPoints(viewer, _longitudinalHandle, e, _longitudinalDownX, _longitudinalDownY)
+    const props = hitTestLongitudinalElevationPoints(
+      viewer, _longitudinalHandle, e, _longitudinalDownX, _longitudinalDownY,
+    )
 
     if (props) {
       measurePopup.value = {
@@ -1143,7 +1194,7 @@ const loadLongitudinalElevation = (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'longitudinal_elevation',
-        stats:     ROAD_DATA.longitudinal_elevation.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.longitudinal_elevation?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_longitudinalFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -1169,46 +1220,6 @@ const clearLongitudinalElevation = () => {
   longitudinalLegendVisible.value = false
   longitudinalStat.value          = null
   closeMeasurePopup()
-}
-
-// ─────────────────────────────────────────────────────────────
-// 视图模式（垫层点云管理）
-// ─────────────────────────────────────────────────────────────
-const VIEW_MODE_CLOUD_URL = {
-  data:     null,
-  current:  'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-  previous: 'http://172.16.12.155:19001/yunnan-public/X21/cloud.js',
-  analysis: null,
-}
-
-const onViewModeClick = (mode) => {
-  activeViewMode.value = mode
-
-  if (mode === 'data') {
-    // 道路工程：重新触发工序请求即可
-    return
-  }
-
-  const url = VIEW_MODE_CLOUD_URL[mode]
-  if (url) {
-    loadPointCloud(url)
-    eyeVisible.value[mode] = true
-  }
-
-  if (mode === 'analysis') {
-    // 预留
-  }
-}
-
-const toggleEyeVisible = (mode) => {
-  eyeVisible.value[mode] = !eyeVisible.value[mode]
-  if (currentPointCloud) {
-    currentPointCloud.visible = eyeVisible.value[mode]
-  }
-}
-
-const unloadDianCengAll = () => {
-  // 点云统一通过 currentPointCloud 管理
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1274,7 +1285,6 @@ const loadPointCloud = (url, onReady) => {
 
   const isSwitch = !!currentPointCloud
   if (isSwitch) saveCameraState()
-
   if (currentPointCloud) unloadPointCloud()
 
   Potree.loadPointCloud(url, pointCloudName.value, async e => {
@@ -1389,6 +1399,7 @@ onUnmounted(() => {
   background-color: rgba(255, 255, 255, 0.8) !important;
 }
 
+/* ── 顶部下拉框栏 ────────────────────────────────────────── */
 .select-btn {
   position: absolute;
   top: 75px;
@@ -1438,7 +1449,7 @@ onUnmounted(() => {
   color: #fff;
   margin-bottom: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255,255,255,0.15);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 .legend-item {
   display: flex;
@@ -1459,12 +1470,12 @@ onUnmounted(() => {
   height: 14px;
   border-radius: 3px;
   flex-shrink: 0;
-  border: 1px solid rgba(255,255,255,0.25);
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 .legend-stat {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid rgba(255,255,255,0.15);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1475,7 +1486,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
 }
-.stat-label { color: rgba(255,255,255,0.55); }
+.stat-label { color: rgba(255, 255, 255, 0.55); }
 .stat-val   { font-weight: 500; color: #fff; }
 
 /* ── 视图模式按钮栏 ───────────────────────────────────────── */
@@ -1488,7 +1499,6 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.7);
   height: 36px;
 }
-
 .view-btn {
   display: flex;
   align-items: center;
@@ -1504,18 +1514,8 @@ onUnmounted(() => {
   transition: background 0.15s, color 0.15s;
   line-height: 1.4;
 }
-
-.view-btn:hover {
-  background: rgba(38, 111, 255, 0.12);
-  color: #266fff;
-}
-
-.view-btn--active {
-  background: rgba(38, 111, 255, 0.18);
-  color: #266fff;
-  font-weight: 600;
-}
-
+.view-btn:hover       { background: rgba(38, 111, 255, 0.12); color: #266fff; }
+.view-btn--active     { background: rgba(38, 111, 255, 0.18); color: #266fff; font-weight: 600; }
 .view-btn__eye {
   display: flex;
   align-items: center;
@@ -1527,8 +1527,5 @@ onUnmounted(() => {
   color: inherit;
   transition: opacity 0.15s;
 }
-
-.view-btn__eye:hover {
-  opacity: 0.65;
-}
+.view-btn__eye:hover { opacity: 0.65; }
 </style>

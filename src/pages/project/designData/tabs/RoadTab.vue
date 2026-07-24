@@ -59,12 +59,17 @@
           <el-form :model="mainRoadForms[type]" label-width="140px">
             <div class="width-row">
               <el-form-item label="路面宽度" required>
-                <el-input v-model="mainRoadForms[type].roadWidth" placeholder="请输入">
+                <el-input v-model="mainRoadForms[type].roadWidth" placeholder="1-10">
                   <template #append>m</template>
                 </el-input>
               </el-form-item>
               <el-form-item label="路基宽度" required>
-                <el-input v-model="mainRoadForms[type].baseWidth" placeholder="请输入">
+                <el-input v-model="mainRoadForms[type].baseWidth" placeholder="1-10">
+                  <template #append>m</template>
+                </el-input>
+              </el-form-item>
+              <el-form-item label="检修道路宽度" required>
+                <el-input v-model="mainRoadForms[type].maintenanceWidth" placeholder="1-10，≤路面宽度">
                   <template #append>m</template>
                 </el-input>
               </el-form-item>
@@ -245,24 +250,6 @@
         </div>
       </template>
 
-      <!-- 检修道路 -->
-      <div
-        v-if="keyDataForm.roadTypeChecked.includes('检修道路')"
-        class="road-sub-form"
-      >
-        <div class="road-sub-title">检修道路</div>
-        <el-form :model="repairRoadForm" label-width="140px">
-          <el-form-item label="路面宽度" required>
-            <el-input
-              v-model="repairRoadForm.roadWidth"
-              placeholder="请输入"
-              style="width: 200px"
-            >
-              <template #append>m</template>
-            </el-input>
-          </el-form-item>
-        </el-form>
-      </div>
     </div>
   </div>
 </template>
@@ -297,7 +284,6 @@ const ROAD_TYPE_MAP = {
   '新建场内道路': 1,
   '新建进站道路': 2,
   '改扩建道路':   3,
-  '检修道路':     4,
 }
 
 const ROAD_TYPE_REVERSE_MAP = Object.fromEntries(
@@ -309,7 +295,7 @@ const processCodeMap = ref({})        // name → code
 const processCodeReverseMap = ref({}) // code → name
 
 // ─── 选项 ───────────────────────────────────────────────────────
-const roadTypeOptions = ['新建场内道路', '新建进站道路', '改扩建道路', '检修道路']
+const roadTypeOptions = ['新建场内道路', '新建进站道路', '改扩建道路']
 const mainRoadTypes   = ['新建场内道路', '新建进站道路', '改扩建道路']
 
 const processOptions = [
@@ -343,6 +329,7 @@ const constructionFiles = ref([])
 const createRoadForm = () => ({
   roadWidth:          '',
   baseWidth:          '',
+  maintenanceWidth:   '',
   processes:          [],
   centerLineModel:    null,
   elevationModel:     null,
@@ -380,7 +367,6 @@ const roadFileDtos = {
   改扩建道路:   createRoadFileDto(),
 }
 
-const repairRoadForm = reactive({ roadWidth: '' })
 
 // ─── 各字段校验失败时的行内错误状态 ────────────────────────────
 // key 格式：`${roadType}__${fieldKey}`
@@ -518,18 +504,13 @@ const getRoadInfo = async () => {
 
         if (rt.id != null) roadTypeIdMap[rt.roadType] = rt.id
 
-        // 检修道路：只有路面宽度
-        if (rt.roadType === 4) {
-          repairRoadForm.roadWidth = String(rt.maintenanceRoadWidth ?? '')
-          continue
-        }
-
         const form = mainRoadForms[typeName]
         const dto  = roadFileDtos[typeName]
         if (!form) continue
 
-        form.roadWidth = String(rt.roadWidth ?? '')
-        form.baseWidth = String(rt.baseWidth ?? '')
+        form.roadWidth         = String(rt.roadWidth ?? '')
+        form.baseWidth         = String(rt.baseWidth ?? '')
+        form.maintenanceWidth  = String(rt.maintenanceRoadWidth ?? '')
 
         // 施工工序
         if (rt.constructionSequence?.length) {
@@ -793,7 +774,7 @@ const handleDownloadTemplate = (type) => {
 }
 
 // ─── 脏标记 ─────────────────────────────────────────────────────
-watch([keyDataForm, mainRoadForms, repairRoadForm, constructionFiles], () => {
+watch([keyDataForm, mainRoadForms, constructionFiles], () => {
   isDirty.value = true
 }, { deep: true })
 
@@ -884,19 +865,19 @@ const save = async () => {
     const form = mainRoadForms[type]
     const dto  = roadFileDtos[type]
     if (!form.roadWidth)             { ElMessage.error(`请填写【${type}】的路面宽度`);     return false }
+    if (Number(form.roadWidth) < 1 || Number(form.roadWidth) > 10) { ElMessage.error(`【${type}】路面宽度须在 1-10m 之间`); return false }
     if (!form.baseWidth)             { ElMessage.error(`请填写【${type}】的路基宽度`);     return false }
+    if (Number(form.baseWidth) < 1 || Number(form.baseWidth) > 10) { ElMessage.error(`【${type}】路基宽度须在 1-10m 之间`); return false }
+    if (!form.maintenanceWidth)      { ElMessage.error(`请填写【${type}】的检修道路宽度`); return false }
+    const _mw = Number(form.maintenanceWidth)
+    if (_mw < 1 || _mw > 10)        { ElMessage.error(`【${type}】检修道路宽度须在 1-10m 之间`); return false }
+    if (_mw > Number(form.roadWidth)){ ElMessage.error(`【${type}】检修道路宽度不能大于路面宽度`); return false }
     if (!dto.centerLineDto)          { ElMessage.error(`请上传【${type}】的道路中心线`);   return false }
     if (!dto.earthworkDto)           { ElMessage.error(`请上传【${type}】的土石方量文件`); return false }
     if (form.processes.length === 0) { ElMessage.error(`请选择【${type}】的施工工序`);     return false }
   }
 
-  // 3. 检修道路路面宽度
-  if (keyDataForm.roadTypeChecked.includes('检修道路') && !repairRoadForm.roadWidth) {
-    ElMessage.error('请填写【检修道路】的路面宽度')
-    return false
-  }
-
-  // 4. 土石方路名跨类型唯一性校验（保存前兜底）
+  // 3. 土石方路名跨类型唯一性校验（保存前兜底）
   if (!checkCrossTypeEarthwork()) return false
 
   // ─── 组装接口 DTO ────────────────────────────────────────────
@@ -906,17 +887,6 @@ const save = async () => {
 
   const roadTypes = keyDataForm.roadTypeChecked.map((type) => {
     const roadTypeCode = ROAD_TYPE_MAP[type]
-
-    if (type === '检修道路') {
-      const item = {
-        roadType:             roadTypeCode,
-        maintenanceRoadWidth: Number(repairRoadForm.roadWidth) || undefined,
-      }
-      if (isEdit.value && roadTypeIdMap[roadTypeCode] != null) {
-        item.id = roadTypeIdMap[roadTypeCode]
-      }
-      return item
-    }
 
     const form = mainRoadForms[type]
     const dto  = roadFileDtos[type]
@@ -940,6 +910,7 @@ const save = async () => {
       roadType:             roadTypeCode,
       roadWidth:            Number(form.roadWidth) || undefined,
       baseWidth:            Number(form.baseWidth) || undefined,
+      maintenanceRoadWidth: Number(form.maintenanceWidth) || undefined,
       roadCenterLine:       dto.parsedCenterLine || undefined,
       roadFiles,
       constructionSequence,
@@ -1059,7 +1030,7 @@ defineExpose({ isDirty, save, reset, isUploading })
 
 .width-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   gap: 12px;
 }
 
