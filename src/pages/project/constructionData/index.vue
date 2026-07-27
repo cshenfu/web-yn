@@ -353,7 +353,7 @@ const uploadToRustfs = (creds, file, onProgress) => {
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
 
   const client = new S3Client({
-    endpoint:    'https://rustfs.wh-ge.com',
+    endpoint:    'https://yn-rustfs.wh-ge.com',
     region:      'us-east-1',
     credentials: {
       accessKeyId:     creds.accessKey,
