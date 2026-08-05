@@ -36,7 +36,17 @@ export default defineConfig({
     port: 3000, // 自定义端口
     open: true, // 自动打开浏览器
     cors: true, // 允许跨域
-    hmr: true // 热更新（保存即刷新）
+    hmr: true, // 热更新（保存即刷新）
+    strictPort: true,
+    proxy: {
+      // 匹配 /clouds 开头的资源
+      '/clouds': {
+        target: 'http://localhost:5050',
+        changeOrigin: true,
+        // 不需要rewrite！路径原样转发
+        // 请求 /clouds/top/cloud.js → 转发 http://localhost:5050/clouds/top/cloud.js
+      }
+    }
   },
 
   // 打包构建优化（最重要！让项目运行更快）

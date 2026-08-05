@@ -29,10 +29,20 @@ const menus = [
   { name: '升压站',   key: 'booster'  },
 ]
 
+// ── pageType → 菜单 key 映射（与 PAGE_TYPE_CONFIG 保持一致）──
+const PAGE_TYPE_TO_MENU_KEY = {
+  foundation: 'fanBase',
+  lifting:    'lifting',
+  booster:    'booster',
+}
+
 // 根据当前路由自动高亮菜单项
 const activeKey = computed(() => {
   if (route.name === 'cesium') return 'overview'
-  if (route.name === 'potree') return 'road'
+  if (route.name === 'potree') {
+    const pt = String(route.query.pageType ?? '')
+    return PAGE_TYPE_TO_MENU_KEY[pt] ?? 'road'
+  }
   return ''
 })
 
@@ -54,6 +64,18 @@ const handleMenuClick = (item) => {
   }
   if (item.key === 'road') {
     router.push({ path: '/potree', query: sharedQuery() })
+    return
+  }
+  if (item.key === 'fanBase') {
+    router.push({ path: '/potree', query: { ...sharedQuery(), pageType: 'foundation' } })
+    return
+  }
+  if (item.key === 'lifting') {
+    router.push({ path: '/potree', query: { ...sharedQuery(), pageType: 'lifting' } })
+    return
+  }
+  if (item.key === 'booster') {
+    router.push({ path: '/potree', query: { ...sharedQuery(), pageType: 'booster' } })
     return
   }
   ElMessage({ message: '暂无数据', type: 'warning', duration: 2000 })

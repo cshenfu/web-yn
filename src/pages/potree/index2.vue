@@ -1,6 +1,8 @@
 <template>
   <div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0; top: 0">
-    <div class="select-btn">
+
+    <!-- ══ 道路模式：四个下拉框 ══════════════════════════════ -->
+    <div v-if="!isCustomMode" class="select-btn">
 
       <!-- ① 道路类型 -->
       <div class="select-item">
@@ -65,6 +67,22 @@
           <el-option v-for="item in indicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
+    </div>
+
+    <!-- ══ 非道路模式：动态 Tab 按钮（由 PAGE_TYPE_CONFIG 驱动）══ -->
+    <div v-if="isCustomMode && currentConfig" class="custom-tab-bar">
+      <button
+        v-for="tab in currentConfig.tabs"
+        :key="tab.key"
+        class="custom-tab"
+        :class="{ 'custom-tab--active': activeCustomTab === tab.key }"
+        @click="switchCustomTab(tab.key)"
+      >{{ tab.label }}</button>
+    </div>
+
+    <!-- 点云加载状态提示 -->
+    <div v-if="isCustomMode && customLoading" class="custom-loading">
+      <span>点云加载中…</span>
     </div>
 
     <EarthworkPanel
@@ -270,6 +288,70 @@ const route  = useRoute()
 const router = useRouter()
 
 // ─────────────────────────────────────────────────────────────
+// 非道路模式配置表（统一入口，后续扩展只加这里）
+// key       = route.query.pageType 的值（Layout 跳转时带入）
+// tabs[]    = 每个 Tab 的 key / 显示文字 / 点云 URL 列表
+//   urls 一项 → 单点云；多项 → 并行加载（首项 fit，其余静默追加）
+// defaultTab = 进入该模式时自动激活的 tab key
+// ─────────────────────────────────────────────────────────────
+const PAGE_TYPE_CONFIG = {
+  // 风机基础
+  foundation: {
+    tabs: [
+      { key: 'top',    label: '上部', urls: ['http://localhost:5050/clouds/top/cloud.js']    },
+      { key: 'bottom', label: '下部', urls: ['http://localhost:5050/clouds/bottom/cloud.js'] },
+      { key: 'all',    label: '全部', urls: [
+        'http://localhost:5050/clouds/top/cloud.js',
+        'http://localhost:5050/clouds/bottom/cloud.js',
+      ]},
+    ],
+    defaultTab: 'top',
+  },
+  // 吊装平台（URL 待对接后替换）
+  lifting: {
+    tabs: [
+      { key: 'top',    label: '上部', urls: ['http://localhost:5050/clouds/lifting/top/cloud.js']    },
+      { key: 'bottom', label: '下部', urls: ['http://localhost:5050/clouds/lifting/bottom/cloud.js'] },
+      { key: 'all',    label: '全部', urls: [
+        'http://localhost:5050/clouds/lifting/top/cloud.js',
+        'http://localhost:5050/clouds/lifting/bottom/cloud.js',
+      ]},
+    ],
+    defaultTab: 'top',
+  },
+  // 升压站（URL 待对接后替换）
+  booster: {
+    tabs: [
+      { key: 'view', label: '全览', urls: ['http://localhost:5050/clouds/booster/cloud.js'] },
+    ],
+    defaultTab: 'view',
+  },
+}
+
+// ─────────────────────────────────────────────────────────────
+// 当前页面类型（'road' 表示道路模式，其余均为非道路模式）
+// 优先读 route.query.pageType，其次从路由名/路径自动匹配
+// ─────────────────────────────────────────────────────────────
+const currentPageType = computed(() => {
+  const q = String(route.query.pageType ?? route.query.type ?? '')
+  if (q && PAGE_TYPE_CONFIG[q]) return q
+  const name = String(route.name ?? '').toLowerCase()
+  for (const key of Object.keys(PAGE_TYPE_CONFIG)) {
+    if (name.includes(key)) return key
+  }
+  const path = String(route.path).toLowerCase()
+  for (const key of Object.keys(PAGE_TYPE_CONFIG)) {
+    if (path.includes(key)) return key
+  }
+  return 'road'
+})
+
+// 非道路模式开关（隐藏下拉框，显示 Tab 栏）
+const isCustomMode  = computed(() => currentPageType.value !== 'road')
+// 当前非道路模式的配置项
+const currentConfig = computed(() => PAGE_TYPE_CONFIG[currentPageType.value] ?? null)
+
+// ─────────────────────────────────────────────────────────────
 // 新 API 格式适配器
 // callBackDTOList 是 array of arrays，每个子数组包含同批次数据
 // 相同 code 的条目合并 geometry，取第一个非空 comparisonIndicators / volumeSummary
@@ -399,7 +481,8 @@ const _buildEarthworkData = (grouped) => {
 // ─────────────────────────────────────────────────────────────
 // 常量
 // ─────────────────────────────────────────────────────────────
-const POINT_BUDGET = 700_000
+const POINT_BUDGET = 7_700_000
+
 const LRU_KEEP_PTS = 400_000
 const LRU_CLEAN_MS = 8_000
 
@@ -1278,7 +1361,7 @@ const stopLruCleanup = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 点云加载 / 卸载
+// 点云加载 / 卸载（道路模式，单点云）
 // ─────────────────────────────────────────────────────────────
 const loadPointCloud = (url, onReady) => {
   if (!viewer || !url) return
@@ -1329,6 +1412,86 @@ const unloadPointCloud = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 非道路模式：Tab 状态与点云加载（由 PAGE_TYPE_CONFIG 统一驱动）
+// ─────────────────────────────────────────────────────────────
+const activeCustomTab = ref('')     // 当前激活的 tab key
+const customLoading   = ref(false)
+
+// 已加载的点云记录，便于精确卸载
+let _customPCs = []   // { key: string, pc: PointCloud }
+
+/**
+ * 卸载全部非道路模式点云（不调用 clearAllLayers，不影响道路图层）
+ */
+const _unloadCustomClouds = () => {
+  if (!viewer) return
+  for (const { pc } of _customPCs) {
+    if (pc.material) pc.material.dispose()
+    viewer.scene.scenePointCloud.remove(pc)
+    const idx = viewer.scene.pointclouds.indexOf(pc)
+    if (idx !== -1) viewer.scene.pointclouds.splice(idx, 1)
+  }
+  _customPCs = []
+  flushBinCache()
+  if (viewer) viewer.setPointBudget(POINT_BUDGET)
+}
+
+/**
+ * 加载单个点云（固定像素尺寸，无大方块）
+ * @param {string}  url - cloud.js 地址
+ * @param {string}  key - 追踪用 key
+ * @param {boolean} fit - 是否执行 fitToScreen
+ */
+const _loadOneCustomCloud = (url, key, fit = false) => {
+  return new Promise((resolve) => {
+    Potree.loadPointCloud(url, `custom_${key}_${Date.now()}`, e => {
+      if (!viewer) { resolve(); return }
+      const pc  = e.pointcloud
+      const mat = pc.material
+      // ── 固定像素大小，禁用自适应大方块 ──
+      mat.size          = 1                           // 每点 1 像素
+      mat.pointSizeType = Potree.PointSizeType.FIXED  // 固定尺寸，不随视距放大
+      viewer.scene.addPointCloud(pc)
+      _customPCs.push({ key, pc })
+      if (fit) viewer.fitToScreen()
+      resolve(pc)
+    })
+  })
+}
+
+/**
+ * 切换 Tab：卸载旧点云 → 按配置加载新点云
+ * urls 一项 → 单云；多项 → 并行加载（首项 fit，其余静默追加）
+ */
+const switchCustomTab = async (tabKey) => {
+  if (!viewer || customLoading.value) return
+  const config = currentConfig.value
+  if (!config) return
+  const tabCfg = config.tabs.find(t => t.key === tabKey)
+  if (!tabCfg) return
+
+  activeCustomTab.value = tabKey
+  customLoading.value   = true
+  _unloadCustomClouds()
+
+  // 多点云时按数量平分 budget，保底 200K
+  const budget = Math.max(Math.floor(POINT_BUDGET / tabCfg.urls.length), 200_000)
+  viewer.setPointBudget(budget)
+
+  try {
+    await Promise.all(
+      tabCfg.urls.map((url, idx) => _loadOneCustomCloud(url, `${tabKey}_${idx}`, idx === 0))
+    )
+  } catch (err) {
+    console.error('[switchCustomTab]', err)
+    ElMessage.error('点云加载失败')
+  } finally {
+    customLoading.value = false
+    startLruCleanup()
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
 // 生命周期
 // ─────────────────────────────────────────────────────────────
 onMounted(async () => {
@@ -1353,7 +1516,13 @@ onMounted(async () => {
   }
   document.addEventListener('visibilitychange', _visibilityHandler)
 
-  await getMountedData()
+  if (isCustomMode.value && currentConfig.value) {
+    // 非道路模式：按配置加载默认 Tab
+    await switchCustomTab(currentConfig.value.defaultTab)
+  } else {
+    // 道路模式：拉取路段详情驱动下拉框
+    await getMountedData()
+  }
 })
 
 onUnmounted(() => {
@@ -1361,7 +1530,13 @@ onUnmounted(() => {
   stopZoneTagTracking()
   stopMeasurePopupTracking()
   stopLruCleanup()
-  if (currentPointCloud) unloadPointCloud()
+
+  if (isCustomMode.value) {
+    _unloadCustomClouds()
+  } else if (currentPointCloud) {
+    unloadPointCloud()
+  }
+
   if (_visibilityHandler) {
     document.removeEventListener('visibilitychange', _visibilityHandler)
     _visibilityHandler = null
@@ -1427,6 +1602,61 @@ onUnmounted(() => {
 .select-btn :deep(.el-input__inner)   { color: #333; }
 .select-btn :deep(.el-input__inner::placeholder) { color: #999; }
 .select-btn :deep(.el-select__caret) { color: #666; }
+
+/* ── 非道路模式 Tab 栏（风机基础 / 吊装平台 / 升压站通用）── */
+.custom-tab-bar {
+  position: absolute;
+  top: 75px;
+  left: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(6px);
+}
+
+.custom-tab {
+  padding: 6px 20px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #555;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.custom-tab:hover {
+  background: rgba(38, 111, 255, 0.10);
+  color: #266fff;
+}
+.custom-tab--active {
+  background: rgba(38, 111, 255, 0.18);
+  color: #266fff;
+  font-weight: 600;
+}
+
+/* ── 点云加载提示 ─────────────────────────────────────────── */
+.custom-loading {
+  position: absolute;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 6px 18px;
+  background: rgba(15, 23, 42, 0.75);
+  border-radius: 20px;
+  color: #e2e8f0;
+  font-size: 13px;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
 
 /* ── 图例浮层 ─────────────────────────────────────────────── */
 .center-line-legend {
