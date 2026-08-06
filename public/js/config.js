@@ -1,18 +1,18 @@
 const $config_api = {
     development: {
-        publicServiceUrl: 'https://i-testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://i-testmapi.wh-ge.com/', 
+        publicServiceUrl: 'https://testapi.wh-ge.com/',
+        publicServiceUrl2: 'https://testmapi.wh-ge.com/', 
         publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
     },
     test: {
-        publicServiceUrl: 'https://i-testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://i-testmapi.wh-ge.com/', // 高磊本地
+        publicServiceUrl: 'https://testapi.wh-ge.com/',
+        publicServiceUrl2: 'https://testmapi.wh-ge.com/', // 高磊本地
         publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
     },
     production: {
         // publicServiceUrl: 'https://i-api.wh-ge.com/',
-        publicServiceUrl: 'https://i-testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://i-testmapi.wh-ge.com/',
+        publicServiceUrl: 'https://testapi.wh-ge.com/',
+        publicServiceUrl2: 'https://testmapi.wh-ge.com/',
         publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
     }
 };
