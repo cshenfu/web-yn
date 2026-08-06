@@ -1,0 +1,50 @@
+/* 全局作用于所有可滚动元素 */
+* {
+    /* 启用滚动（必须，否则无滚动条可隐藏） */
+    // overflow: auto;
+    /* Firefox 标准：隐藏滚动条 */
+    scrollbar-width: none;
+    /* IE/旧Edge：隐藏滚动条 */
+    -ms-overflow-style: none;
+  }
+  
+  /* Chrome/Safari/新Edge（WebKit）：滚动条宽0+隐藏 */
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none; /* 更彻底隐藏 */
+    background: transparent;
+  }
+
+/* 全局定义字体 */
+@font-face {
+  font-family: 'Alimama';
+  src: url('@/assets/font/AlimamaShuHeiTi-Bold.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 全局默认字体（可选） */
+* {
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+
+
+
+
+// 项目管理和生成报告表格样式
+.table-card {
+  padding: 20px;
+  background: #ffffff;
+  border-radius: 0 0 8px 8px;
+  box-sizing: border-box;
+}
+
+// 全局表格表头背景色 #f2f3f4
+.el-table__header-wrapper th {
+  background-color: #f2f3f4 !important;
+  height: 50px;
+  color: #081422;
+}

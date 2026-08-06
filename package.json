@@ -1,0 +1,44 @@
+{
+  "name": "web-yunnan",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build:development": "cross-env NODE_ENV=development vite build --config vite.config.build.js --mode development",
+    "build:test": "cross-env NODE_ENV=development vite build --config vite.config.build.js --mode development",
+    "build": "cross-env NODE_ENV=production vite build --config vite.config.build.js",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1073.0",
+    "@aws-sdk/lib-storage": "^3.1073.0",
+    "@turf/turf": "^7.3.4",
+    "axios": "^1.15.0",
+    "cesium": "^1.140.0",
+    "cross-env": "^10.1.0",
+    "echarts": "^6.0.0",
+    "element-plus": "^2.13.7",
+    "eslint": "^9.39.4",
+    "jszip": "^3.10.1",
+    "lodash": "^4.18.1",
+    "mitt": "^3.0.1",
+    "pinia": "^3.0.4",
+    "proj4": "^2.20.8",
+    "three": "^0.184.0",
+    "vite-plugin-cesium": "^1.2.23",
+    "vue": "^3.5.32",
+    "vue-router": "^4.6.4",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.5",
+    "esbuild": "^0.28.0",
+    "less": "^4.6.4",
+    "less-loader": "^12.3.2",
+    "sass-embedded": "^1.99.0",
+    "vite": "^8.0.4",
+    "vite-plugin-node-polyfills": "^0.28.0",
+    "vite-plugin-static-copy": "^4.1.0"
+  }
+}

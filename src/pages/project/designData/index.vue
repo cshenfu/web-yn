@@ -1,0 +1,294 @@
+<template>
+  <div class="design-data-page">
+    <TdMap class="page-map" map-type="satellite" height="100%" />
+
+    <div class="form-panel" :class="{ collapsed: isCollapsed }">
+      <button class="collapse-btn" @click="toggleCollapse">
+        <el-icon>
+          <ArrowLeft v-if="!isCollapsed" />
+          <ArrowRight v-else />
+        </el-icon>
+      </button>
+
+      <template v-if="!isCollapsed">
+        <div class="breadcrumb">
+          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+          <span class="separator">/</span>
+          <span>{{ projectName }}</span>
+        </div>
+
+        <div class="form-wrapper">
+          <h2 class="form-title">设计数据</h2>
+
+          <div class="tab-buttons">
+            <button
+              v-for="tab in tabs"
+              :key="tab.key"
+              class="tab-btn"
+              :class="{ active: activeTab === tab.key }"
+              @click="handleTabSwitch(tab.key)"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+
+          <div class="tab-content">
+            <RoadTab
+              v-if="activeTab === 'road'"
+              ref="tabRef"
+              :project-id="projectId"
+            />
+            <FanBaseTab
+              v-else-if="activeTab === 'fanBase'"
+              ref="tabRef"
+              :project-id="projectId"
+            />
+            <LiftingTab
+              v-else-if="activeTab === 'liftingPlatform'"
+              ref="tabRef"
+              :project-id="projectId"
+            />
+            <SubstationTab
+              v-else-if="activeTab === 'substation'"
+              ref="tabRef"
+              :project-id="projectId"
+            />
+          </div>
+
+          <div class="form-actions">
+            <el-button @click="handleCancel">取消</el-button>
+            <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ariaProps, ElMessageBox } from 'element-plus'
+import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import TdMap from '@/pages/tdMap/index.vue'
+import RoadTab from './tabs/RoadTab.vue'
+import FanBaseTab from './tabs/FanBaseTab.vue'
+import LiftingTab from './tabs/LiftingTab.vue'
+import SubstationTab from './tabs/SubstationTab.vue'
+
+defineOptions({ name: 'designData' })
+
+const route = useRoute()
+const router = useRouter()
+
+const isCollapsed = ref(false)
+const projectName = computed(() => route.query.projectName || '项目详情')
+const projectId = computed(() => route.query.projectId || '')
+const uploadDisabled = computed(() => {
+  console.log(tabRef.value)
+  return tabRef.value?.isUploading ?? false
+})
+const tabs = [
+  { key: 'road', label: '道路' },
+  { key: 'fanBase', label: '风机基础' },
+  { key: 'liftingPlatform', label: '吊装平台' },
+  { key: 'substation', label: '升压站' }
+]
+
+const activeTab = ref('road')
+const tabRef = ref(null)
+
+
+// const getInfo = async() =>{
+//   try{
+//     const res = await api
+//   }
+// } 
+
+const handleTabSwitch = async (newTabKey) => {
+  if (newTabKey === activeTab.value) return
+
+  const currentTab = tabRef.value
+  if (currentTab?.isDirty) {
+    try {
+      await ElMessageBox.confirm(
+        '当前内容尚未保存，是否先保存再切换？',
+        '提示',
+        {
+          confirmButtonText: '保存并切换',
+          cancelButtonText: '不保存，直接切换',
+          distinguishCancelAndClose: true,
+          type: 'warning'
+        }
+      )
+      // 用户点"保存并切换"
+      const ok = await currentTab.save()
+      if (!ok) return // 校验未通过，留在当前 tab
+    } catch (action) {
+      if (action === 'cancel') {
+        // 用户点"不保存，直接切换"，清除 dirty 标记
+        currentTab.reset()
+      } else {
+        // 用户点右上角关闭，留在当前 tab
+        return
+      }
+    }
+  }
+
+  activeTab.value = newTabKey
+}
+
+const handleSave = async () => {
+  const ok = await tabRef.value?.save()
+  console.log(ok)
+  // if (ok) {
+  //   router.push('/projectManage')
+  // }
+}
+
+const handleCancel = () => {
+  router.push('/projectManage')
+}
+
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value
+}
+
+const goProjectManage = () => {
+  router.push('/projectManage')
+}
+</script>
+
+<style scoped>
+.design-data-page {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 80px);
+  overflow: hidden;
+}
+
+.page-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.form-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 50%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
+  transition: transform 0.25s ease;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.form-panel.collapsed {
+  transform: translateX(-100%);
+}
+
+.collapse-btn {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  z-index: 30;
+  width: 28px;
+  height: 56px;
+  border: none;
+  border-radius: 0 28px 28px 0;
+  background: #ffffff;
+  color: #409eff;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.breadcrumb {
+  flex-shrink: 0;
+  height: 52px;
+  padding: 0 28px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: #606266;
+  box-sizing: border-box;
+}
+
+.breadcrumb-link {
+  color: #acacac;
+  cursor: pointer;
+}
+
+.breadcrumb-link:hover {
+  color: #303133;
+}
+
+.separator {
+  margin: 0 8px;
+  color: #c0c4cc;
+}
+
+.form-wrapper {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 28px 20px;
+  box-sizing: border-box;
+}
+
+.form-title {
+  margin: 16px 0 20px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.tab-buttons {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.tab-btn {
+  flex: 1;
+  height: 40px;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  background: #f5f7fa;
+  color: #606266;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.tab-btn:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+
+.tab-btn.active {
+  background: #409eff;
+  border-color: #409eff;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.tab-content {
+  min-height: 100px;
+}
+
+.form-actions {
+  margin-top: 24px;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+</style>
