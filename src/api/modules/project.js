@@ -1,4 +1,4 @@
-import { publicService2, publicService4,publicService6 } from '@/api/base';
+import { publicService2, publicService4 } from '@/api/base';
 
 // ===================== 项目管理接口 ProjectDetInfoController ===================== //
 
