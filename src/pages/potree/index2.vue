@@ -70,7 +70,7 @@
     </div>
 
     <!-- ══ 非道路模式：动态 Tab 按钮（由 PAGE_TYPE_CONFIG 驱动）══ -->
-    <div v-if="isCustomMode && currentConfig" class="custom-tab-bar">
+    <div v-if="isCustomMode && currentConfig && !isFoundationMode" class="custom-tab-bar">
       <button
         v-for="tab in currentConfig.tabs"
         :key="tab.key"
@@ -78,6 +78,31 @@
         :class="{ 'custom-tab--active': activeCustomTab === tab.key }"
         @click="switchCustomTab(tab.key)"
       >{{ tab.label }}</button>
+    </div>
+
+    <!-- 风机基础：路径 / 工序 / 对比指标 -->
+    <div v-if="isFoundationMode" class="select-btn foundation-select-btn">
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路路径">
+        <span class="select-label">道路路径</span>
+        <el-select v-model="foundationPath" class="select-control" @change="onFoundationPathChange">
+          <el-option v-for="item in foundationPathOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="施工工序">
+        <span class="select-label">施工工序</span>
+        <el-select v-model="foundationProcess" class="select-control" :disabled="!foundationPath" @change="onFoundationProcessChange">
+          <el-option v-for="item in foundationProcessOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="对比指标">
+        <span class="select-label">对比指标</span>
+        <el-select v-model="foundationIndicator" class="select-control" :disabled="!foundationProcess" @change="onFoundationIndicatorChange">
+          <el-option v-for="item in foundationIndicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
     </div>
 
     <!-- 点云加载状态提示 -->
@@ -246,7 +271,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as THREE from 'three'
 import * as api from '@/api/modules/pointcloud'
@@ -274,6 +299,12 @@ import {
   disposeEarthworkMeshes,
 } from '@/utils/potreeHighlight.js'
 import {
+  buildFoundationDimensionMeshes,
+  disposeFoundationDimensionMeshes,
+} from '@/utils/potreeFoundationDimensionUtils.js'
+import foundationMockResponse from './foundationMockData.js'
+import foundationThicknessMockResponse from './foundationThicknessMockData.js'
+import {
   buildCenterLines,
   disposeCenterLines,
 } from '@/utils/potreeCenterLineUtils.js'
@@ -282,6 +313,7 @@ import {
   disposeLongitudinalElevationLines,
   hitTestLongitudinalElevationPoints,
 } from '@/utils/potreeLongitudinglElevationUtils.js'
+
 import { useRoute, useRouter } from 'vue-router'
 
 const route  = useRoute()
@@ -348,6 +380,7 @@ const currentPageType = computed(() => {
 
 // 非道路模式开关（隐藏下拉框，显示 Tab 栏）
 const isCustomMode  = computed(() => currentPageType.value !== 'road')
+const isFoundationMode = computed(() => currentPageType.value === 'foundation')
 // 当前非道路模式的配置项
 const currentConfig = computed(() => PAGE_TYPE_CONFIG[currentPageType.value] ?? null)
 
@@ -477,11 +510,41 @@ const _buildEarthworkData = (grouped) => {
   }
 }
 
+// 风机基础本地模拟数据适配器：后续接口返回 fd_param 时可直接替换数据源
+const _buildFoundationData = (response) => {
+  const params = response?.data?.fd_param ?? []
+  const byCode = Object.fromEntries(params.map(item => [item.code, item]))
+  return {
+    earthwork: byCode.earthwork_volume ?? null,
+    dimension: byCode.struct_dim ?? null,
+  }
+}
+
+const _buildFoundationThicknessData = (response) => {
+  const entry = response?.data?.fd_param?.find(item => item.code === 'thickness')
+  if (!entry) return null
+  return {
+    comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+    geojson: {
+      type: 'FeatureCollection',
+      features: (entry.geometry ?? []).map(item => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: item.coordinates },
+        properties: item.properties ?? {},
+      })),
+    },
+  }
+}
+
 
 // ─────────────────────────────────────────────────────────────
 // 常量
 // ─────────────────────────────────────────────────────────────
 const POINT_BUDGET = 7_700_000
+const FOUNDATION_POINT_CLOUD_URL =
+  'https://yn-rustfs.wh-ge.com/yunnan-public/F04011260114/metadata.json'
+const FOUNDATION_THICKNESS_POINT_CLOUD_URL =
+  'https://yn-rustfs.wh-ge.com/yunnan-public/F04021260116/metadata.json'
 
 const LRU_KEEP_PTS = 400_000
 const LRU_CLEAN_MS = 8_000
@@ -489,7 +552,9 @@ const LRU_CLEAN_MS = 8_000
 // ── Potree 实例与状态 ─────────────────────────────────────────
 let viewer            = null
 let currentPointCloud = null
+let currentPointCloudUrl = null
 let shapeNode         = null
+let foundationCloudSwitchToken = 0
 
 let _visibilityHandler = null
 let _lruCleanupTimer   = null
@@ -723,6 +788,20 @@ const currentGroupedData = ref(null)
 // 实际用于各图层渲染的 ROAD_DATA（按 code 索引的规范化 GeoJSON 数据）
 let ROAD_DATA = {}
 
+// ── 风机基础（本地模拟数据）────────────────────────────────────
+const foundationPath = ref(null)
+const foundationProcess = ref(null)
+const foundationIndicator = ref(null)
+const foundationData = ref(null)
+const foundationPathOptions = [{ label: 'P01', value: 'P01' }]
+const foundationProcessOptions = [{ label: '土石方', value: 'earthwork' }]
+const foundationIndicatorOptions = [
+  { label: '土石方', value: 'earthwork' },
+  { label: '尺寸', value: 'dimension' },
+  { label: '厚度', value: 'thickness' },
+]
+let foundationDimensionObjects = []
+
 // ─────────────────────────────────────────────────────────────
 // 计算属性
 // ─────────────────────────────────────────────────────────────
@@ -835,6 +914,12 @@ const onSurveyRowClick = (feature) => {
   startMeasurePopupTracking(v3)
 }
 
+const clearFoundationDimensionMeshes = () => {
+  disposeFoundationDimensionMeshes(foundationDimensionObjects, viewer)
+  foundationDimensionObjects = []
+  closeMeasurePopup()
+}
+
 // ─────────────────────────────────────────────────────────────
 // 清理所有叠加层
 // ─────────────────────────────────────────────────────────────
@@ -845,6 +930,7 @@ const clearAllLayers = () => {
   clearPathOffsetMeshes()
   clearEarthworkMeshes()
   clearLongitudinalElevation()
+  clearFoundationDimensionMeshes()
   closeMeasurePopup()
 }
 
@@ -980,6 +1066,102 @@ const onIndicatorChange = (val) => {
   }
 }
 
+const onFoundationPathChange = (val) => {
+  foundationProcess.value = null
+  foundationIndicator.value = null
+  foundationData.value = null
+  ROAD_DATA = {}
+  clearAllLayers()
+  unloadPointCloud()
+}
+
+const onFoundationProcessChange = async (val) => {
+  foundationIndicator.value = null
+  clearAllLayers()
+  unloadPointCloud()
+  if (!val || !foundationPath.value) return
+  ROAD_DATA = {}
+  foundationData.value = _buildFoundationData(foundationMockResponse)
+  ROAD_DATA.thickness = _buildFoundationThicknessData(foundationThicknessMockResponse)
+  loadPointCloud(FOUNDATION_POINT_CLOUD_URL)
+}
+
+// 根据当前对比指标切换对应点云；同一地址不重复加载
+const ensureFoundationPointCloud = (url, onReady) => {
+  if (!viewer || !url) return
+  const token = ++foundationCloudSwitchToken
+  if (currentPointCloud && currentPointCloudUrl === url) {
+    onReady?.()
+    return
+  }
+  loadPointCloud(url, () => {
+    if (token !== foundationCloudSwitchToken) return
+    onReady?.()
+  })
+}
+
+const onFoundationIndicatorChange = (val) => {
+  clearAllLayers()
+  if (!val || !foundationData.value) return
+  if (val === 'earthwork') {
+    const entry = foundationData.value.earthwork
+    if (!entry) return
+    const earthData = {
+      cutFillZones: (entry.geometry ?? []).map(item => ({
+        ...item.properties,
+        geometry: { type: 'Polygon', coordinates: item.coordinates },
+      })),
+      volumeSummary: entry.volumeSummary,
+      comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+    }
+    tiffArr.value = earthData
+    panelVisible.value = true
+    ensureFoundationPointCloud(FOUNDATION_POINT_CLOUD_URL, () => {
+      loadEarthworkMeshes(earthData.cutFillZones)
+    })
+    return
+  }
+  if (val === 'dimension') {
+    const entry = foundationData.value.dimension
+    if (!entry) return
+    ensureFoundationPointCloud(FOUNDATION_POINT_CLOUD_URL, () => {
+      foundationDimensionObjects = buildFoundationDimensionMeshes(entry.geometry, viewer, {
+      onFeatureClick: (feature, screenX, screenY) => {
+        const byType = Object.fromEntries((entry.geometry ?? []).map(item => [item.properties?.featureType, item]))
+        const make = type => {
+          const p = byType[type]?.properties ?? {}
+          const scan = Number(p.measurement)
+          const design = Number(p.designValue)
+          return {
+            scan: Number.isFinite(scan) ? scan : '-',
+            design: Number.isFinite(design) ? design : '-',
+            deviation: Number.isFinite(Number(p.deviationValue)) ? p.deviationValue : '-',
+            tolerance: p.lowerToleranceValue != null && p.upperToleranceValue != null
+              ? `${p.lowerToleranceValue} ~ ${p.upperToleranceValue}${p.unit ?? ''}`
+              : '设计值±2%',
+            status: p.surveypointStatus ?? '-',
+            pass: p.surveypointStatus === '合格' || p.surveypointStatus === '通过',
+          }
+        }
+        measurePopup.value = {
+          visible: true, x: screenX, y: screenY,
+          indicator: 'foundation_dimension',
+          stats: null,
+          feature: { dimension: { radius: make('radiusLine'), height: make('heightLine') } },
+        }
+      },
+      })
+    })
+  }
+  if (val === 'thickness') {
+    const geoData = ROAD_DATA.thickness
+    if (!geoData) return
+    ensureFoundationPointCloud(FOUNDATION_THICKNESS_POINT_CLOUD_URL, () => {
+      loadThicknessSpheres(geoData.geojson)
+    })
+  }
+}
+
 // ─────────────────────────────────────────────────────────────
 // 数据获取（挂载时：道路详情，驱动前两个下拉框）
 // ─────────────────────────────────────────────────────────────
@@ -1008,6 +1190,27 @@ const closePanel = () => {
   stopZoneTagTracking()
   _zoneTagCenter        = null
   zoneTag.value.visible = false
+}
+
+// 页面类型 / 项目切换时统一清场，避免道路和风机基础的点云、弹窗互相残留
+const resetSceneForNavigation = () => {
+  clearAllLayers()
+  panelVisible.value = false
+  panelLoading.value = false
+  selectedRoadType.value = null
+  selectedRoad.value = null
+  selectedProcess.value = null
+  selectedIndicator.value = null
+  foundationPath.value = null
+  foundationProcess.value = null
+  foundationIndicator.value = null
+  foundationData.value = null
+  activeCustomTab.value = ''
+  customLoading.value = false
+
+  // 两类点云都清理，防止组件复用时只清掉当前模式
+  if (currentPointCloud) unloadPointCloud()
+  _unloadCustomClouds()
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1372,6 +1575,7 @@ const loadPointCloud = (url, onReady) => {
 
   Potree.loadPointCloud(url, pointCloudName.value, async e => {
     currentPointCloud = e.pointcloud
+    currentPointCloudUrl = url
     viewer.scene.addPointCloud(currentPointCloud)
     const mat = currentPointCloud.material
     mat.size = 1
@@ -1409,6 +1613,7 @@ const unloadPointCloud = () => {
 
   if (shapeNode) { viewer.scene.scene.remove(shapeNode); shapeNode = null }
   currentPointCloud = null
+  currentPointCloudUrl = null
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1516,7 +1721,12 @@ onMounted(async () => {
   }
   document.addEventListener('visibilitychange', _visibilityHandler)
 
-  if (isCustomMode.value && currentConfig.value) {
+  if (isFoundationMode.value) {
+    // 风机基础必须由用户选择工序后才加载点云
+    foundationPath.value = null
+    foundationProcess.value = null
+    foundationIndicator.value = null
+  } else if (isCustomMode.value && currentConfig.value) {
     // 非道路模式：按配置加载默认 Tab
     await switchCustomTab(currentConfig.value.defaultTab)
   } else {
@@ -1525,13 +1735,34 @@ onMounted(async () => {
   }
 })
 
+watch(
+  () => [route.fullPath, currentPageType.value],
+  async () => {
+    if (!viewer) return
+    resetSceneForNavigation()
+
+    if (isFoundationMode.value) {
+      // 风机基础只显示下拉框，不在页面跳转时自动加载点云
+      return
+    }
+    if (isCustomMode.value && currentConfig.value) {
+      await switchCustomTab(currentConfig.value.defaultTab)
+    } else {
+      await getMountedData()
+    }
+  },
+  { flush: 'post' },
+)
+
 onUnmounted(() => {
   clearAllLayers()
   stopZoneTagTracking()
   stopMeasurePopupTracking()
   stopLruCleanup()
 
-  if (isCustomMode.value) {
+  if (isFoundationMode.value) {
+    unloadPointCloud()
+  } else if (isCustomMode.value) {
     _unloadCustomClouds()
   } else if (currentPointCloud) {
     unloadPointCloud()

@@ -101,7 +101,6 @@
                 项目设置
               </el-button>
               <el-button
-              v-if="row.status !== 'IN_PROGRESS'"
               link type="primary" @click="handleDesignData(row)">
                 设计数据
               </el-button>
