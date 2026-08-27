@@ -1,29 +1,113 @@
 <template>
   <div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0; top: 0">
-    <div class="select-btn">
+
+    <!-- ══ 道路模式：四个下拉框 ══════════════════════════════ -->
+    <div v-if="!isCustomMode" class="select-btn">
+
+      <!-- ① 道路类型 -->
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路类型">
+        <span class="select-label">道路类型</span>
+        <el-select
+          v-model="selectedRoadType"
+          placeholder="请选择道路类型"
+          :loading="roadLoading"
+          clearable
+          @change="onRoadTypeChange"
+          class="select-control"
+        >
+          <el-option v-for="item in roadTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+
+      <!-- ② 路段名称 -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="路段">
         <span class="select-label">路段名称</span>
-        <el-select v-model="selectedRoad" placeholder="请选择路段名称" :loading="roadLoading" clearable @change="onRoadChange" class="select-control">
+        <el-select
+          v-model="selectedRoad"
+          placeholder="请选择路段名称"
+          :disabled="!selectedRoadType"
+          clearable
+          @change="onRoadChange"
+          class="select-control"
+        >
           <el-option v-for="item in roadOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
 
+      <!-- ③ 施工工序 -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="工序">
         <span class="select-label">施工工序</span>
-        <el-select v-model="selectedProcess" placeholder="请选择施工工序" :disabled="!selectedRoad" clearable @change="onProcessChange" class="select-control">
+        <el-select
+          v-model="selectedProcess"
+          placeholder="请选择施工工序"
+          :disabled="!selectedRoad"
+          clearable
+          @change="onProcessChange"
+          class="select-control"
+        >
           <el-option v-for="item in processOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
 
+      <!-- ④ 对比指标（从接口数据派生，potree 不显示） -->
       <div class="select-item">
         <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="指标">
         <span class="select-label">对比指标</span>
-        <el-select v-model="selectedIndicator" placeholder="请选择对比指标" :disabled="!selectedProcess" clearable @change="onIndicatorChange" class="select-control">
+        <el-select
+          v-model="selectedIndicator"
+          placeholder="请选择对比指标"
+          :disabled="!selectedProcess || !indicatorOptions.length"
+          clearable
+          @change="onIndicatorChange"
+          class="select-control"
+        >
           <el-option v-for="item in indicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </div>
+    </div>
+
+    <!-- ══ 非道路模式：动态 Tab 按钮（由 PAGE_TYPE_CONFIG 驱动）══ -->
+    <div v-if="isCustomMode && currentConfig && !isFoundationMode" class="custom-tab-bar">
+      <button
+        v-for="tab in currentConfig.tabs"
+        :key="tab.key"
+        class="custom-tab"
+        :class="{ 'custom-tab--active': activeCustomTab === tab.key }"
+        @click="switchCustomTab(tab.key)"
+      >{{ tab.label }}</button>
+    </div>
+
+    <!-- 风机基础：路径 / 工序 / 对比指标 -->
+    <div v-if="isFoundationMode" class="select-btn foundation-select-btn">
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路路径">
+        <span class="select-label">道路路径</span>
+        <el-select v-model="foundationPath" class="select-control" @change="onFoundationPathChange">
+          <el-option v-for="item in foundationPathOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="施工工序">
+        <span class="select-label">施工工序</span>
+        <el-select v-model="foundationProcess" class="select-control" :disabled="!foundationPath" @change="onFoundationProcessChange">
+          <el-option v-for="item in foundationProcessOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+      <div class="select-item">
+        <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="对比指标">
+        <span class="select-label">对比指标</span>
+        <el-select v-model="foundationIndicator" class="select-control" :disabled="!foundationProcess" @change="onFoundationIndicatorChange">
+          <el-option v-for="item in foundationIndicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </div>
+    </div>
+
+    <!-- 点云加载状态提示 -->
+    <div v-if="isCustomMode && customLoading" class="custom-loading">
+      <span>点云加载中…</span>
     </div>
 
     <EarthworkPanel
@@ -187,10 +271,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as THREE from 'three'
 import * as api from '@/api/modules/pointcloud'
+import * as projectApi from '@/api/modules/project'
 import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
@@ -214,6 +299,10 @@ import {
   disposeEarthworkMeshes,
 } from '@/utils/potreeHighlight.js'
 import {
+  buildFoundationDimensionMeshes,
+  disposeFoundationDimensionMeshes,
+} from '@/utils/potreeFoundationDimensionUtils.js'
+import {
   buildCenterLines,
   disposeCenterLines,
 } from '@/utils/potreeCenterLineUtils.js'
@@ -222,16 +311,86 @@ import {
   disposeLongitudinalElevationLines,
   hitTestLongitudinalElevationPoints,
 } from '@/utils/potreeLongitudinglElevationUtils.js'
+
 import { useRoute, useRouter } from 'vue-router'
-import { MOCK_DATA, data as RAW_DATA, data2 as RAW_DATA2 } from '@/mock/mock.js'
 
 const route  = useRoute()
 const router = useRouter()
 
 // ─────────────────────────────────────────────────────────────
-// 新格式适配器
+// 非道路模式配置表（统一入口，后续扩展只加这里）
+// key       = route.query.pageType 的值（Layout 跳转时带入）
+// tabs[]    = 每个 Tab 的 key / 显示文字 / 点云 URL 列表
+//   urls 一项 → 单点云；多项 → 并行加载（首项 fit，其余静默追加）
+// defaultTab = 进入该模式时自动激活的 tab key
+// ─────────────────────────────────────────────────────────────
+const PAGE_TYPE_CONFIG = {
+  // 风机基础
+  foundation: {
+    tabs: [
+      { key: 'top',    label: '上部', urls: ['http://localhost:5050/clouds/top/cloud.js']    },
+      { key: 'bottom', label: '下部', urls: ['http://localhost:5050/clouds/bottom/cloud.js'] },
+      { key: 'all',    label: '全部', urls: [
+        'http://localhost:5050/clouds/top/cloud.js',
+        'http://localhost:5050/clouds/bottom/cloud.js',
+      ]},
+    ],
+    defaultTab: 'top',
+  },
+  // 吊装平台（URL 待对接后替换）
+  lifting: {
+    tabs: [
+      { key: 'top',    label: '上部', urls: ['http://localhost:5050/clouds/lifting/top/cloud.js']    },
+      { key: 'bottom', label: '下部', urls: ['http://localhost:5050/clouds/lifting/bottom/cloud.js'] },
+      { key: 'all',    label: '全部', urls: [
+        'http://localhost:5050/clouds/lifting/top/cloud.js',
+        'http://localhost:5050/clouds/lifting/bottom/cloud.js',
+      ]},
+    ],
+    defaultTab: 'top',
+  },
+  // 升压站（URL 待对接后替换）
+  booster: {
+    tabs: [
+      { key: 'view', label: '全览', urls: ['http://localhost:5050/clouds/booster/cloud.js'] },
+    ],
+    defaultTab: 'view',
+  },
+}
+
+// ─────────────────────────────────────────────────────────────
+// 当前页面类型（'road' 表示道路模式，其余均为非道路模式）
+// 优先读 route.query.pageType，其次从路由名/路径自动匹配
+// ─────────────────────────────────────────────────────────────
+const currentPageType = computed(() => {
+  const q = String(route.query.pageType ?? route.query.type ?? '')
+  if (q && PAGE_TYPE_CONFIG[q]) return q
+  const name = String(route.name ?? '').toLowerCase()
+  for (const key of Object.keys(PAGE_TYPE_CONFIG)) {
+    if (name.includes(key)) return key
+  }
+  const path = String(route.path).toLowerCase()
+  for (const key of Object.keys(PAGE_TYPE_CONFIG)) {
+    if (path.includes(key)) return key
+  }
+  return 'road'
+})
+
+// 非道路模式开关（隐藏下拉框，显示 Tab 栏）
+const isCustomMode  = computed(() => currentPageType.value !== 'road')
+const isFoundationMode = computed(() => currentPageType.value === 'foundation')
+// 当前非道路模式的配置项
+const currentConfig = computed(() => PAGE_TYPE_CONFIG[currentPageType.value] ?? null)
+
+// ─────────────────────────────────────────────────────────────
+// 新 API 格式适配器
+// callBackDTOList 是 array of arrays，每个子数组包含同批次数据
+// 相同 code 的条目合并 geometry，取第一个非空 comparisonIndicators / volumeSummary
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * geometry type 映射（用于构建 GeoJSON feature）
+ */
 const _GEOM_TYPE_MAP = {
   width:                  'LineString',
   thickness:              'Point',
@@ -240,59 +399,9 @@ const _GEOM_TYPE_MAP = {
   path_offset:            'Polygon',
 }
 
-let _earthBgClick      = null
-let _earthBgMouseDown  = null
-
-const _normalizeMockData = (raw) => {
-  const result  = {}
-  const fdParam = raw?.data?.fd_param ?? []
-  for (const entry of fdParam) {
-    const code     = entry.code
-    const geomType = _GEOM_TYPE_MAP[code]
-    if (!geomType) continue
-    result[code] = {
-      comparisonIndicators: [entry.comparisonIndicators],
-      geojson: {
-        type: 'FeatureCollection',
-        features: (entry.geometry ?? []).map(item => {
-          let actualType = geomType
-          if (code === 'path_offset') {
-            actualType = typeof item.coordinates?.[0]?.[0]?.[0] === 'number'
-              ? 'Polygon'
-              : 'MultiPolygon'
-          }
-          return {
-            type: 'Feature',
-            geometry: { type: actualType, coordinates: item.coordinates },
-            properties: item.properties,
-          }
-        }),
-      },
-    }
-  }
-  return result
-}
-
-const _normalizeEarthwork = (raw) => {
-  const entry = raw?.data?.fd_param?.find(p => p.code === 'earthwork_volume')
-  if (!entry) return null
-  return {
-    cutFillZones: (entry.geometry ?? []).map(item => ({
-      ...item.properties,
-      geometry: { type: 'Polygon', coordinates: item.coordinates },
-    })),
-    volumeSummary:        entry.volumeSummary,
-    comparisonIndicators: [entry.comparisonIndicators],
-  }
-}
-
-// 工序 → 原始数据映射（新增工序时在此扩展）
-const PROCESS_DATA_MAP = {
-  earthwork: RAW_DATA,
-  dian_ceng: RAW_DATA2,
-}
-
-// fd_param.code → 对比指标下拉选项映射
+/**
+ * code → 第四个下拉框选项映射（potree 不出现在下拉框中）
+ */
 const _FD_CODE_TO_OPTION = {
   width:                  { label: '宽度',     value: 'road_width'             },
   thickness:              { label: '厚度',     value: 'road_thickness'         },
@@ -302,25 +411,165 @@ const _FD_CODE_TO_OPTION = {
   earthwork_volume:       { label: '土石方',   value: 'earthwork'              },
 }
 
-// ROAD_DATA 随工序切换而更新，声明为 let 以便重新赋值
-let ROAD_DATA = {}
+/**
+ * 将 callBackDTOList（array of arrays）按 code 聚合：
+ *   - geometry 全部合并
+ *   - comparisonIndicators / volumeSummary 取第一个非空值
+ *   - output_files 全部合并（potree 用于取点云路径）
+ */
+const _parseApiData = (responseData) => {
+  const groups = responseData?.data?.processCurrentData?.callBackDTOList ?? []
+
+  // 1. 扫描所有组，找到包含 potree 条目的那组，提取点云路径
+  let potreeUrl = null
+  for (const group of groups) {
+    const potreeEntry = group.find(e => e.code === 'potree')
+    if (potreeEntry) {
+      const files = potreeEntry.output_files ?? []
+      if (files.length) {
+        const base = files[0].replace(/\/+$/, '')
+        potreeUrl = base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
+      }
+      break
+    }
+  }
+
+  // 2. 取第一个不含 potree 条目的组作为最新数据（不做跨组合并）
+  const dataGroup = groups.find(g => !g.some(e => e.code === 'potree')) ?? []
+
+  // 3. 按 code 建索引
+  const grouped = {}
+  for (const entry of dataGroup) {
+    if (!entry.code) continue
+    grouped[entry.code] = {
+      code:                 entry.code,
+      name:                 entry.name,
+      comparisonIndicators: entry.comparisonIndicators ?? null,
+      volumeSummary:        entry.volumeSummary ?? null,
+      geometry:             entry.geometry ?? [],
+      output_files:         entry.output_files ?? [],
+    }
+  }
+
+  return { grouped, potreeUrl }
+}
+
+/**
+ * grouped → ROAD_DATA
+ * 产出结构与组件内各 loadXxx 函数期望的格式保持一致：
+ *   { comparisonIndicators: [item], geojson: FeatureCollection }
+ */
+const _buildRoadData = (grouped) => {
+  const result = {}
+  for (const [code, entry] of Object.entries(grouped)) {
+    if (code === 'potree') continue
+    const geomType = _GEOM_TYPE_MAP[code]
+    if (!geomType) continue
+    result[code] = {
+      comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+      geojson: {
+        type: 'FeatureCollection',
+        features: (entry.geometry ?? []).map(item => {
+          let actualType = geomType
+          if (code === 'path_offset') {
+            // 判断是 Polygon 还是 MultiPolygon
+            actualType = typeof item.coordinates?.[0]?.[0]?.[0] === 'number'
+              ? 'Polygon'
+              : 'MultiPolygon'
+          }
+          return {
+            type:       'Feature',
+            geometry:   { type: actualType, coordinates: item.coordinates },
+            properties: item.properties,
+          }
+        }),
+      },
+    }
+  }
+  return result
+}
+
+/**
+ * grouped → 土石方数据
+ * 产出结构与 buildEarthworkMeshes / EarthworkPanel 期望格式一致：
+ *   { cutFillZones: [{ type, label, color, area, geometry, ...}], volumeSummary, comparisonIndicators }
+ */
+const _buildEarthworkData = (grouped) => {
+  const entry = grouped?.['earthwork_volume']
+  if (!entry) return null
+  return {
+    cutFillZones: (entry.geometry ?? []).map(item => ({
+      // properties 包含 type / label / color / area / id
+      ...item.properties,
+      geometry: { type: 'Polygon', coordinates: item.coordinates },
+    })),
+    volumeSummary:        entry.volumeSummary,
+    comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+  }
+}
+
+// 风机基础接口数据适配器
+// 兼容 axios 响应对象 res.data.fd_param，以及直接传入 { fd_param } 的情况
+const _buildFoundationData = (response) => {
+  const data = response?.data?.fd_param
+    ? response.data
+    : (response?.fd_param ? response : {})
+  const params = Array.isArray(data.fd_param) ? data.fd_param : []
+  const byCode = Object.fromEntries(params.map(item => [item.code, item]))
+  return {
+    earthwork: byCode.earthwork_volume ?? null,
+    dimension: byCode.struct_dim ?? null,
+    thickness: byCode.thickness ?? null,
+    potree: byCode.potree ?? null,
+  }
+}
+
+const _buildFoundationThicknessData = (response) => {
+  const data = response?.data?.fd_param
+    ? response.data
+    : (response?.fd_param ? response : {})
+  const entry = data.fd_param?.find(item => item.code === 'thickness')
+  if (!entry) return null
+  return {
+    comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+    geojson: {
+      type: 'FeatureCollection',
+      features: (entry.geometry ?? []).map(item => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: item.coordinates },
+        properties: item.properties ?? {},
+      })),
+    },
+  }
+}
+
 
 // ─────────────────────────────────────────────────────────────
 // 常量
 // ─────────────────────────────────────────────────────────────
-const POINT_BUDGET = 700_000
+const POINT_BUDGET = 7_700_000
+const FOUNDATION_POINT_CLOUD_URL =
+  'https://yn-rustfs.wh-ge.com/yunnan-public/F04011260114/metadata.json'
+const FOUNDATION_THICKNESS_POINT_CLOUD_URL =
+  'https://yn-rustfs.wh-ge.com/yunnan-public/F04021260116/metadata.json'
+
 const LRU_KEEP_PTS = 400_000
 const LRU_CLEAN_MS = 8_000
 
 // ── Potree 实例与状态 ─────────────────────────────────────────
 let viewer            = null
 let currentPointCloud = null
+let currentPointCloudUrl = null
 let shapeNode         = null
+let foundationCloudSwitchToken = 0
 
 let _visibilityHandler = null
 let _lruCleanupTimer   = null
 
-// ── 相机视角保存（切换点云时保留当前视角）────────────────────
+let _earthBgClick     = null
+let _earthBgMouseDown = null
+
+// ── 相机视角保存 ──────────────────────────────────────────────
 let _savedCameraState = null
 
 const saveCameraState = () => {
@@ -352,21 +601,25 @@ const centerOffsetStat        = ref(null)
 const pathOffsetLegendVisible = ref(false)
 const pathOffsetStat          = ref(null)
 
-const pointCloudPath = ref('http://172.16.13.146:7979/clouds/demo/cloud.js')
-const pointCloudName = ref('lion')
-const pointCloudShp  = ref('http://172.16.14.94:7979/clouds/testz.shp')
-const pointArr  = ref(null)
-const tiffArr   = ref(null)
-const mockData  = ref([])
+const pointCloudName = ref('pointcloud')
+const tiffArr        = ref(null)
 let sceneGroundZ = 0
 
 // ── 下拉框 ────────────────────────────────────────────────────
 const roadLoading       = ref(false)
+const foundationLoading = ref(false)
+const selectedRoadType  = ref(null)
 const selectedRoad      = ref(null)
 const selectedProcess   = ref(null)
 const selectedIndicator = ref(null)
 
-// ── 视图模式按钮栏 ────────────────────────────────────────────
+// 道路详情原始数据（来自 getRoadDetail 接口）
+const roadDetailData = ref(null)
+
+// 风机基础详情原始数据（来自 getTurbineDetail 接口）
+const foundationDetailData = ref(null)
+
+// ── 视图模式 ──────────────────────────────────────────────────
 const activeViewMode = ref(null)
 const eyeVisible     = ref({ current: true, previous: true, analysis: true })
 
@@ -379,16 +632,16 @@ let _widthRebuildTimer   = null
 let _widthFeatureCenters = []
 
 // ── 厚度球体 ──────────────────────────────────────────────────
-let thicknessSpheres       = []
-let _thicknessClickHandler = null
-let _thicknessDownHandler  = null
+let thicknessSpheres         = []
+let _thicknessClickHandler   = null
+let _thicknessDownHandler    = null
 let _thicknessDownX = 0, _thicknessDownY = 0
 let _thicknessFeatureCenters = []
 
 // ── 路径偏移面 ────────────────────────────────────────────────
 let pathOffsetMeshes = []
 
-// ── 填挖方面（新：Overlay Canvas）────────────────────────────
+// ── 土石方面 ──────────────────────────────────────────────────
 let earthworkMeshObjects = []
 
 // ── 土石方气泡窗 ──────────────────────────────────────────────
@@ -423,10 +676,10 @@ const stopZoneTagTracking = () => {
 // ── 道路中心线 ────────────────────────────────────────────────
 let _centerLineObjects = []
 
-// ── 纵断线高程 ────────────────────────────────────────────────
-let _longitudinalHandle       = null
-let _longitudinalClickHandler = null
-let _longitudinalDownHandler  = null
+// ── 纵断高程 ──────────────────────────────────────────────────
+let _longitudinalHandle         = null
+let _longitudinalClickHandler   = null
+let _longitudinalDownHandler    = null
 let _longitudinalDownX = 0, _longitudinalDownY = 0
 let _longitudinalFeatureCenters = []
 
@@ -491,18 +744,8 @@ const project = (v3, cam, w, h) => {
   return { x: (p.x + 1) * 0.5 * w, y: (1 - p.y) * 0.5 * h, behind: p.z > 1 }
 }
 
-const transJsonData    = (json) => JSON.parse(json)
-const buildMetadataUrl = (localPath, type) => {
-  const baseUrl = 'http://172.16.12.155:9821/huadian'
-  const key     = 'huadian/'
-  const idx     = localPath.indexOf(key)
-  if (idx === -1) return `${baseUrl}/metadata.json`
-  const sub = localPath.slice(idx + key.length)
-  return type === 'shp' ? `${baseUrl}/${sub}` : `${baseUrl}/${sub}/metadata.json`
-}
-
 // ─────────────────────────────────────────────────────────────
-// GeoJSON feature 3D 中心点提取
+// GeoJSON feature 3D 中心点
 // ─────────────────────────────────────────────────────────────
 const computeFeatureCenter = (feature) => {
   const geom   = feature?.geometry
@@ -513,7 +756,6 @@ const computeFeatureCenter = (feature) => {
     const [x, y, z] = coords
     return new THREE.Vector3(x, y, z ?? 0)
   }
-
   if (geom.type === 'LineString') {
     const mid = Math.floor(coords.length / 2)
     return new THREE.Vector3(
@@ -522,17 +764,14 @@ const computeFeatureCenter = (feature) => {
       ((coords[0][2] ?? 0) + (coords[mid][2] ?? 0)) / 2,
     )
   }
-
   if (geom.type === 'MultiPoint') {
     let x = 0, y = 0, z = 0
     for (const [px, py, pz] of coords) { x += px; y += py; z += (pz ?? 0) }
     return new THREE.Vector3(x / coords.length, y / coords.length, z / coords.length)
   }
-
   if (geom.type === 'Polygon') {
     return calcCentroid3D(coords[0])
   }
-
   return null
 }
 
@@ -551,54 +790,106 @@ const findNearestCenter = (centers, clickX, clickY, cam, rect) => {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 当前工序的 grouped 数据（驱动第四个下拉框 & 所有图层加载）
+// ─────────────────────────────────────────────────────────────
+
+// 聚合后的接口数据，格式：{ [code]: { comparisonIndicators, volumeSummary, geometry[], output_files[] } }
+const currentGroupedData = ref(null)
+
+// 实际用于各图层渲染的 ROAD_DATA（按 code 索引的规范化 GeoJSON 数据）
+let ROAD_DATA = {}
+
+// ── 风机基础───────────────────────────────────────────────────
+const foundationPath = ref(null)
+const foundationProcess = ref(null)
+const foundationIndicator = ref(null)
+const foundationData = ref(null)
+const foundationIndicatorOptions = [
+  { label: '土石方', value: 'earthwork' },
+  { label: '尺寸', value: 'dimension' },
+  { label: '厚度', value: 'thickness' },
+]
+let foundationDimensionObjects = []
+
+// ─────────────────────────────────────────────────────────────
 // 计算属性
 // ─────────────────────────────────────────────────────────────
-const roadOptions = computed(() => {
-  if (!Array.isArray(mockData.value)) return []
-  const seen = new Set()
-  return mockData.value.reduce((acc, item) => {
-    if (!seen.has(item.roadName)) {
-      seen.add(item.roadName)
-      acc.push({ label: item.roadName, value: item.roadName })
-    }
-    return acc
-  }, [])
+
+// ① 道路类型选项
+const roadTypeOptions = computed(() => {
+  return (roadDetailData.value?.roadTypes ?? []).map(t => ({
+    label: t.roadTypeDesc,
+    value: t.roadType,
+  }))
 })
 
-const processOptions = computed(() => {
-  if (!selectedRoad.value || !Array.isArray(mockData.value)) return []
-  const seen = new Set()
-  return mockData.value.reduce((acc, item) => {
-    if (item.roadName !== selectedRoad.value) return acc
-    if (!seen.has(item.processCode)) {
-      seen.add(item.processCode)
-      acc.push({ label: item.processName, value: item.processCode })
-    }
-    return acc
-  }, [])
-})
+// 风机基础详情中的方案列表
+const _getTurbineFoundationTypes = () => {
+  const data = foundationDetailData.value?.data
+    ?? foundationDetailData.value
+    ?? {}
 
-// 当前工序的原始数据（ref），切换工序时更新，驱动下方 indicatorOptions 联动
-const currentRawData = ref(null)
+  return data.turbineFoundationTypes ?? []
+}
 
-// 对比指标选项：从当前工序数据的 fd_param 中动态派生
-const indicatorOptions = computed(() => {
-  const fdParam = currentRawData.value?.data?.fd_param ?? []
-  return fdParam
-    .map(entry => _FD_CODE_TO_OPTION[entry.code])
+// ① 风机基础路径选项
+// 路径来自每个方案的 earthworkVolumeStr[].name，例如 F01、F02
+const foundationPathOptions = computed(() => {
+  const names = _getTurbineFoundationTypes()
+    .flatMap(item => item.earthworkVolumeStr ?? [])
+    .map(item => item?.name)
     .filter(Boolean)
+
+  return [...new Set(names)].map(name => ({
+    label: name,
+    value: name,
+  }))
+})
+
+// ② 施工工序从第一个方案的 constructionSequence 中获取，
+//    土石方只用于基础数据配置，不在这里作为可选工序展示
+const foundationProcessOptions = computed(() => {
+  const firstType = _getTurbineFoundationTypes()[0]
+
+  return (firstType?.constructionSequence ?? [])
+    .filter(item => item?.step !== '土石方')
+    .map(item => ({
+      label: item.step,
+      value: item.roadProcessCode,
+    }))
+    .filter(item => item.value != null)
+})
+
+// ② 路段名称选项（当前类型下）
+const roadOptions = computed(() => {
+  if (!selectedRoadType.value || !roadDetailData.value) return []
+  const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
+  return (type?.roadNameList ?? []).map(name => ({ label: name, value: name }))
+})
+
+// ③ 施工工序选项（当前类型下）
+const processOptions = computed(() => {
+  if (!selectedRoadType.value || !roadDetailData.value) return []
+  const type = roadDetailData.value.roadTypes?.find(t => t.roadType === selectedRoadType.value)
+  return (type?.constructionSequence ?? []).map(s => ({
+    label: s.step,
+    value: s.roadProcessCode,
+  }))
+})
+
+// ④ 对比指标选项：从聚合数据的 code 列表动态派生，potree 不出现
+const indicatorOptions = computed(() => {
+  if (!currentGroupedData.value) return []
+  return Object.keys(currentGroupedData.value)
+    .filter(code => code !== 'potree' && _FD_CODE_TO_OPTION[code])
+    .map(code => _FD_CODE_TO_OPTION[code])
 })
 
 const selectedIndicatorLabel = computed(() =>
   indicatorOptions.value.find(o => o.value === selectedIndicator.value)?.label ?? ''
 )
 
-const filteredTasks = computed(() => {
-  if (!selectedRoad.value || !selectedProcess.value || !Array.isArray(mockData.value)) return []
-  return mockData.value.filter(
-    item => item.roadName === selectedRoad.value && item.processCode === selectedProcess.value
-  )
-})
+const filteredTasks = computed(() => [])
 
 // ── 采样点列表面板（宽度 / 厚度 / 纵断高程）─────────────────
 const SURVEY_PANEL_INDICATORS = new Set(['road_width', 'road_thickness', 'longitudinal_elevation'])
@@ -666,8 +957,13 @@ const onSurveyRowClick = (feature) => {
     stats:     _surveyDataMap[ind]?.()?.comparisonIndicators?.[0] ?? null,
     feature:   feature,
   }
-
   startMeasurePopupTracking(v3)
+}
+
+const clearFoundationDimensionMeshes = () => {
+  disposeFoundationDimensionMeshes(foundationDimensionObjects, viewer)
+  foundationDimensionObjects = []
+  closeMeasurePopup()
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -680,16 +976,19 @@ const clearAllLayers = () => {
   clearPathOffsetMeshes()
   clearEarthworkMeshes()
   clearLongitudinalElevation()
+  clearFoundationDimensionMeshes()
   closeMeasurePopup()
-  unloadDianCengAll()
 }
 
 // ─────────────────────────────────────────────────────────────
 // 下拉框事件
 // ─────────────────────────────────────────────────────────────
-const PROCESS_CLOUD_URL = {
-  earthwork: 'https://yn-rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
-  dian_ceng: 'https://yn-rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
+const onRoadTypeChange = (val) => {
+  selectedRoad.value      = null
+  selectedProcess.value   = null
+  selectedIndicator.value = null
+  clearAllLayers()
+  if (!val) unloadPointCloud()
 }
 
 const onRoadChange = (val) => {
@@ -699,22 +998,51 @@ const onRoadChange = (val) => {
   if (!val) unloadPointCloud()
 }
 
-const onProcessChange = (val) => {
+/**
+ * 工序切换：调用第三个下拉框接口，聚合数据，加载点云
+ * ⚠️ 请将 api.getRoadProcessData 替换为你的实际接口函数名及参数
+ */
+const onProcessChange = async (val) => {
   selectedIndicator.value = null
   activeViewMode.value    = null
   eyeVisible.value        = { current: true, previous: true, analysis: true }
   clearAllLayers()
+
   if (!val) {
     unloadPointCloud()
     ROAD_DATA = {}
-    currentRawData.value = null
+    currentGroupedData.value = null
     return
   }
-  const raw = PROCESS_DATA_MAP[val] ?? null
-  ROAD_DATA = _normalizeMockData(raw)
-  currentRawData.value = raw
-  const url = PROCESS_CLOUD_URL[val]
-  if (url) loadPointCloud(url)
+
+  try {
+    const res = await api.getRoadData({
+      projectId:           route.query.projectId,
+      roadType:            selectedRoadType.value,
+      roadSectionName:     selectedRoad.value,
+      processCode:         val,
+      previousProcessFlag: true,
+    })
+
+    // 取第一个不含 potree 的组作为最新数据，同时提取点云路径
+    const { grouped, potreeUrl } = _parseApiData(res)
+    currentGroupedData.value = grouped
+
+    // 构建各图层渲染所需的 ROAD_DATA
+    ROAD_DATA = _buildRoadData(grouped)
+
+    // 加载点云（potree 可能出现在任意一组）
+    if (potreeUrl) {
+      loadPointCloud(potreeUrl)
+    } else {
+      unloadPointCloud()
+    }
+  } catch (err) {
+    ElMessage.error('获取工序数据失败')
+    console.error('[onProcessChange]', err)
+    ROAD_DATA = {}
+    currentGroupedData.value = null
+  }
 }
 
 const onIndicatorChange = (val) => {
@@ -731,18 +1059,21 @@ const onIndicatorChange = (val) => {
   if (!val) return
 
   if (val === 'road_width') {
-    loadWidthLines(ROAD_DATA.width.geojson)
+    loadWidthLines(ROAD_DATA.width?.geojson)
 
   } else if (val === 'road_thickness') {
-    loadThicknessSpheres(ROAD_DATA.thickness.geojson)
+    loadThicknessSpheres(ROAD_DATA.thickness?.geojson)
 
   } else if (val === 'longitudinal_elevation') {
-    loadLongitudinalElevation(ROAD_DATA.longitudinal_elevation.geojson)
+    const geoData = ROAD_DATA.longitudinal_elevation
+    if (!geoData) return
+    loadLongitudinalElevation(geoData.geojson)
     longitudinalLegendVisible.value = true
-    const _stat = ROAD_DATA.longitudinal_elevation.comparisonIndicators?.[0] ?? null
+    const _stat = geoData.comparisonIndicators?.[0] ?? null
     longitudinalStat.value = _stat
+    // 从 feature 坐标实时计算最大/最小偏差（单位 mm）
     if (_stat) {
-      const deviations = (ROAD_DATA.longitudinal_elevation.geojson.features ?? [])
+      const deviations = (geoData.geojson.features ?? [])
         .map(f => {
           const fz = f.geometry.coordinates[2]
           const dv = f.properties.designValue
@@ -760,34 +1091,179 @@ const onIndicatorChange = (val) => {
     }
 
   } else if (val === 'center_offset') {
-    loadCenterLines(ROAD_DATA.center_offset.geojson)
+    const geoData = ROAD_DATA.center_offset
+    if (!geoData) return
+    loadCenterLines(geoData.geojson)
     centerLegendVisible.value = true
-    const surveyFeature = ROAD_DATA.center_offset.geojson.features[0]
-    centerOffsetStat.value = surveyFeature?.properties ?? null
+    centerOffsetStat.value = geoData.geojson.features[0]?.properties ?? null
 
   } else if (val === 'path_offset') {
-    loadPathOffsetMeshes(ROAD_DATA.path_offset.geojson)
+    const geoData = ROAD_DATA.path_offset
+    if (!geoData) return
+    loadPathOffsetMeshes(geoData.geojson)
     pathOffsetLegendVisible.value = true
-    pathOffsetStat.value = ROAD_DATA.path_offset.comparisonIndicators?.[0] ?? null
+    pathOffsetStat.value = geoData.comparisonIndicators?.[0] ?? null
 
   } else if (val === 'earthwork') {
-    const earthData = _normalizeEarthwork(currentRawData.value)
+    const earthData = _buildEarthworkData(currentGroupedData.value)
     tiffArr.value      = earthData
     panelVisible.value = true
-    if (earthData) loadEarthworkMeshes(earthData.cutFillZones)
+    if (earthData?.cutFillZones?.length) loadEarthworkMeshes(earthData.cutFillZones)
+  }
+}
+
+const onFoundationPathChange = (val) => {
+  foundationProcess.value = null
+  foundationIndicator.value = null
+  foundationData.value = null
+  ROAD_DATA = {}
+  clearAllLayers()
+  unloadPointCloud()
+}
+
+const onFoundationProcessChange = async (val) => {
+  foundationIndicator.value = null
+  clearAllLayers()
+  unloadPointCloud()
+  if (!val || !foundationPath.value) return
+
+  ROAD_DATA = {}
+  foundationData.value = null
+
+  try {
+    const rawProjectId = route.query.projectId
+    const projectId = Number(rawProjectId)
+    const rawProcessCode = Number(val)
+    const processCode = Number.isFinite(rawProcessCode) ? rawProcessCode : val
+
+    const res = await api.getDeviceData({
+      deviceName: foundationPath.value,
+      previousProcessFlag: false,
+      processCode,
+      projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
+    })
+
+    foundationData.value = _buildFoundationData(res)
+    ROAD_DATA.thickness = _buildFoundationThicknessData(res)
+
+    if (!foundationData.value.earthwork &&
+        !foundationData.value.dimension &&
+        !ROAD_DATA.thickness) {
+      ElMessage.warning('当前风机基础工序暂无数据')
+      return
+    }
+
+    // 点云仍沿用当前配置；后续接口返回 output_files 时可改为动态路径
+    loadPointCloud(FOUNDATION_POINT_CLOUD_URL)
+  } catch (err) {
+    console.error('[onFoundationProcessChange]', err)
+    foundationData.value = null
+    ROAD_DATA = {}
+    ElMessage.error('获取风机基础数据失败')
+  }
+}
+
+// 根据当前对比指标切换对应点云；同一地址不重复加载
+const ensureFoundationPointCloud = (url, onReady) => {
+  if (!viewer || !url) return
+  const token = ++foundationCloudSwitchToken
+  if (currentPointCloud && currentPointCloudUrl === url) {
+    onReady?.()
+    return
+  }
+  loadPointCloud(url, () => {
+    if (token !== foundationCloudSwitchToken) return
+    onReady?.()
+  })
+}
+
+const onFoundationIndicatorChange = (val) => {
+  clearAllLayers()
+  if (!val || !foundationData.value) return
+  if (val === 'earthwork') {
+    const entry = foundationData.value.earthwork
+    if (!entry) return
+    const earthData = {
+      cutFillZones: (entry.geometry ?? []).map(item => ({
+        ...item.properties,
+        geometry: { type: 'Polygon', coordinates: item.coordinates },
+      })),
+      volumeSummary: entry.volumeSummary,
+      comparisonIndicators: entry.comparisonIndicators ? [entry.comparisonIndicators] : [],
+    }
+    tiffArr.value = earthData
+    panelVisible.value = true
+    ensureFoundationPointCloud(FOUNDATION_POINT_CLOUD_URL, () => {
+      loadEarthworkMeshes(earthData.cutFillZones)
+    })
+    return
+  }
+  if (val === 'dimension') {
+    const entry = foundationData.value.dimension
+    if (!entry) return
+    ensureFoundationPointCloud(FOUNDATION_POINT_CLOUD_URL, () => {
+      foundationDimensionObjects = buildFoundationDimensionMeshes(entry.geometry, viewer, {
+      onFeatureClick: (feature, screenX, screenY) => {
+        const byType = Object.fromEntries((entry.geometry ?? []).map(item => [item.properties?.featureType, item]))
+        const make = type => {
+          const p = byType[type]?.properties ?? {}
+          const scan = Number(p.measurement)
+          const design = Number(p.designValue)
+          return {
+            scan: Number.isFinite(scan) ? scan : '-',
+            design: Number.isFinite(design) ? design : '-',
+            deviation: Number.isFinite(Number(p.deviationValue)) ? p.deviationValue : '-',
+            tolerance: p.lowerToleranceValue != null && p.upperToleranceValue != null
+              ? `${p.lowerToleranceValue} ~ ${p.upperToleranceValue}${p.unit ?? ''}`
+              : '设计值±2%',
+            status: p.surveypointStatus ?? '-',
+            pass: p.surveypointStatus === '合格' || p.surveypointStatus === '通过',
+          }
+        }
+        measurePopup.value = {
+          visible: true, x: screenX, y: screenY,
+          indicator: 'foundation_dimension',
+          stats: null,
+          feature: { dimension: { radius: make('radiusLine'), height: make('heightLine') } },
+        }
+      },
+      })
+    })
+  }
+  if (val === 'thickness') {
+    const geoData = ROAD_DATA.thickness
+    if (!geoData) return
+    ensureFoundationPointCloud(FOUNDATION_THICKNESS_POINT_CLOUD_URL, () => {
+      loadThicknessSpheres(geoData.geojson)
+    })
   }
 }
 
 // ─────────────────────────────────────────────────────────────
-// 数据获取
+// 数据获取（挂载时：道路详情，驱动前两个下拉框）
 // ─────────────────────────────────────────────────────────────
+const getFoundationMountedData = async () => {
+  foundationLoading.value = true
+  try {
+    const res = await projectApi.getTurbineDetail(route.query.projectId)
+    foundationDetailData.value = res?.data ?? null
+  } catch (err) {
+    console.error('[getFoundationMountedData]', err)
+    foundationDetailData.value = null
+    ElMessage.error('获取风机基础信息失败')
+  } finally {
+    foundationLoading.value = false
+  }
+}
+
 const getMountedData = async () => {
   roadLoading.value = true
   try {
-    mockData.value = MOCK_DATA
+    const res = await projectApi.getRoadDetail(route.query.projectId)
+    roadDetailData.value = res?.data ?? null
   } catch (err) {
     console.error('[getMountedData]', err)
-    mockData.value = []
+    roadDetailData.value = null
   } finally {
     roadLoading.value = false
   }
@@ -805,6 +1281,27 @@ const closePanel = () => {
   stopZoneTagTracking()
   _zoneTagCenter        = null
   zoneTag.value.visible = false
+}
+
+// 页面类型 / 项目切换时统一清场，避免道路和风机基础的点云、弹窗互相残留
+const resetSceneForNavigation = () => {
+  clearAllLayers()
+  panelVisible.value = false
+  panelLoading.value = false
+  selectedRoadType.value = null
+  selectedRoad.value = null
+  selectedProcess.value = null
+  selectedIndicator.value = null
+  foundationPath.value = null
+  foundationProcess.value = null
+  foundationIndicator.value = null
+  foundationData.value = null
+  activeCustomTab.value = ''
+  customLoading.value = false
+
+  // 两类点云都清理，防止组件复用时只清掉当前模式
+  if (currentPointCloud) unloadPointCloud()
+  _unloadCustomClouds()
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -847,7 +1344,7 @@ const loadWidthLines = async (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'road_width',
-        stats:     ROAD_DATA.width.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.width?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_widthFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -869,10 +1366,7 @@ const loadWidthLines = async (geojson) => {
 }
 
 const clearWidthLines = () => {
-  if (_widthRebuildTimer !== null) {
-    clearTimeout(_widthRebuildTimer)
-    _widthRebuildTimer = null
-  }
+  if (_widthRebuildTimer !== null) { clearTimeout(_widthRebuildTimer); _widthRebuildTimer = null }
   const gl = viewer?.renderer?.domElement
   if (gl) {
     if (_widthClickHandler) gl.removeEventListener('click',     _widthClickHandler)
@@ -923,7 +1417,7 @@ const loadThicknessSpheres = (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'road_thickness',
-        stats:     ROAD_DATA.thickness.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.thickness?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_thicknessFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -961,7 +1455,7 @@ const loadPathOffsetMeshes = (geojson) => {
         x:         screenX,
         y:         screenY,
         indicator: 'path_offset',
-        stats:     ROAD_DATA.path_offset.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.path_offset?.comparisonIndicators?.[0] ?? null,
         feature,
       }
     },
@@ -977,7 +1471,7 @@ const clearPathOffsetMeshes = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 填挖方面（Overlay Canvas）：加载与清理
+// 土石方面（Overlay Canvas）：加载与清理
 // ─────────────────────────────────────────────────────────────
 const loadEarthworkMeshes = (cutFillZones) => {
   if (!viewer || !cutFillZones?.length) return
@@ -992,6 +1486,7 @@ const loadEarthworkMeshes = (cutFillZones) => {
   }
   gl.addEventListener('mousedown', _earthBgMouseDown)
   gl.addEventListener('click', _earthBgClick)
+
   earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
     onZoneClick: (zone, screenX, screenY) => {
       zoneTag.value = {
@@ -1021,9 +1516,9 @@ const clearEarthworkMeshes = () => {
   _earthBgClick     = null
   _earthBgMouseDown = null
   disposeEarthworkMeshes(earthworkMeshObjects, viewer)
-  earthworkMeshObjects = []
+  earthworkMeshObjects  = []
   stopZoneTagTracking()
-  _zoneTagCenter       = null
+  _zoneTagCenter        = null
   zoneTag.value.visible = false
 }
 
@@ -1037,7 +1532,7 @@ const loadCenterLines = (geojson) => {
 
 const clearCenterLines = () => {
   disposeCenterLines(_centerLineObjects, viewer)
-  _centerLineObjects = []
+  _centerLineObjects        = []
   centerLegendVisible.value = false
   centerOffsetStat.value    = null
 }
@@ -1066,7 +1561,9 @@ const loadLongitudinalElevation = (geojson) => {
     cam.updateMatrixWorld(true)
 
     const rect  = gl.getBoundingClientRect()
-    const props = hitTestLongitudinalElevationPoints(viewer, _longitudinalHandle, e, _longitudinalDownX, _longitudinalDownY)
+    const props = hitTestLongitudinalElevationPoints(
+      viewer, _longitudinalHandle, e, _longitudinalDownX, _longitudinalDownY,
+    )
 
     if (props) {
       measurePopup.value = {
@@ -1074,7 +1571,7 @@ const loadLongitudinalElevation = (geojson) => {
         x:         e.clientX,
         y:         e.clientY,
         indicator: 'longitudinal_elevation',
-        stats:     ROAD_DATA.longitudinal_elevation.comparisonIndicators?.[0] ?? null,
+        stats:     ROAD_DATA.longitudinal_elevation?.comparisonIndicators?.[0] ?? null,
         feature:   { properties: props },
       }
       const nearest = findNearestCenter(_longitudinalFeatureCenters, e.clientX, e.clientY, cam, rect)
@@ -1100,47 +1597,6 @@ const clearLongitudinalElevation = () => {
   longitudinalLegendVisible.value = false
   longitudinalStat.value          = null
   closeMeasurePopup()
-}
-
-// ─────────────────────────────────────────────────────────────
-// 垫层点云管理
-// ─────────────────────────────────────────────────────────────
-const VIEW_MODE_CLOUD_URL = {
-  data:     null,
-  current:  'https://yn-rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
-  previous: 'https://yn-rustfs.wh-ge.com/yunnan-public/X21K0020K0218011260126_路面/metadata.json',
-  analysis: null,
-}
-
-const onViewModeClick = (mode) => {
-  activeViewMode.value = mode
-
-  if (mode === 'data') {
-    const url = PROCESS_CLOUD_URL[selectedProcess.value]
-    if (url) loadPointCloud(url)
-    return
-  }
-
-  const url = VIEW_MODE_CLOUD_URL[mode]
-  if (url) {
-    loadPointCloud(url)
-    eyeVisible.value[mode] = true
-  }
-
-  if (mode === 'analysis') {
-    // 预留：触发指标层展示
-  }
-}
-
-const toggleEyeVisible = (mode) => {
-  eyeVisible.value[mode] = !eyeVisible.value[mode]
-  if (currentPointCloud) {
-    currentPointCloud.visible = eyeVisible.value[mode]
-  }
-}
-
-const unloadDianCengAll = () => {
-  // 点云现在统一通过 currentPointCloud 管理，无需单独卸载
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1199,18 +1655,18 @@ const stopLruCleanup = () => {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 点云加载 / 卸载
+// 点云加载 / 卸载（道路模式，单点云）
 // ─────────────────────────────────────────────────────────────
 const loadPointCloud = (url, onReady) => {
   if (!viewer || !url) return
 
   const isSwitch = !!currentPointCloud
   if (isSwitch) saveCameraState()
-
   if (currentPointCloud) unloadPointCloud()
 
   Potree.loadPointCloud(url, pointCloudName.value, async e => {
     currentPointCloud = e.pointcloud
+    currentPointCloudUrl = url
     viewer.scene.addPointCloud(currentPointCloud)
     const mat = currentPointCloud.material
     mat.size = 1
@@ -1248,6 +1704,87 @@ const unloadPointCloud = () => {
 
   if (shapeNode) { viewer.scene.scene.remove(shapeNode); shapeNode = null }
   currentPointCloud = null
+  currentPointCloudUrl = null
+}
+
+// ─────────────────────────────────────────────────────────────
+// 非道路模式：Tab 状态与点云加载（由 PAGE_TYPE_CONFIG 统一驱动）
+// ─────────────────────────────────────────────────────────────
+const activeCustomTab = ref('')     // 当前激活的 tab key
+const customLoading   = ref(false)
+
+// 已加载的点云记录，便于精确卸载
+let _customPCs = []   // { key: string, pc: PointCloud }
+
+/**
+ * 卸载全部非道路模式点云（不调用 clearAllLayers，不影响道路图层）
+ */
+const _unloadCustomClouds = () => {
+  if (!viewer) return
+  for (const { pc } of _customPCs) {
+    if (pc.material) pc.material.dispose()
+    viewer.scene.scenePointCloud.remove(pc)
+    const idx = viewer.scene.pointclouds.indexOf(pc)
+    if (idx !== -1) viewer.scene.pointclouds.splice(idx, 1)
+  }
+  _customPCs = []
+  flushBinCache()
+  if (viewer) viewer.setPointBudget(POINT_BUDGET)
+}
+
+/**
+ * 加载单个点云（固定像素尺寸，无大方块）
+ * @param {string}  url - cloud.js 地址
+ * @param {string}  key - 追踪用 key
+ * @param {boolean} fit - 是否执行 fitToScreen
+ */
+const _loadOneCustomCloud = (url, key, fit = false) => {
+  return new Promise((resolve) => {
+    Potree.loadPointCloud(url, `custom_${key}_${Date.now()}`, e => {
+      if (!viewer) { resolve(); return }
+      const pc  = e.pointcloud
+      const mat = pc.material
+      // ── 固定像素大小，禁用自适应大方块 ──
+      mat.size          = 1                           // 每点 1 像素
+      mat.pointSizeType = Potree.PointSizeType.FIXED  // 固定尺寸，不随视距放大
+      viewer.scene.addPointCloud(pc)
+      _customPCs.push({ key, pc })
+      if (fit) viewer.fitToScreen()
+      resolve(pc)
+    })
+  })
+}
+
+/**
+ * 切换 Tab：卸载旧点云 → 按配置加载新点云
+ * urls 一项 → 单云；多项 → 并行加载（首项 fit，其余静默追加）
+ */
+const switchCustomTab = async (tabKey) => {
+  if (!viewer || customLoading.value) return
+  const config = currentConfig.value
+  if (!config) return
+  const tabCfg = config.tabs.find(t => t.key === tabKey)
+  if (!tabCfg) return
+
+  activeCustomTab.value = tabKey
+  customLoading.value   = true
+  _unloadCustomClouds()
+
+  // 多点云时按数量平分 budget，保底 200K
+  const budget = Math.max(Math.floor(POINT_BUDGET / tabCfg.urls.length), 200_000)
+  viewer.setPointBudget(budget)
+
+  try {
+    await Promise.all(
+      tabCfg.urls.map((url, idx) => _loadOneCustomCloud(url, `${tabKey}_${idx}`, idx === 0))
+    )
+  } catch (err) {
+    console.error('[switchCustomTab]', err)
+    ElMessage.error('点云加载失败')
+  } finally {
+    customLoading.value = false
+    startLruCleanup()
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1275,16 +1812,55 @@ onMounted(async () => {
   }
   document.addEventListener('visibilitychange', _visibilityHandler)
 
-  await getMountedData()
-  // loadPointCloud()
+  if (isFoundationMode.value) {
+    // 风机基础先获取路径和工序下拉数据，用户选择工序后才加载点云
+    await getFoundationMountedData()
+    foundationPath.value = null
+    foundationProcess.value = null
+    foundationIndicator.value = null
+  } else if (isCustomMode.value && currentConfig.value) {
+    // 非道路模式：按配置加载默认 Tab
+    await switchCustomTab(currentConfig.value.defaultTab)
+  } else {
+    // 道路模式：拉取路段详情驱动下拉框
+    await getMountedData()
+  }
 })
+
+watch(
+  () => [route.fullPath, currentPageType.value],
+  async () => {
+    if (!viewer) return
+    resetSceneForNavigation()
+
+    if (isFoundationMode.value) {
+      // 风机基础刷新路径和工序下拉框，不在页面跳转时自动加载点云
+      await getFoundationMountedData()
+      return
+    }
+    if (isCustomMode.value && currentConfig.value) {
+      await switchCustomTab(currentConfig.value.defaultTab)
+    } else {
+      await getMountedData()
+    }
+  },
+  { flush: 'post' },
+)
 
 onUnmounted(() => {
   clearAllLayers()
   stopZoneTagTracking()
   stopMeasurePopupTracking()
   stopLruCleanup()
-  if (currentPointCloud) unloadPointCloud()
+
+  if (isFoundationMode.value) {
+    unloadPointCloud()
+  } else if (isCustomMode.value) {
+    _unloadCustomClouds()
+  } else if (currentPointCloud) {
+    unloadPointCloud()
+  }
+
   if (_visibilityHandler) {
     document.removeEventListener('visibilitychange', _visibilityHandler)
     _visibilityHandler = null
@@ -1322,6 +1898,7 @@ onUnmounted(() => {
   background-color: rgba(255, 255, 255, 0.8) !important;
 }
 
+/* ── 顶部下拉框栏 ────────────────────────────────────────── */
 .select-btn {
   position: absolute;
   top: 75px;
@@ -1350,6 +1927,61 @@ onUnmounted(() => {
 .select-btn :deep(.el-input__inner::placeholder) { color: #999; }
 .select-btn :deep(.el-select__caret) { color: #666; }
 
+/* ── 非道路模式 Tab 栏（风机基础 / 吊装平台 / 升压站通用）── */
+.custom-tab-bar {
+  position: absolute;
+  top: 75px;
+  left: 16px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(6px);
+}
+
+.custom-tab {
+  padding: 6px 20px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #555;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+  white-space: nowrap;
+  line-height: 1.5;
+}
+.custom-tab:hover {
+  background: rgba(38, 111, 255, 0.10);
+  color: #266fff;
+}
+.custom-tab--active {
+  background: rgba(38, 111, 255, 0.18);
+  color: #266fff;
+  font-weight: 600;
+}
+
+/* ── 点云加载提示 ─────────────────────────────────────────── */
+.custom-loading {
+  position: absolute;
+  top: 120px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1000;
+  padding: 6px 18px;
+  background: rgba(15, 23, 42, 0.75);
+  border-radius: 20px;
+  color: #e2e8f0;
+  font-size: 13px;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
 /* ── 图例浮层 ─────────────────────────────────────────────── */
 .center-line-legend {
   position: absolute;
@@ -1371,7 +2003,7 @@ onUnmounted(() => {
   color: #fff;
   margin-bottom: 10px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255,255,255,0.15);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 .legend-item {
   display: flex;
@@ -1392,12 +2024,12 @@ onUnmounted(() => {
   height: 14px;
   border-radius: 3px;
   flex-shrink: 0;
-  border: 1px solid rgba(255,255,255,0.25);
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 .legend-stat {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid rgba(255,255,255,0.15);
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1408,7 +2040,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
 }
-.stat-label { color: rgba(255,255,255,0.55); }
+.stat-label { color: rgba(255, 255, 255, 0.55); }
 .stat-val   { font-weight: 500; color: #fff; }
 
 /* ── 视图模式按钮栏 ───────────────────────────────────────── */
@@ -1421,7 +2053,6 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.7);
   height: 36px;
 }
-
 .view-btn {
   display: flex;
   align-items: center;
@@ -1437,18 +2068,8 @@ onUnmounted(() => {
   transition: background 0.15s, color 0.15s;
   line-height: 1.4;
 }
-
-.view-btn:hover {
-  background: rgba(38, 111, 255, 0.12);
-  color: #266fff;
-}
-
-.view-btn--active {
-  background: rgba(38, 111, 255, 0.18);
-  color: #266fff;
-  font-weight: 600;
-}
-
+.view-btn:hover       { background: rgba(38, 111, 255, 0.12); color: #266fff; }
+.view-btn--active     { background: rgba(38, 111, 255, 0.18); color: #266fff; font-weight: 600; }
 .view-btn__eye {
   display: flex;
   align-items: center;
@@ -1460,8 +2081,5 @@ onUnmounted(() => {
   color: inherit;
   transition: opacity 0.15s;
 }
-
-.view-btn__eye:hover {
-  opacity: 0.65;
-}
+.view-btn__eye:hover { opacity: 0.65; }
 </style>

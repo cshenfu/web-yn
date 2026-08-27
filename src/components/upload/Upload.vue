@@ -16,10 +16,12 @@
           v-for="(file, idx) in multiFiles"
           :key="idx"
           class="uploaded-name"
+          @click="downloadFile(file.objectKey, file.fileName || file.name)"
         >
           <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
           {{ file.fileName || file.name }}
-          <el-icon class="remove-btn" @click="handleRemoveMulti(idx)"><Close /></el-icon>
+          <!-- 移除按钮加 .stop -->
+          <el-icon class="remove-btn" @click.stop="handleRemoveMulti(idx)"><Close /></el-icon>
         </div>
 
         <div v-if="uploading && showProgress" class="upload-progress">
@@ -49,6 +51,12 @@
     </template>
 
     <!-- 单文件模式（原有逻辑） -->
+
+
+
+
+
+
     <template v-else>
       <div class="uploader-row">
         <el-button
@@ -64,10 +72,11 @@
           {{ buttonText }}
         </el-button>
 
-        <span v-if="uploadedName" class="uploaded-name">
+        <span v-if="uploadedName" class="uploaded-name" @click="downloadCurrent">
           <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
           {{ uploadedName }}
-          <el-icon class="remove-btn" @click="handleRemove"><Close /></el-icon>
+          <!-- 移除按钮加 .stop -->
+          <el-icon class="remove-btn" @click.stop="handleRemove"><Close /></el-icon>
         </span>
 
         <!-- 行内错误提示（单文件模式），文件移除后在按钮右侧显示 -->
@@ -92,6 +101,8 @@ import {
   getObjectKeyByUserName,
   getObjectKeyByProjectId,
   uploadFile,
+  downloadByObjectKey,
+  getTempUrl
 } from "@/api/modules/upload";
 
 const props = defineProps({
@@ -381,6 +392,59 @@ const handleRemoveMulti = (idx) => {
   emit("remove", removed[0], idx);
   errorMsg.value = "";
   ElMessage.info("已移除文件");
+};
+
+
+// 单文件下载
+const downloadCurrent = () => {
+  const fileObj = props.modelValue;
+  console.log(fileObj)
+  if (fileObj?.filePath) {
+    downloadFile(fileObj);
+  } else {
+    ElMessage.warning('文件信息不完整，无法下载');
+  }
+};
+
+// 通用下载函数
+const downloadFile = async (fileObj) => {
+  if (!fileObj) {
+    ElMessage.warning('文件信息为空');
+    return;
+  }
+
+  // 提取 key（优先 objectKey，其次 filePath，兼容不同字段）
+  const key = fileObj.objectKey || fileObj.filePath;
+  if (!key) {
+    ElMessage.warning('未找到文件标识');
+    return;
+  }
+
+  try {
+    // 1. 获取临时下载 URL
+    const res = await getTempUrl(key);
+    // 根据你的接口返回结构，提取 URL（常见为 res.data 或 res.url）
+    const url = res?.data || res?.url;
+    if (!url) {
+      ElMessage.error('获取下载链接失败');
+      return;
+    }
+
+    // 2. 打开链接（浏览器会直接下载或预览）
+    // 方式一：新窗口打开（适用于浏览器能预览的文件如 PDF、图片）
+    window.open(url, '_blank');
+
+    // 方式二：强制下载（若同源，可使用 a 标签 download）
+    // const link = document.createElement('a');
+    // link.href = url;
+    // link.download = fileObj.fileName || fileObj.name || '下载文件';
+    // document.body.appendChild(link);
+    // link.click();
+    // document.body.removeChild(link);
+  } catch (error) {
+    console.error('获取下载链接失败', error);
+    ElMessage.error('下载文件失败，请重试');
+  }
 };
 
 defineExpose({

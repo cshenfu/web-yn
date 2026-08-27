@@ -605,6 +605,10 @@ const selectedRoad      = ref(null)
 const selectedProcess   = ref(null)
 const selectedIndicator = ref(null)
 
+// 风机基础状态
+const foundationLoading = ref(false)
+const foundationDetailData = ref(null)
+
 // 道路详情原始数据（来自 getRoadDetail 接口）
 const roadDetailData = ref(null)
 
@@ -1169,12 +1173,29 @@ const getMountedData = async () => {
   roadLoading.value = true
   try {
     const res = await projectApi.getRoadDetail(route.query.projectId)
+    console.log(res,"resresres")
     roadDetailData.value = res?.data ?? null
   } catch (err) {
     console.error('[getMountedData]', err)
     roadDetailData.value = null
   } finally {
     roadLoading.value = false
+  }
+}
+
+// 获取风机基础数据
+const getFoundationMountedData = async () => {
+  foundationLoading.value = true
+
+  try {
+    const res = await projectApi.getTurbineDetail(route.query.projectId)
+    foundationDetailData.value = res?.data ?? null
+  } catch (err) {
+    console.error('[getFoundationMountedData]', err)
+    foundationDetailData.value = null
+    ElMessage.error('获取风机基础信息失败')
+  } finally {
+    foundationLoading.value = false
   }
 }
 
@@ -1722,6 +1743,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', _visibilityHandler)
 
   if (isFoundationMode.value) {
+    await getFoundationMountedData()
     // 风机基础必须由用户选择工序后才加载点云
     foundationPath.value = null
     foundationProcess.value = null
@@ -1743,6 +1765,7 @@ watch(
 
     if (isFoundationMode.value) {
       // 风机基础只显示下拉框，不在页面跳转时自动加载点云
+      await getFoundationMountedData()
       return
     }
     if (isCustomMode.value && currentConfig.value) {

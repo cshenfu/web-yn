@@ -9,8 +9,13 @@ export async function getMockData(projectId) {
 
 
 export async function getRoadData(data) {
-    return await publicService2.post(`/admin-api/det/road/show/getRoadShowDataByProjectId`,data);
+    return await publicService2.post(`/admin-api/det/show/road/getRoadShowDataByProjectId`,data);
 }
+
+export async function getDeviceData(data) {
+    return await publicService2.post(`/admin-api/det/show/device/getDeviceShowDataByProjectId`,data);
+}
+
 
 
 // 获取数据总览
