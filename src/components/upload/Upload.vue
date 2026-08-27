@@ -16,7 +16,7 @@
           v-for="(file, idx) in multiFiles"
           :key="idx"
           class="uploaded-name"
-          @click="downloadFile(file.objectKey, file.fileName || file.name)"
+          @click="downloadFile(file)"
         >
           <el-icon style="color: #67c23a"><CircleCheckFilled /></el-icon>
           {{ file.fileName || file.name }}
@@ -488,6 +488,7 @@ defineExpose({
   padding: 4px 8px;
   border-radius: 4px;
   line-height: 1;
+  cursor: pointer;
 }
 
 .uploaded-name .el-icon:first-child {
