@@ -45,13 +45,6 @@
           />
         </el-form-item>
       </template>
-
-      <!-- <template #actions>
-        <div class="price-switch">
-          <span class="switch-label">默认价格库设计</span>
-          <el-switch v-model="useDefaultPriceLibrary" />
-        </div>
-      </template> -->
     </SearchBar>
 
     <div class="table-card">
@@ -151,6 +144,14 @@
         />
       </div>
     </div>
+
+    <PriceLibraryDialog
+      v-model="priceDialogVisible"
+      :row="currentPriceRow"
+      :project-id="currentPriceRow?.projectId || currentPriceRow?.id"
+      :user-name="userName"
+      @confirm="handlePriceConfirm"
+    />
   </div>
 </template>
 
@@ -159,31 +160,35 @@ import { ref, onMounted } from 'vue'
 import { Download } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SearchBar from '@/components/searchBar/index.vue'
+import PriceLibraryDialog from '@/components/report/PriceLibraryDialog.vue'
 import * as api from '@/api/modules/report'
 import { reportTableColumns } from './reportList'
 
 defineOptions({
-  name: 'reportGenerate'
+  name: 'reportGenerate',
 })
 
 const useDefaultPriceLibrary = ref(true)
+const priceDialogVisible = ref(false)
+const currentPriceRow = ref(null)
+const userName = sessionStorage.getItem('userName') || ''
 
 const searchParams = ref({
   manager: '',
   areaCode: [],
-  projectName: ''
+  projectName: '',
 })
 
 const pageInfo = ref({
   pageNum: 1,
   pageSize: 10,
-  total: 0
+  total: 0,
 })
 
 const managerOptions = ref([
   { label: '张三', value: '张三' },
   { label: '李四', value: '李四' },
-  { label: '王五', value: '王五' }
+  { label: '王五', value: '王五' },
 ])
 
 const areaCascaderProps = {
@@ -191,7 +196,7 @@ const areaCascaderProps = {
   value: 'regionCode',
   children: 'subList',
   checkStrictly: true,
-  emitPath: true
+  emitPath: true,
 }
 
 const areaCodeOptions = ref([
@@ -205,15 +210,15 @@ const areaCodeOptions = ref([
         subList: [
           {
             regionName: '武昌区',
-            regionCode: '420106'
+            regionCode: '420106',
           },
           {
             regionName: '洪山区',
-            regionCode: '420111'
-          }
-        ]
-      }
-    ]
+            regionCode: '420111',
+          },
+        ],
+      },
+    ],
   },
   {
     regionName: '内蒙古自治区',
@@ -221,9 +226,9 @@ const areaCodeOptions = ref([
     subList: [
       {
         regionName: '包头市',
-        regionCode: '150200'
-      }
-    ]
+        regionCode: '150200',
+      },
+    ],
   },
   {
     regionName: '甘肃省',
@@ -231,10 +236,10 @@ const areaCodeOptions = ref([
     subList: [
       {
         regionName: '酒泉市',
-        regionCode: '620900'
-      }
-    ]
-  }
+        regionCode: '620900',
+      },
+    ],
+  },
 ])
 
 const reportList = ref([])
@@ -268,7 +273,7 @@ const getReportList = async () => {
     projectName: params.projectName,
     useDefaultPriceLibrary: useDefaultPriceLibrary.value,
     pageNo: pageInfo.value.pageNum,
-    pageSize: pageInfo.value.pageSize
+    pageSize: pageInfo.value.pageSize,
   }
 
   loading.value = true
@@ -314,7 +319,13 @@ const handleCurrentChange = (page) => {
 }
 
 const handlePriceLibrary = (row) => {
-  ElMessage.info(`设置单价库：${row.projectName}`)
+  currentPriceRow.value = row
+  priceDialogVisible.value = true
+}
+
+const handlePriceConfirm = async ({ row }) => {
+  row.priceSetFlag = true
+  await getReportList()
 }
 
 const handleDownloadSettlement = (row) => {
@@ -347,20 +358,6 @@ onMounted(() => {
   background: #f5f7fb;
   box-sizing: border-box;
 }
-
-.price-switch {
-  height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  white-space: nowrap;
-}
-
-.switch-label {
-  font-size: 14px;
-  color: #303133;
-}
-
 
 .pagination-wrapper {
   margin-top: 20px;

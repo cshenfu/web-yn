@@ -113,7 +113,7 @@
                 type="primary"
                 @click="handleView(row)"
               >
-                可视化分析
+                可视化分析1
               </el-button>
               <el-button
                 v-if="row.status === 'IN_PROGRESS' || row.status === 'COMPLETED'"

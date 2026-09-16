@@ -6,8 +6,14 @@ export async function getReportList(data) {
 }
 
 // 导入价格模板Excel
-export async function putPriceExcel(data) {
-    return await publicService2.post('/admin-api/det/report/price-template/import', data);
+export async function putPriceExcel(objectKey, file) {
+    const fd = new FormData()
+  fd.append('file', file)
+
+  return await publicService2.post(
+      `/admin-api/det/fs/uploadFileToObsMultipartFile?objectKey=${encodeURIComponent(objectKey)}`,
+      fd
+  )
 }
 
 

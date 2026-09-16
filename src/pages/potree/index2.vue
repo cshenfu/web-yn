@@ -257,12 +257,21 @@
 
     <!-- 统一采样点弹框（宽度 / 厚度 / 纵断高程 / 路径偏移 / 土石方） -->
     <SurveyMeasurementPopup
-      :visible="measurePopup.visible"
+      :visible="measurePopup.visible && measurePopup.indicator !== 'rebar'"
       :x="measurePopup.x"
       :y="measurePopup.y"
       :indicator="measurePopup.indicator"
       :stats="measurePopup.stats"
       :feature="measurePopup.feature"
+      @close="closeMeasurePopup"
+    />
+
+    <!-- 钢筋捆绑弹窗 -->
+    <RebarPanel
+      :visible="measurePopup.visible && measurePopup.indicator === 'rebar'"
+      :x="measurePopup.x"
+      :y="measurePopup.y"
+      :comparison-indicator="measurePopup.stats"
       @close="closeMeasurePopup"
     />
 
@@ -279,6 +288,7 @@ import * as projectApi from '@/api/modules/project'
 import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
+import RebarPanel from '@/components/rebar-panel/index.vue'
 import {
   waitForPointCloudReady,
   buildWidthMeasures,
@@ -303,6 +313,7 @@ import {
   disposeFoundationDimensionMeshes,
 } from '@/utils/potreeFoundationDimensionUtils.js'
 import foundationMockResponse from './foundationMockData.js'
+import foundationRebarMockResponse from './foundationRebarMockData.js'
 import foundationThicknessMockResponse from './foundationThicknessMockData.js'
 import {
   buildCenterLines,
@@ -313,6 +324,15 @@ import {
   disposeLongitudinalElevationLines,
   hitTestLongitudinalElevationPoints,
 } from '@/utils/potreeLongitudinglElevationUtils.js'
+import {
+  buildRebarLines,
+  disposeRebarLines,
+  hitTestRebarLines,
+} from '@/utils/potreeRebarUtils.js'
+import {
+  getFoundationOperator,
+  toPotreeMetadataUrl,
+} from '@/utils/foundationRebarData.js'
 
 import { useRoute, useRouter } from 'vue-router'
 
@@ -512,11 +532,11 @@ const _buildEarthworkData = (grouped) => {
 
 // 风机基础本地模拟数据适配器：后续接口返回 fd_param 时可直接替换数据源
 const _buildFoundationData = (response) => {
-  const params = response?.data?.fd_param ?? []
-  const byCode = Object.fromEntries(params.map(item => [item.code, item]))
   return {
-    earthwork: byCode.earthwork_volume ?? null,
-    dimension: byCode.struct_dim ?? null,
+    potree:    getFoundationOperator(response, 'potree'),
+    earthwork: getFoundationOperator(response, 'earthwork_volume'),
+    dimension: getFoundationOperator(response, 'struct_dim'),
+    rebar:     getFoundationOperator(response, 'rebar'),
   }
 }
 
@@ -803,8 +823,14 @@ const foundationIndicatorOptions = [
   { label: '土石方', value: 'earthwork' },
   { label: '尺寸', value: 'dimension' },
   { label: '厚度', value: 'thickness' },
+  { label: '钢筋捆绑', value: 'rebar' },
 ]
 let foundationDimensionObjects = []
+let foundationRebarObjects = []
+let _rebarClickHandler = null
+let _rebarDownHandler = null
+let _rebarDownX = 0
+let _rebarDownY = 0
 
 // ─────────────────────────────────────────────────────────────
 // 计算属性
@@ -924,6 +950,19 @@ const clearFoundationDimensionMeshes = () => {
   closeMeasurePopup()
 }
 
+const clearFoundationRebarLines = () => {
+  const gl = viewer?.renderer?.domElement
+  if (gl) {
+    if (_rebarClickHandler) gl.removeEventListener('click', _rebarClickHandler)
+    if (_rebarDownHandler) gl.removeEventListener('mousedown', _rebarDownHandler)
+  }
+  _rebarClickHandler = null
+  _rebarDownHandler = null
+  disposeRebarLines(foundationRebarObjects, viewer)
+  foundationRebarObjects = []
+  closeMeasurePopup()
+}
+
 // ─────────────────────────────────────────────────────────────
 // 清理所有叠加层
 // ─────────────────────────────────────────────────────────────
@@ -935,6 +974,7 @@ const clearAllLayers = () => {
   clearEarthworkMeshes()
   clearLongitudinalElevation()
   clearFoundationDimensionMeshes()
+  clearFoundationRebarLines()
   closeMeasurePopup()
 }
 
@@ -1085,9 +1125,22 @@ const onFoundationProcessChange = async (val) => {
   unloadPointCloud()
   if (!val || !foundationPath.value) return
   ROAD_DATA = {}
-  foundationData.value = _buildFoundationData(foundationMockResponse)
+  const foundationResponse = {
+    ...foundationMockResponse,
+    data: {
+      ...foundationMockResponse?.data,
+      fd_param: [
+        ...(foundationMockResponse?.data?.fd_param ?? [])
+          .filter(item => !['potree', 'rebar'].includes(item?.code)),
+        ...(foundationRebarMockResponse?.data?.fd_param ?? []),
+      ],
+    },
+  }
+  foundationData.value = _buildFoundationData(foundationResponse)
   ROAD_DATA.thickness = _buildFoundationThicknessData(foundationThicknessMockResponse)
-  loadPointCloud(FOUNDATION_POINT_CLOUD_URL)
+  loadPointCloud(
+    toPotreeMetadataUrl(foundationData.value.potree) ?? FOUNDATION_POINT_CLOUD_URL,
+  )
 }
 
 // 根据当前对比指标切换对应点云；同一地址不重复加载
@@ -1102,6 +1155,54 @@ const ensureFoundationPointCloud = (url, onReady) => {
     if (token !== foundationCloudSwitchToken) return
     onReady?.()
   })
+}
+
+const loadFoundationRebarLines = (entry) => {
+  if (!viewer || !entry?.geometry?.length) return
+
+  foundationRebarObjects = buildRebarLines(entry.geometry, viewer, {
+    color: '#20E06A',
+    opacity: 1,
+  })
+  if (!foundationRebarObjects.length) return
+
+  const gl = viewer.renderer.domElement
+  _rebarDownHandler = (event) => {
+    _rebarDownX = event.clientX
+    _rebarDownY = event.clientY
+  }
+  _rebarClickHandler = (event) => {
+    const dx = event.clientX - _rebarDownX
+    const dy = event.clientY - _rebarDownY
+    if (Math.hypot(dx, dy) > 5) return
+
+    const rect = gl.getBoundingClientRect()
+    const hit = hitTestRebarLines(
+      foundationRebarObjects,
+      viewer,
+      event.clientX,
+      event.clientY,
+      rect,
+    )
+
+    if (!hit) {
+      closeMeasurePopup()
+      return
+    }
+
+    measurePopup.value = {
+      visible: true,
+      x: event.clientX,
+      y: event.clientY,
+      indicator: 'rebar',
+      stats: entry.comparisonIndicators ?? null,
+      feature: { properties: hit.properties },
+    }
+    startMeasurePopupTracking(hit.center)
+  }
+
+  gl.addEventListener('mousedown', _rebarDownHandler)
+  gl.addEventListener('click', _rebarClickHandler)
 }
 
 const onFoundationIndicatorChange = (val) => {
@@ -1162,6 +1263,18 @@ const onFoundationIndicatorChange = (val) => {
     if (!geoData) return
     ensureFoundationPointCloud(FOUNDATION_THICKNESS_POINT_CLOUD_URL, () => {
       loadThicknessSpheres(geoData.geojson)
+    })
+    return
+  }
+  if (val === 'rebar') {
+    const entry = foundationData.value.rebar
+    if (!entry?.geometry?.length) return
+
+    const rebarPointCloudUrl =
+      toPotreeMetadataUrl(foundationData.value.potree) ?? FOUNDATION_POINT_CLOUD_URL
+
+    ensureFoundationPointCloud(rebarPointCloudUrl, () => {
+      loadFoundationRebarLines(entry)
     })
   }
 }
