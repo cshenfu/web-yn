@@ -2,12 +2,12 @@ export const reportTableColumns = [
     {
       prop: 'projectName',
       label: '项目名称',
-      minWidth: 200
+      width: 210
     },
     {
-      prop: 'location',
+      prop: 'address',
       label: '位置',
-      minWidth: 160
+      width: 210
     },
     {
       prop: 'manager',
@@ -39,7 +39,7 @@ export const reportTableColumns = [
     },
     {
       label: '操作',
-      width: 140,
+      // width: 170,
       fixed: 'right',
       slot: 'action'
     }

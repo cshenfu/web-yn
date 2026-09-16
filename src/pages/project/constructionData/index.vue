@@ -61,7 +61,12 @@
                 </span>
 
                 <!-- 文件路径 -->
-                <span class="data-path" :title="getState(item.key).path">
+                <span
+                  class="data-path"
+                  :class="{ clickable: getState(item.key).hasData }"
+                  :title="getState(item.key).path"
+                  @click="getState(item.key).hasData && openFileManager(item)"
+                >
                   {{ getState(item.key).path || '—' }}
                 </span>
 
@@ -111,6 +116,17 @@
       style="display: none"
       @change="handleFileChange"
     />
+
+    <FileManagerDialog
+      ref="fileDialogRef"
+      v-model="fileDialogVisible"
+      :project-id="projectId"
+      :item="fileDialogItem"
+      :uploading="fileDialogUploadState.uploading"
+      :upload-progress="fileDialogUploadState.progress"
+      @upload="triggerUpload"
+      @refresh="handleFileDialogRefresh"
+    />
   </div>
 </template>
 
@@ -127,7 +143,12 @@ import {
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import TdMap from '@/pages/tdMap/index.vue'
-import { getFileList, getKeyUrl, saveBigFile } from '@/api/modules/project'
+import FileManagerDialog from './components/FileManagerDialog.vue'
+import {
+  getFileList,
+  getKeyUrl,
+  saveBigFile
+} from '@/api/modules/project'
 
 defineOptions({ name: 'constructionData' })
 
@@ -139,6 +160,10 @@ const projectName = route.query.projectName || '项目'
 const isCollapsed = ref(false)
 const activeTab   = ref('raw')
 const toggleCollapse = () => { isCollapsed.value = !isCollapsed.value }
+
+const fileDialogVisible = ref(false)
+const fileDialogItem = ref(null)
+const fileDialogRef = ref(null)
 
 // ============ 配置驱动 ============
 const tabList = Object.freeze([
@@ -249,6 +274,20 @@ const loadItem = async (key, force = false) => {
 
 const handleRefresh = (key) => loadItem(key, true)
 
+const fileDialogUploadState = computed(() => {
+  const item = fileDialogItem.value
+  return item ? getState(item.key) : { uploading: false, progress: 0 }
+})
+
+const openFileManager = (item) => {
+  fileDialogItem.value = item
+  fileDialogVisible.value = true
+}
+
+const handleFileDialogRefresh = () => {
+  if (fileDialogItem.value) loadItem(fileDialogItem.value.key, true)
+}
+
 const loadCurrentTab = () => {
   currentGroups.value.forEach(group => {
     group.items.forEach(item => loadItem(item.key))
@@ -325,7 +364,10 @@ const handleFileChange = async (e) => {
     state.count   = Math.max(state.count + 1, 1)
 
     ElMessage.success('上传成功')
-    loadItem(item.key, true)
+    await loadItem(item.key, true)
+    if (fileDialogVisible.value && fileDialogItem.value?.key === item.key) {
+      await fileDialogRef.value?.refresh()
+    }
   } catch (err) {
     ElMessage.error(err?.message || '上传失败，请稍后重试')
   } finally {
@@ -589,6 +631,13 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.data-path.clickable {
+  color: #2776ff;
+  cursor: pointer;
+}
+.data-path.clickable:hover {
+  text-decoration: underline;
+}
 
 .data-info {
   font-size: 13px;
@@ -649,5 +698,57 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
 @keyframes spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
+}
+
+.file-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.file-summary {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #606266;
+  font-size: 13px;
+}
+
+.folder-path {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #303133;
+}
+
+.dialog-refresh-icon {
+  color: #c0c4cc;
+  cursor: pointer;
+}
+.dialog-refresh-icon:hover {
+  color: #2776ff;
+}
+
+.dialog-upload-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #2776ff;
+  border-radius: 4px;
+  background: #fff;
+  color: #2776ff;
+  cursor: pointer;
+}
+.dialog-upload-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.file-manager-table {
+  width: 100%;
 }
 </style>

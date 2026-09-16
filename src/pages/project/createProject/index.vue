@@ -100,7 +100,7 @@
               />
             </el-form-item>
 
-            <el-form-item label="项目状态" required>
+           <el-form-item label="项目状态" required>
               <div class="status-time-row">
                 <el-form-item prop="status">
                   <el-select
@@ -137,6 +137,68 @@
               />
             </el-form-item>
 
+             <!-- 参建单位 -->
+             <el-form-item label="参建单位">
+               <div class="participating-unit-editor">
+                 <el-table
+                   :data="formData.participatingUnits"
+                   border
+                   class="participating-unit-table"
+                 >
+                   <el-table-column label="单位名称" min-width="150">
+                     <template #default="{ row }">
+                       <el-input
+                         v-model="row.unitName"
+                         placeholder="请输入单位名称"
+                         maxlength="100"
+                       />
+                     </template>
+                   </el-table-column>
+                   <el-table-column label="承担工作范围" min-width="180">
+                     <template #default="{ row }">
+                       <el-input
+                         v-model="row.workScope"
+                         placeholder="请输入承担工作范围"
+                         maxlength="200"
+                       />
+                     </template>
+                   </el-table-column>
+                   <el-table-column label="备注" min-width="140">
+                     <template #default="{ row }">
+                       <el-input
+                         v-model="row.remark"
+                         placeholder="请输入备注"
+                         maxlength="200"
+                       />
+                     </template>
+                   </el-table-column>
+                   <el-table-column width="52" align="center">
+                     <template #default="scope">
+                       <el-button
+                         v-if="scope.$index > 0"
+                         link
+                         class="remove-unit-btn"
+                         aria-label="删除参建单位"
+                         @click="removeParticipatingUnit(scope.$index)"
+                       >
+                         <span class="remove-unit-icon">−</span>
+                       </el-button>
+                     </template>
+                   </el-table-column>
+                 </el-table>
+
+                 <el-button
+                   link
+                   type="primary"
+                   class="add-unit-btn"
+                   @click="addParticipatingUnit"
+                 >
+                   <el-icon><Plus /></el-icon>
+                   添加行
+                 </el-button>
+               </div>
+             </el-form-item>
+
             <div class="form-actions">
               <el-button @click="handleCancel">取消</el-button>
               <el-button type="primary" :loading="saving" @click="handleSave">
@@ -154,7 +216,7 @@
 import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
 import TdMap from '@/pages/tdMap/index.vue'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
@@ -209,6 +271,9 @@ const formData = reactive({
   status:            '',
   projectDate:       '',
   description:       '',
+  participatingUnits: [
+    { unitName: '', workScope: '', remark: '' },
+  ],
 
   // 解析后数据（地图展示用）
   areaRangeParsedData:    null,
@@ -286,6 +351,25 @@ const thinningCoordinate = (pointList) => {
 const toggleCollapse  = () => { isCollapsed.value = !isCollapsed.value }
 const goProjectManage = () => router.push('/projectManage')
 const handleCancel    = () => router.push('/projectManage')
+
+const createParticipatingUnit = () => ({
+  unitName: '',
+  workScope: '',
+  remark: '',
+})
+
+const addParticipatingUnit = () => {
+  const lastUnit = formData.participatingUnits[formData.participatingUnits.length - 1]
+  if (!lastUnit.unitName.trim() || !lastUnit.workScope.trim()) {
+    ElMessage.warning('请先填写上一行的单位名称和承担工作范围')
+    return
+  }
+  formData.participatingUnits.push(createParticipatingUnit())
+}
+
+const removeParticipatingUnit = (index) => {
+  if (index > 0) formData.participatingUnits.splice(index, 1)
+}
 
 // ─── 上传回调 ──────────────────────────────────────────────
 
@@ -470,6 +554,15 @@ const getProjectDetail = async () => {
     formData.status = data.status || ''
     formData.projectDate = statusDate || ''
     formData.description = data.description || ''
+    formData.participatingUnits = (
+      data.buildUnit?.length
+        ? data.buildUnit
+        : [createParticipatingUnit()]
+    ).map(unit => ({
+      unitName: unit.unitName || unit.name || '',
+      workScope: unit.workScope || unit.scope || '',
+      remark: unit.remark || '',
+    }))
     formData.projectLocalPath = data.projectLocalPath || ''
     formData.address = data.address || ''
     formData.longitude = data.longitude
@@ -581,7 +674,14 @@ const buildPayload = () => {
     projectDate:  formData.projectDate  || '',
     files,
     areaContent: areaContent.value,
-    fjContent:   fjContent.value
+    fjContent:   fjContent.value,
+    buildUnit: formData.participatingUnits
+      .filter(unit => unit.unitName.trim() && unit.workScope.trim())
+      .map(unit => ({
+        unitName: unit.unitName.trim(),
+        workScope: unit.workScope.trim(),
+        remark: unit.remark.trim(),
+      })),
   }
 }
 
@@ -589,6 +689,15 @@ const buildPayload = () => {
  * 保存项目
  */
 const handleSave = async () => {
+  const hasIncompleteBuildUnit = formData.participatingUnits.some(unit => {
+    const hasAnyValue = unit.unitName.trim() || unit.workScope.trim() || unit.remark.trim()
+    return hasAnyValue && (!unit.unitName.trim() || !unit.workScope.trim())
+  })
+  if (hasIncompleteBuildUnit) {
+    ElMessage.warning('请完整填写参建单位的单位名称和承担工作范围')
+    return
+  }
+
   try {
     await formRef.value.validate()
   } catch {
@@ -703,12 +812,62 @@ onMounted(async () => {
 
 .form-wrapper {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   width: 72%;
   max-width: 620px;
   min-width: 460px;
   margin: 0 auto;
   padding: 36px 0 24px;
+}
+
+.participating-unit-editor {
+  width: 100%;
+}
+
+.participating-unit-table {
+  width: 100%;
+}
+
+.participating-unit-table :deep(.el-table__cell) {
+  padding: 8px 6px;
+}
+
+.participating-unit-table :deep(.cell) {
+  padding: 0 6px;
+}
+
+.participating-unit-table :deep(.el-input__wrapper) {
+  box-shadow: none;
+}
+
+.add-unit-btn {
+  display: flex;
+  margin: 12px 0 0 auto;
+}
+
+.remove-unit-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: #b8b8b8;
+  font-size: 20px;
+  line-height: 22px;
+}
+
+.remove-unit-btn:hover {
+  color: #409eff;
+}
+
+.remove-unit-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 13px;
 }
 
 .form-title {

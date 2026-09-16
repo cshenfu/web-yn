@@ -1,0 +1,235 @@
+<template>
+  <el-dialog
+    :model-value="modelValue"
+    title="文件管理"
+    width="82%"
+    top="12vh"
+    destroy-on-close
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <div class="file-dialog-toolbar">
+      <div class="file-summary">
+        <span class="folder-path" :title="folderPath">
+          {{ folderPath || '—' }}
+        </span>
+        <span>共{{ fileList.length }}个文件</span>
+        <span>总大小{{ totalSize }}</span>
+        <el-icon
+          class="dialog-refresh-icon"
+          :class="{ spinning: loading }"
+          title="刷新"
+          @click="loadFiles"
+        >
+          <Refresh />
+        </el-icon>
+      </div>
+
+      <button
+        class="dialog-upload-btn"
+        :disabled="loading || uploading"
+        @click="emit('upload', item)"
+      >
+        {{ uploading ? `${uploadProgress}%` : '上传数据' }}
+      </button>
+    </div>
+
+    <el-table v-loading="loading" :data="fileList" border class="file-manager-table">
+      <el-table-column label="文件名称" prop="fileName" min-width="260" />
+      <el-table-column label="创建时间" min-width="180">
+        <template #default="{ row }">
+          {{ formatFileDate(row.createTime) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="文件大小" min-width="140">
+        <template #default="{ row }">
+          {{ formatFileSize(row.fileSize ?? row.size) }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="120" align="center">
+        <template #default="{ row }">
+          <el-button
+            link
+            type="danger"
+            :loading="deletingFileId === row.id"
+            @click="handleDelete(row)"
+          >
+            删除
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </el-dialog>
+</template>
+
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh } from '@element-plus/icons-vue'
+import { getFileList, deletBigFile } from '@/api/modules/project'
+
+const props = defineProps({
+  modelValue: { type: Boolean, default: false },
+  projectId: { type: [String, Number], required: true },
+  item: { type: Object, default: null },
+  uploading: { type: Boolean, default: false },
+  uploadProgress: { type: Number, default: 0 }
+})
+
+const emit = defineEmits(['update:modelValue', 'upload'])
+
+const loading = ref(false)
+const fileList = ref([])
+const deletingFileId = ref(null)
+
+const folderPath = computed(() => {
+  const filePath = fileList.value[0]?.filePath || ''
+  const index = filePath.lastIndexOf('/')
+  return index > 0 ? filePath.slice(0, index + 1) : filePath
+})
+
+const formatFileDate = (value) => {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  const pad = (number) => String(number).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+const formatFileSize = (value) => {
+  if (value === null || value === undefined || value === '') return '-'
+  if (typeof value === 'string') return value
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
+  if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`
+  return `${(value / 1024 / 1024 / 1024).toFixed(2)} GB`
+}
+
+const totalSize = computed(() => {
+  const total = fileList.value.reduce((sum, file) => {
+    const size = Number(file.fileSize ?? file.size)
+    return Number.isFinite(size) ? sum + size : sum
+  }, 0)
+  return total ? formatFileSize(total) : '暂无数据'
+})
+
+const loadFiles = async () => {
+  if (!props.item || loading.value) return
+  loading.value = true
+  try {
+    const res = await getFileList({
+      projectId: props.projectId,
+      type: props.item.type
+    })
+    if (res.code === 200) {
+      fileList.value = Array.isArray(res.data) ? res.data : []
+    } else {
+      ElMessage.error(res.msg || '获取文件列表失败')
+    }
+  } catch (error) {
+    ElMessage.error(error?.message || '获取文件列表失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleDelete = async (file) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定删除文件“${file.fileName}”吗？`,
+      '删除确认',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+
+  deletingFileId.value = file.id
+  try {
+    const res = await deletBigFile(file.id)
+    if (res.code !== 200) {
+      ElMessage.error(res.msg || '删除文件失败')
+      return
+    }
+    ElMessage.success('删除成功')
+    await loadFiles()
+    emit('refresh')
+  } catch (error) {
+    ElMessage.error(error?.message || '删除文件失败')
+  } finally {
+    deletingFileId.value = null
+  }
+}
+
+watch(
+  () => [props.modelValue, props.item?.key, props.item?.type],
+  ([visible]) => {
+    if (visible) loadFiles()
+  },
+  { immediate: true }
+)
+
+defineExpose({ refresh: loadFiles })
+</script>
+
+<style scoped>
+.file-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.file-summary {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #606266;
+  font-size: 13px;
+}
+
+.folder-path {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #303133;
+}
+
+.dialog-refresh-icon {
+  color: #c0c4cc;
+  cursor: pointer;
+}
+.dialog-refresh-icon:hover {
+  color: #2776ff;
+}
+.dialog-refresh-icon.spinning {
+  animation: spin 1s linear infinite;
+}
+
+.dialog-upload-btn {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #2776ff;
+  border-radius: 4px;
+  background: #fff;
+  color: #2776ff;
+  cursor: pointer;
+}
+.dialog-upload-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.file-manager-table {
+  width: 100%;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+</style>
