@@ -86,7 +86,7 @@
   import { WarningFilled } from '@element-plus/icons-vue'
   import OmniUploader from '@/components/upload/Upload.vue'
   import { putPriceExcel } from '@/api/modules/report'
-  import { validatePriceLibraryFile } from './priceLibraryValidation'
+  import { validatePriceLibraryFile } from './PriceLibraryValidation'
   
   const props = defineProps({
     modelValue: {
