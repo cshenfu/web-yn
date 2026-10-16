@@ -312,9 +312,9 @@ const triggerUpload = (item) => {
 }
 
 // ============ 上传文件校验 ============
-// 原始地貌点云：文件名第 14、15 位（0 基 substring(13,15)）为 '00' 时，
-// 只允许上传 1 个 .las 文件，绝不允许一次选多个。
-const SINGLE_LAS_UPLOAD_KEY = 'raw.terrain.pointCloud'
+// 通用规则：只要文件名 nameWithoutExt.substring(13, 15) === '00'，
+// 就只允许上传 1 个 .las 文件，绝不允许一次选多个。
+// 其余情况：2 个同名不同扩展名的文件。
 
 /** 等价于 Java: nameWithoutExt.substring(13, 15) */
 const getProcessCode = (fileName) => {
@@ -326,11 +326,11 @@ const getProcessCode = (fileName) => {
  * 校验待上传文件
  * @returns {{ ok: boolean, message?: string, baseName?: string }}
  */
-const validateFiles = (item, files) => {
+const validateFiles = (files) => {
   // ★ 只要任意一个文件的 processCode === '00'，就走单文件规则
   const hasProcessCode00 = files.some(f => getProcessCode(f.name) === '00')
 
-  if (item.key === SINGLE_LAS_UPLOAD_KEY && hasProcessCode00) {
+  if (hasProcessCode00) {
     // 00 场景：必须是单个 .las，多选一律拒绝
     if (files.length > 1) {
       return { ok: false, message: '该数据（processCode=00）仅支持上传单个文件，请勿多选' }
@@ -363,7 +363,7 @@ const handleFileChange = async (e) => {
   if (!item || !files.length) return
 
   // ★ 前置校验
-  const { ok, message, baseName } = validateFiles(item, files)
+  const { ok, message, baseName } = validateFiles(files)
   if (!ok) {
     ElMessage.error(message)
     return
@@ -378,7 +378,7 @@ const handleFileChange = async (e) => {
     if (credRes.code !== 200) throw new Error('获取上传凭证失败')
     const creds = credRes.data
 
-    // ★ 两个文件顺序上传，避免并发分片互相干扰（单文件场景天然只有一个）
+    // ★ 顺序上传，避免并发分片互相干扰（单文件场景天然只有一个）
     for (let i = 0; i < files.length; i++) {
       await uploadToRustfs(creds, files[i], (pct) => {
         state.progress = Math.round((i * 100 + pct) / files.length)
