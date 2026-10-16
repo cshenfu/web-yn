@@ -84,7 +84,7 @@
 
                 <!-- 上传按钮 -->
                 <button
-                v-if="item.key != 'progress.platform.pointCloud'"
+                  v-if="item.key != 'progress.platform.pointCloud'"
                   class="upload-btn"
                   :class="{ uploading: getState(item.key).uploading }"
                   :disabled="getState(item.key).uploading || getState(item.key).loading"
@@ -311,29 +311,65 @@ const triggerUpload = (item) => {
   fileInputRef.value.click()
 }
 
-// handleFileChange 里的上传部分，改为两个文件并行上传
+// ============ 上传文件校验 ============
+// 原始地貌点云：文件名第 14、15 位（0 基 substring(13,15)）为 '00' 时，
+// 只允许上传 1 个 .las 文件，绝不允许一次选多个。
+const SINGLE_LAS_UPLOAD_KEY = 'raw.terrain.pointCloud'
+
+/** 等价于 Java: nameWithoutExt.substring(13, 15) */
+const getProcessCode = (fileName) => {
+  const nameWithoutExt = fileName.replace(/\.[^.]+$/, '')
+  return nameWithoutExt.substring(13, 15)
+}
+
+/**
+ * 校验待上传文件
+ * @returns {{ ok: boolean, message?: string, baseName?: string }}
+ */
+const validateFiles = (item, files) => {
+  // ★ 只要任意一个文件的 processCode === '00'，就走单文件规则
+  const hasProcessCode00 = files.some(f => getProcessCode(f.name) === '00')
+
+  if (item.key === SINGLE_LAS_UPLOAD_KEY && hasProcessCode00) {
+    // 00 场景：必须是单个 .las，多选一律拒绝
+    if (files.length > 1) {
+      return { ok: false, message: '该数据（processCode=00）仅支持上传单个文件，请勿多选' }
+    }
+    const ext = files[0].name.split('.').pop().toLowerCase()
+    if (ext !== 'las') {
+      return { ok: false, message: '该数据（processCode=00）仅支持上传 .las 格式文件' }
+    }
+    return { ok: true, baseName: files[0].name.replace(/\.[^.]+$/, '') }
+  }
+
+  // —— 默认：2 个同名不同扩展名的文件 ——
+  if (files.length !== 2) {
+    return { ok: false, message: '请同时选择 2 个文件（文件名相同，格式不同）' }
+  }
+  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
+  if (new Set(baseNames).size !== 1) {
+    return { ok: false, message: '2 个文件的名称必须相同，仅扩展名不同' }
+  }
+  const exts = files.map(f => f.name.split('.').pop().toLowerCase())
+  if (new Set(exts).size !== exts.length) {
+    return { ok: false, message: '2 个文件的扩展名必须各不相同' }
+  }
+  return { ok: true, baseName: baseNames[0] }
+}
+
 const handleFileChange = async (e) => {
   const files = Array.from(e.target.files)
   const item  = currentUploadItem.value
   if (!item || !files.length) return
 
-  if (files.length !== 2) {
-    ElMessage.error('请同时选择 2 个文件（文件名相同，格式不同）')
-    return
-  }
-  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
-  if (new Set(baseNames).size !== 1) {
-    ElMessage.error('2 个文件的名称必须相同，仅扩展名不同')
-    return
-  }
-  const exts = files.map(f => f.name.split('.').pop().toLowerCase())
-  if (new Set(exts).size !== exts.length) {
-    ElMessage.error('2 个文件的扩展名必须各不相同')
+  // ★ 前置校验
+  const { ok, message, baseName } = validateFiles(item, files)
+  if (!ok) {
+    ElMessage.error(message)
     return
   }
 
-  const state    = getState(item.key)
-  const baseName = baseNames[0]
+  const state = getState(item.key)
   state.uploading = true
   state.progress  = 0
 
@@ -342,10 +378,9 @@ const handleFileChange = async (e) => {
     if (credRes.code !== 200) throw new Error('获取上传凭证失败')
     const creds = credRes.data
 
-    // ★ 两个文件顺序上传，避免并发分片互相干扰
+    // ★ 两个文件顺序上传，避免并发分片互相干扰（单文件场景天然只有一个）
     for (let i = 0; i < files.length; i++) {
       await uploadToRustfs(creds, files[i], (pct) => {
-        // 第 i 个文件占总进度的 1/n，整体进度 = 前几个已完成 + 当前文件进度
         state.progress = Math.round((i * 100 + pct) / files.length)
       })
     }
@@ -386,8 +421,6 @@ const handleFileChange = async (e) => {
  *     → Bucket = 'data'
  *     → Key    = 'user/huadian/demo_project/origin/las/filename.las'
  */
-// ============ 上传逻辑 ============
-
 const uploadToRustfs = (creds, file, onProgress) => {
   const parts     = creds.dir.replace(/^\//, '').split('/')
   const bucket    = 'yunnan'
@@ -402,8 +435,8 @@ const uploadToRustfs = (creds, file, onProgress) => {
       secretAccessKey: creds.secretKey,
     },
     forcePathStyle: true,
-    requestChecksumCalculation: 'WHEN_REQUIRED',  // ← 加这行
-    responseChecksumValidation: 'WHEN_REQUIRED',  // ← 加这行
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
   })
 
   const upload = new Upload({
@@ -414,9 +447,9 @@ const uploadToRustfs = (creds, file, onProgress) => {
       Body:        file,
       ContentType: file.type || 'application/octet-stream',
     },
-    queueSize:         3,               // ★ 并发分片数：从 4 提高到 8
-    partSize:          10 * 1024 * 1024, // ★ 分片大小：从 20MB 降到 5MB，浏览器最优
-    leavePartsOnError: false,           // false = 失败时自动清理已上传分片
+    queueSize:         3,
+    partSize:          10 * 1024 * 1024,
+    leavePartsOnError: false,
   })
 
   upload.on('httpUploadProgress', ({ loaded, total }) => {
