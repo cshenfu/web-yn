@@ -142,7 +142,7 @@ const onSelect = (value) => {
   height: 32px;
   padding: 0 10px;
   border: 1px solid #E6E8EE;
-  border-radius: 6px;
+  border-radius: 3px;
   background: #fff;
   color: #1D1D1D;
   font-size: 13px;
@@ -183,7 +183,7 @@ const onSelect = (value) => {
   max-height: 280px;
   background: #fff;
   border: 1px solid #E6E8EE;
-  border-radius: 6px;
+  border-radius: 3px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
   z-index: 3100;
   display: flex;

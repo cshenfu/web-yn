@@ -91,7 +91,7 @@ const onTabClick = (nextMode) => {
   gap: 4px;
   padding: 4px 8px;
   border: 1px solid #E6E8EE;
-  border-radius: 6px;
+  border-radius: 3px;
   background: #fff;
   box-sizing: border-box;
   white-space: nowrap;
