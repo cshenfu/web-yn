@@ -167,6 +167,7 @@ const handleLogout = async () => {
 
 <style scoped>
 .page-head {
+  position: relative;
   width: 100%;
   height: var(--app-header-height, 56px);
   padding: 0 32px 0 24px;
@@ -218,20 +219,30 @@ const handleLogout = async () => {
   white-space: nowrap;
 }
 .head-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
   height: 100%;
-  margin-left: 0;
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 40px;
+  white-space: nowrap;
+  z-index: 1;
 }
 .head-menu-item {
+  box-sizing: border-box;
+  width: 4em;
   height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   color: #101010;
   font-size: 16px;
   font-weight: 400;
-  line-height: var(--app-header-height, 56px);
+  line-height: 1;
   cursor: pointer;
   position: relative;
   transition: color 0.2s;
