@@ -612,6 +612,10 @@ let _earthBgMouseDown = null
 // ── 相机视角保存 ──────────────────────────────────────────────
 let _savedCameraState = null
 
+// 上一次加载点云对应的道路标识（roadType::roadName）
+// 用于切换道路后判断是否需要恢复视角
+let _lastCloudRoadKey = null
+
 const saveCameraState = () => {
   const v = viewer?.scene?.view
   if (!v) return
@@ -631,6 +635,22 @@ const restoreCameraState = () => {
   v.pitch  = _savedCameraState.pitch
   v.radius = _savedCameraState.radius
   _savedCameraState = null
+}
+
+// 当前选择的道路标识（类型 + 路段名）
+const getCurrentRoadKey = () => {
+  if (!selectedRoadType.value || !selectedRoad.value) return null
+  return `${selectedRoadType.value}::${selectedRoad.value}`
+}
+
+// 切换道路（类型或路段）时统一处理：
+//   ① 清空叠加图层
+//   ② 保存当前视角（供同一条道路重新选工序时恢复）
+//   ③ 卸载点云
+const onRoadSwitchCleanup = () => {
+  clearAllLayers()
+  if (currentPointCloud) saveCameraState()
+  unloadPointCloud()
 }
 
 // ── 面板 ──────────────────────────────────────────────────────
@@ -1012,15 +1032,17 @@ const onRoadTypeChange = (val) => {
   selectedRoad.value      = null
   selectedProcess.value   = null
   selectedIndicator.value = null
-  clearAllLayers()
-  if (!val) unloadPointCloud()
+
+  // 切换道路类型视为切换道路：移除点云，等待重新选择工序后再加载
+  onRoadSwitchCleanup()
 }
 
 const onRoadChange = (val) => {
   selectedProcess.value   = null
   selectedIndicator.value = null
-  clearAllLayers()
-  if (!val) unloadPointCloud()
+
+  // 切换路段：移除点云；若之后选回同一条道路，可恢复视角
+  onRoadSwitchCleanup()
 }
 
 /**
@@ -1038,6 +1060,15 @@ const onProcessChange = async (val) => {
     ROAD_DATA = {}
     currentGroupedData.value = null
     return
+  }
+
+  // ── 道路标识判断 ──────────────────────────────────────────
+  // 同一条道路 → 保留切换时保存的视角（loadPointCloud 内部会 restore）
+  // 不同道路   → 丢弃旧视角，加载后 fitToScreen 初始化
+  const roadKey  = getCurrentRoadKey()
+  const sameRoad = !!roadKey && roadKey === _lastCloudRoadKey
+  if (!sameRoad) {
+    _savedCameraState = null
   }
 
   try {
@@ -1058,7 +1089,10 @@ const onProcessChange = async (val) => {
 
     // 加载点云（potree 可能出现在任意一组）
     if (potreeUrl) {
-      loadPointCloud(potreeUrl)
+      loadPointCloud(potreeUrl, () => {
+        // 加载成功后再记录，避免请求失败时污染下一次判断
+        _lastCloudRoadKey = roadKey
+      })
     } else {
       unloadPointCloud()
     }
@@ -1368,6 +1402,10 @@ const resetSceneForNavigation = () => {
   foundationData.value = null
   activeCustomTab.value = ''
   customLoading.value = false
+
+  // 清空视角标识，避免跨页面 / 跨项目误恢复
+  _lastCloudRoadKey = null
+  _savedCameraState = null
 
   // 两类点云都清理，防止组件复用时只清掉当前模式
   if (currentPointCloud) unloadPointCloud()
