@@ -135,8 +135,10 @@ onMounted(async () => {
 
 .overview-right-list {
   position: absolute;
+  left: 0;
   top: 0;
-  right: 0;
   z-index: 500;
+  width: 50%;
+  height: 100%;
 }
 </style>

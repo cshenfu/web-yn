@@ -1,98 +1,104 @@
 <template>
   <div class="project-right-list">
-    <div class="list-header">
-      <div class="title">我的项目</div>
-      <el-button
-        v-if="dataList && dataList.length > 0"
-        type="primary"
-        size="small"
-        @click="$emit('create-project')"
-      >
-        新建项目
-      </el-button>
-    </div>
+    <div class="list-wrapper">
+      <div class="list-header">
+        <div class="title">我的项目</div>
+        <el-button
+          v-if="dataList && dataList.length > 0"
+          type="primary"
+          size="small"
+          @click="$emit('create-project')"
+        >
+          新建项目
+        </el-button>
+      </div>
 
-    <div class="filter-bar">
-      <el-select
-        v-model="searchForm.status"
-        placeholder="全部状态"
-        clearable
-        size="small"
-        style="width: 96px"
-        @change="handleFilterChange"
-        @clear="handleFilterChange"
-      >
-        <el-option
-          v-for="item in statusOptions"
-          :key="item.code"
-          :label="item.desc"
-          :value="item.code"
+      <div class="filter-bar">
+        <el-select
+          v-model="searchForm.status"
+          placeholder="全部状态"
+          clearable
+          size="small"
+          class="filter-item"
+          @change="handleFilterChange"
+          @clear="handleFilterChange"
+        >
+          <el-option
+            v-for="item in statusOptions"
+            :key="item.code"
+            :label="item.desc"
+            :value="item.code"
+          />
+        </el-select>
+
+        <el-select
+          v-model="searchForm.managerId"
+          placeholder="全部负责人"
+          clearable
+          size="small"
+          class="filter-item"
+          @change="handleFilterChange"
+          @clear="handleFilterChange"
+        >
+          <el-option
+            v-for="item in managerOptions"
+            :key="item.managerId"
+            :label="item.managerName"
+            :value="item.managerId"
+          />
+        </el-select>
+
+        <el-input
+          v-model="searchForm.keyword"
+          placeholder="项目名称"
+          clearable
+          size="small"
+          class="filter-item"
+          @keyup.enter="handleFilterChange"
+          @clear="handleFilterChange"
+          @input="handleKeywordInput"
         />
-      </el-select>
+      </div>
 
-      <el-select
-        v-model="searchForm.managerId"
-        placeholder="全部负责人"
-        clearable
-        size="small"
-        style="width: 108px"
-        @change="handleFilterChange"
-        @clear="handleFilterChange"
-      >
-        <el-option
-          v-for="item in managerOptions"
-          :key="item.managerId"
-          :label="item.managerName"
-          :value="item.managerId"
-        />
-      </el-select>
+      <div v-if="dataList && dataList.length > 0" v-loading="loading" class="list-body">
+        <div
+          v-for="item in dataList"
+          :key="item.id"
+          class="project-card"
+          @click="$emit('item-click', item)"
+        >
+          <div class="card-top">
+            <span class="project-name">{{ item.projectName }}</span>
+            <span class="project-status" :class="getStatusClass(item.status)">
+              {{ item.statusDesc || getStatusText(item.status) }}
+            </span>
+          </div>
 
-      <el-input
-        v-model="searchForm.keyword"
-        placeholder="项目名称"
-        clearable
-        size="small"
-        style="width: 110px"
-        @keyup.enter="handleFilterChange"
-        @clear="handleFilterChange"
-        @input="handleKeywordInput"
-      />
-    </div>
+          <el-progress
+            :percentage="item.progress ?? 100"
+            :color="getProgressColor(item.status)"
+            :show-text="false"
+            :stroke-width="5"
+            class="card-progress"
+          />
 
-    <div v-if="dataList && dataList.length > 0" v-loading="loading" class="list-body">
-      <div
-        v-for="item in dataList"
-        :key="item.id"
-        class="project-card"
-        @click="$emit('item-click', item)"
-      >
-        <div class="card-top">
-          <span class="project-name">{{ item.projectName }}</span>
-          <span class="project-status" :class="getStatusClass(item.status)">
-            {{ item.statusDesc || getStatusText(item.status) }}
-          </span>
-        </div>
-
-        <el-progress
-          :percentage="item.progress ?? 100"
-          :color="getProgressColor(item.status)"
-          :show-text="false"
-          :stroke-width="5"
-          class="card-progress"
-        />
-
-        <div class="card-footer">
-          <span class="card-meta card-user"><el-icon><User /></el-icon>{{ item.managerName || '-' }}</span>
-          <span class="card-meta"><el-icon><Timer /></el-icon>{{ item.constructionPeriod || '-' }}</span>
+          <div class="card-footer">
+            <span class="card-meta card-user">
+              <el-icon><User /></el-icon>{{ item.managerName || '-' }}
+            </span>
+            <span class="card-meta">
+              <el-icon><Timer /></el-icon>{{ item.constructionPeriod || '-' }}
+            </span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div v-else-if="!loading" class="empty-box">
-      <div class="empty-text">您暂时还没有项目</div>
-      <el-button type="primary" @click="$emit('create-project')">
-        新建项目
-      </el-button>
+      <div v-else-if="!loading" class="empty-box">
+        <div class="empty-text">您暂时还没有项目</div>
+        <el-button type="primary" @click="$emit('create-project')">
+          新建项目
+        </el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -178,13 +184,28 @@ const handleKeywordInput = () => {
 
 <style scoped>
 .project-right-list {
-  width: 360px;
+  width: 100%;
   height: 100%;
-  padding: 16px;
   background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
   box-sizing: border-box;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-wrapper {
+  flex: 1;
+  min-height: 0;
+  width: 72%;
+  max-width: 620px;
+  min-width: 360px;
+  margin: 0 auto;
+  padding: 36px 0 24px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 .list-header {
@@ -202,13 +223,18 @@ const handleKeywordInput = () => {
 
 .filter-bar {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   margin-bottom: 14px;
-  flex-wrap: wrap;
+}
+
+.filter-item {
+  flex: 1;
+  min-width: 0;
 }
 
 .list-body {
-  max-height: calc(100vh - 230px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -281,7 +307,7 @@ const handleKeywordInput = () => {
 }
 
 .empty-box {
-  height: 240px;
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
