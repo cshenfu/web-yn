@@ -1,6 +1,6 @@
 <template>
   <div class="layout-page">
-    <Head theme="project" />
+    <Head />
 
     <main class="layout-main">
       <router-view v-slot="{ Component, route }">
@@ -20,12 +20,13 @@ const cachePages = ['projectOverview', 'projectManage']
 
 <style scoped>
 .layout-page {
+  --app-header-height: 56px;
   width: 100%;
   min-height: 100vh;
   background: #f5f7fb;
 }
 
 .layout-main {
-  min-height: calc(100vh - 72px);
+  min-height: calc(100vh - var(--app-header-height, 56px));
 }
 </style>

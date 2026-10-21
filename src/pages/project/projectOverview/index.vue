@@ -118,7 +118,7 @@ onMounted(async () => {
 .project-overview-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 72px);
+  height: calc(100vh - var(--app-header-height, 56px));
   overflow: hidden;
   background: #f5f7fb;
 }

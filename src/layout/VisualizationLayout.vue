@@ -1,7 +1,7 @@
 <template>
   <div class="vis-layout">
     <Head
-      theme="visualization"
+      tag-text="可视化平台"
       mode="custom"
       :menus="menus"
       :active-key="activeKey"
@@ -85,7 +85,8 @@ const handleMenuClick = (item) => {
 <style scoped>
 /* 占满全屏，作为 cesium / potree 子页面的定位父级 */
 .vis-layout {
-  --vis-header-height: 56px;
+  --app-header-height: 56px;
+  --vis-header-height: var(--app-header-height);
   position: fixed;
   inset: 0;
   overflow: hidden;
