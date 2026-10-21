@@ -7,7 +7,6 @@
   
   <script setup>
   import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-  import { useRouter } from 'vue-router'
   import eventBus from '@/utils/eventBus'
   import { tdKeyList } from '@/assets/js/static'
   
@@ -17,10 +16,6 @@
   import iconTower from '@/assets/img/mapIcon/cefengta.png'
   import iconTower1 from '@/assets/img/mapIcon/zhongchidu.png'
   import iconSubStation from '@/assets/img/mapIcon/jieruzhan.png'
-  
-  import iconProjectNormal from '@/assets/img/mapIcon/dingwei-g.png'
-  import iconProjectWarning from '@/assets/img/mapIcon/dingwei-b.png'
-  import iconProjectError from '@/assets/img/mapIcon/dingwei-y.png'
   
   const props = defineProps({
     height: {
@@ -66,12 +61,17 @@
     autoFitProjectView: {
       type: Boolean,
       default: true
+    },
+  
+    // 当前选中的项目 id，用于打开名称气泡
+    selectedId: {
+      type: [Number, String],
+      default: null
     }
   })
   
   const emit = defineEmits(['map-ready', 'project-marker-click', 'marker-click'])
   
-  const router = useRouter()
   const mapRef = ref(null)
   
   const mapHeight = computed(() => {
@@ -112,23 +112,20 @@
     }
   }
   
-  const buttonConfigs = [
-    {
-      text: '可视化查看',
-      type: 'primary',
-      alwaysEnabled: true
-    },
-    {
-      text: '报告预览',
-      type: 'default',
-      alwaysEnabled: false
-    },
-    {
-      text: '报告下载',
-      type: 'default',
-      alwaysEnabled: false
-    }
-  ]
+  const PROJECT_STATUS_COLORS = {
+    PENDING: '#909399',
+    IN_PROGRESS: '#409EFF',
+    SUSPENDED: '#E6A23C',
+    COMPLETED: '#67C23A'
+  }
+  
+  const LEGACY_STATUS_MAP = {
+    7: 'IN_PROGRESS',
+    4: 'SUSPENDED',
+    3: 'PENDING'
+  }
+  
+  const projectIconUrlCache = {}
   
   const getMapLayerConfig = () => {
     const layerMap = {
@@ -206,174 +203,258 @@
     emit('map-ready', map)
   }
   
-  const getProjectStatusText = (status) => {
-    const statusMap = {
-      7: '正常',
-      4: '预警',
-      3: '异常'
-    }
-  
-    return statusMap[status] || '未知'
+  /**
+   * 解析项目状态，兼容旧的 7/4/3 状态码。
+   *
+   * @param {object} item - 项目数据
+   * @returns {string} 四态字符串
+   */
+  const resolveProjectStatus = (item) => {
+    if (item?.status) return item.status
+    return LEGACY_STATUS_MAP[item?.projectStatus] || 'PENDING'
   }
   
+  /**
+   * 绘制定位针针身。
+   *
+   * @param {CanvasRenderingContext2D} ctx - 画布上下文
+   * @param {string} color - 填充色
+   * @returns {void}
+   */
+  const drawPinBody = (ctx, color) => {
+    ctx.beginPath()
+    ctx.moveTo(14, 1)
+    ctx.bezierCurveTo(7, 1, 2, 6.4, 2, 13.2)
+    ctx.bezierCurveTo(2, 22.5, 14, 35, 14, 35)
+    ctx.bezierCurveTo(14, 35, 26, 22.5, 26, 13.2)
+    ctx.bezierCurveTo(26, 6.4, 21, 1, 14, 1)
+    ctx.closePath()
+    ctx.fillStyle = color
+    ctx.fill()
+  }
+  
+  /**
+   * 绘制定位针中心白点。
+   *
+   * @param {CanvasRenderingContext2D} ctx - 画布上下文
+   * @returns {void}
+   */
+  const drawPinInnerDot = (ctx) => {
+    ctx.beginPath()
+    ctx.arc(14, 13, 5, 0, Math.PI * 2)
+    ctx.fillStyle = '#fff'
+    ctx.fill()
+  }
+  
+  /**
+   * 按状态色生成定位针 PNG。
+   *
+   * @param {string} color - 十六进制颜色
+   * @returns {string} PNG data URL
+   */
+  const createPinIconUrl = (color) => {
+    if (projectIconUrlCache[color]) return projectIconUrlCache[color]
+    const canvas = document.createElement('canvas')
+    canvas.width = 28
+    canvas.height = 36
+    const ctx = canvas.getContext('2d')
+    ctx.shadowColor = 'rgba(0,0,0,0.28)'
+    ctx.shadowBlur = 4
+    ctx.shadowOffsetY = 2
+    drawPinBody(ctx, color)
+    ctx.shadowColor = 'transparent'
+    ctx.shadowBlur = 0
+    ctx.shadowOffsetY = 0
+    drawPinInnerDot(ctx)
+    const url = canvas.toDataURL('image/png')
+    projectIconUrlCache[color] = url
+    return url
+  }
+  
+  /**
+   * 按项目状态创建天地图图标。
+   *
+   * @param {string} status - 项目状态
+   * @returns {object} 天地图 Icon
+   */
   const getProjectMarkerIcon = (status) => {
-    const iconConfigMap = {
-      7: {
-        iconUrl: iconProjectNormal,
-        iconSize: new window.T.Point(32, 32),
-        iconAnchor: new window.T.Point(16, 32)
-      },
-      4: {
-        iconUrl: iconProjectWarning,
-        iconSize: new window.T.Point(32, 32),
-        iconAnchor: new window.T.Point(16, 32)
-      },
-      3: {
-        iconUrl: iconProjectError,
-        iconSize: new window.T.Point(32, 32),
-        iconAnchor: new window.T.Point(16, 32)
-      }
-    }
-  
-    return new window.T.Icon(iconConfigMap[status] || iconConfigMap[7])
+    const color = PROJECT_STATUS_COLORS[status] || PROJECT_STATUS_COLORS.PENDING
+    return new window.T.Icon({
+      iconUrl: createPinIconUrl(color),
+      iconSize: new window.T.Point(28, 36),
+      iconAnchor: new window.T.Point(14, 36)
+    })
   }
   
+  /**
+   * 转义信息窗文本，避免项目名注入 HTML。
+   *
+   * @param {string} text - 原始文本
+   * @returns {string} 转义后的文本
+   */
+  const escapeHtml = (text) => String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+  
+  /**
+   * 信息窗只展示项目名。
+   *
+   * @param {object} data - 项目数据
+   * @returns {string} 信息窗 HTML
+   */
+  const createProjectInfoWindowContent = (data) => {
+    const name = escapeHtml(data?.projectName || '-')
+    return `<div class="td-project-info-window">
+      <div class="td-project-info-title">${name}</div>
+    </div>`
+  }
+  
+  /**
+   * 从 latLngCenter 或经纬度字段解析项目中心点。
+   *
+   * @param {object} item - 项目数据
+   * @returns {object|null} 天地图 LngLat，无法解析时返回 null
+   */
+  const parseProjectLngLat = (item) => {
+    if (!item || !window.T) return null
+    let latitude = Number(item.latitude)
+    let longitude = Number(item.longitude)
+    if (item.latLngCenter) {
+      const [latStr, lngStr] = String(item.latLngCenter).split(',')
+      latitude = Number(latStr)
+      longitude = Number(lngStr)
+    }
+    if (!latitude || !longitude) return null
+    return new window.T.LngLat(longitude, latitude)
+  }
+  
+  /**
+   * 清除已绘制的项目标记和名称气泡。
+   *
+   * @returns {void}
+   */
   const clearProjectMarkers = () => {
     if (!map) return
-  
-    projectMarkers.forEach((marker) => {
+    projectMarkers.forEach((entry) => {
+      const marker = entry.marker || entry
+      if (marker.closeInfoWindow) marker.closeInfoWindow()
       map.removeOverLay(marker)
     })
-  
     projectMarkers = []
+    if (map.closeInfoWindow) map.closeInfoWindow()
   }
   
-  const createProjectInfoWindowContent = (data) => {
-    const isAllowReportOperate = data.projectStatus === 7
-  
-    const buttonsHtml = buttonConfigs
-      .map((btn) => {
-        const isEnabled = btn.alwaysEnabled || isAllowReportOperate
-  
-        return `
-          <button
-            class="td-project-marker-btn td-project-marker-btn-${btn.type} ${!isEnabled ? 'disabled' : ''}"
-            data-action="${btn.text}"
-            data-project-id="${data.projectId}"
-            ${!isEnabled ? 'disabled title="仅正常状态可操作"' : ''}
-          >
-            ${btn.text}
-          </button>
-        `
-      })
-      .join('')
-  
-    return `
-      <div class="td-project-info-window">
-        <div class="td-project-info-title">${data.projectName || '-'}</div>
-        <div class="td-project-info-address">${data.addressDetail || '-'}</div>
-        <div class="td-project-info-status">状态：${getProjectStatusText(data.projectStatus)}</div>
-        <div class="td-project-info-buttons">${buttonsHtml}</div>
-      </div>
-    `
+  /**
+   * 打开指定标记的项目名气泡。
+   *
+   * @param {object|undefined} entry - 标记缓存项
+   * @returns {void}
+   */
+  const openProjectNameWindow = (entry) => {
+    if (!entry || !props.showProjectInfoWindow) return
+    entry.marker.openInfoWindow(entry.infoWindow)
   }
   
-  const bindProjectInfoWindowEvents = (item) => {
-    setTimeout(() => {
-      const buttons = document.querySelectorAll('.td-project-marker-btn')
-  
-      buttons.forEach((button) => {
-        button.onclick = (event) => {
-          event.stopPropagation()
-  
-          if (button.disabled) return
-  
-          const action = button.dataset.action
-  
-          if (action === '可视化查看') {
-            router.push({
-              path: '/projectInfo',
-              query: {
-                projectId: item.projectId
-              }
-            })
-            return
-          }
-  
-          if (action === '报告预览') {
-            router.push(`/report/preview/${item.projectId}`)
-            return
-          }
-  
-          if (action === '报告下载') {
-            emit('project-marker-click', {
-              type: 'download',
-              data: item
-            })
-          }
-        }
-      })
-    }, 0)
+  /**
+   * 按项目 id 查找标记缓存。
+   *
+   * @param {number|string} id - 项目 id
+   * @returns {object|undefined} 标记缓存项
+   */
+  const findProjectMarkerEntry = (id) => {
+    if (id === null || id === undefined) return undefined
+    return projectMarkers.find((entry) => String(entry.item.id) === String(id))
   }
   
+  /**
+   * 为当前选中项目打开名称气泡。
+   *
+   * @returns {void}
+   */
+  const showSelectedProjectWindow = () => {
+    openProjectNameWindow(findProjectMarkerEntry(props.selectedId))
+  }
+  
+  /**
+   * 将地图中心移到指定项目并打开名称气泡。
+   *
+   * @param {object} item - 项目数据，需含 id
+   * @returns {void}
+   */
+  const focusProject = (item) => {
+    if (!map || !item) return
+    const entry = findProjectMarkerEntry(item.id)
+    if (!entry) return
+    map.centerAndZoom(entry.point, 10)
+    openProjectNameWindow(entry)
+  }
+  
+  /**
+   * 为单个项目创建地图标记。
+   *
+   * @param {object} item - 项目数据
+   * @returns {object|null} 标记缓存项
+   */
+  const createProjectMarker = (item) => {
+    const point = parseProjectLngLat(item)
+    if (!point) return null
+    const icon = getProjectMarkerIcon(resolveProjectStatus(item))
+    const marker = new window.T.Marker(point, {
+      icon,
+      type: 'projectMarker',
+      rawData: item
+    })
+    const infoWindow = new window.T.InfoWindow(createProjectInfoWindowContent(item), {
+      offset: new window.T.Point(0, -36),
+      autoPan: false
+    })
+    marker.addEventListener('click', function () {
+      emit('project-marker-click', { type: 'click', data: item })
+      if (props.showProjectInfoWindow) this.openInfoWindow(infoWindow)
+    })
+    map.addOverLay(marker)
+    return { marker, item, infoWindow, point }
+  }
+  
+  /**
+   * 按点位数量适配地图视角。
+   *
+   * @param {Array<object>} points - 天地图坐标点
+   * @returns {void}
+   */
+  const fitProjectMarkersView = (points) => {
+    if (!props.autoFitProjectView || !points.length) return
+    if (points.length === 1) {
+      map.centerAndZoom(points[0], 10)
+      return
+    }
+    map.setViewport(points)
+  }
+  
+  /**
+   * 根据当前页列表重绘项目标记。
+   *
+   * @returns {void}
+   */
   const renderProjectMarkers = () => {
     if (!map) return
-  
     clearProjectMarkers()
-  
     if (!props.dataList || !props.dataList.length) return
-  
     const points = []
-  
     props.dataList.forEach((item) => {
-      if (!item.latLngCenter) return
-  
       try {
-        const [latStr, lngStr] = item.latLngCenter.split(',')
-        const latitude = Number(latStr)
-        const longitude = Number(lngStr)
-  
-        if (!latitude || !longitude) return
-  
-        const point = new window.T.LngLat(longitude, latitude)
-        const icon = getProjectMarkerIcon(item.projectStatus)
-  
-        const marker = new window.T.Marker(point, {
-          icon,
-          type: 'projectMarker',
-          rawData: item
-        })
-  
-        const infoWindow = new window.T.InfoWindow(createProjectInfoWindowContent(item), {
-          offset: new window.T.Point(0, -32),
-          autoPan: true
-        })
-  
-        marker.addEventListener('click', function () {
-          emit('project-marker-click', {
-            type: 'click',
-            data: item
-          })
-  
-          if (props.showProjectInfoWindow) {
-            this.openInfoWindow(infoWindow)
-            bindProjectInfoWindowEvents(item)
-          }
-        })
-  
-        map.addOverLay(marker)
-        projectMarkers.push(marker)
-        points.push(point)
+        const entry = createProjectMarker(item)
+        if (!entry) return
+        projectMarkers.push(entry)
+        points.push(entry.point)
       } catch (error) {
         console.warn('项目点位添加失败：', item, error)
       }
     })
-  
-    if (props.autoFitProjectView && points.length === 1) {
-      map.centerAndZoom(points[0], 10)
-    } else if (props.autoFitProjectView && points.length > 1) {
-      map.setViewport(points)
-    }
+    fitProjectMarkersView(points)
+    showSelectedProjectWindow()
   }
   
   const removeOverlaysByType = (type, key) => {
@@ -690,6 +771,13 @@
     }
   )
   
+  watch(
+    () => props.selectedId,
+    () => {
+      showSelectedProjectWindow()
+    }
+  )
+  
   onMounted(async () => {
     await initMap()
     bindEventBus()
@@ -714,7 +802,8 @@
     addMarkerFan,
     addPolygon,
     addLine,
-    controlShowHidden
+    controlShowHidden,
+    focusProject
   })
   </script>
   
@@ -731,55 +820,15 @@
   }
   
   :deep(.td-project-info-window) {
-    min-width: 220px;
-    padding: 4px;
+    min-width: 80px;
+    padding: 2px 4px;
     color: #303133;
   }
   
   :deep(.td-project-info-title) {
-    font-size: 15px;
+    font-size: 13px;
     font-weight: 600;
-    margin-bottom: 8px;
-  }
-  
-  :deep(.td-project-info-address) {
-    font-size: 13px;
-    color: #606266;
-    margin-bottom: 6px;
-  }
-  
-  :deep(.td-project-info-status) {
-    font-size: 13px;
-    color: #606266;
-    margin-bottom: 10px;
-  }
-  
-  :deep(.td-project-info-buttons) {
-    display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  
-  :deep(.td-project-marker-btn) {
-    height: 26px;
-    padding: 0 8px;
-    border-radius: 4px;
-    border: 1px solid #dcdfe6;
-    background: #fff;
-    color: #606266;
-    font-size: 12px;
-    cursor: pointer;
-  }
-  
-  :deep(.td-project-marker-btn-primary) {
-    border-color: #409eff;
-    background: #409eff;
-    color: #fff;
-  }
-  
-  :deep(.td-project-marker-btn.disabled) {
-    cursor: not-allowed;
-    opacity: 0.5;
+    white-space: nowrap;
   }
   
   :deep(.info-win-template) {

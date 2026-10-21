@@ -62,7 +62,6 @@ const props = defineProps({
   menus: {
     type: Array,
     default: () => [
-      { name: '项目总览', path: '/projectOverview' },
       { name: '项目管理', path: '/projectManage' },
       { name: '报告生成', path: '/reportGenerate' },
     ],

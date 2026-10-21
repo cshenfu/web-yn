@@ -1,446 +1,497 @@
 <template>
   <div class="project-manage-page">
-    <SearchBar
-      v-model="searchParams"
-      @search="handleSearch"
-      @reset="handleReset"
-    >
-      <template #default="{ form }">
-        <el-form-item>
-          <el-select v-model="form.status" placeholder="请选择项目状态" clearable style="width: 160px">
-            <el-option
-              v-for="item in statusOptions"
-              :key="item.code"
-              :label="item.desc"
-              :value="item.code"
-            />
-          </el-select>
-        </el-form-item>
+    <TdMap
+      ref="tdMapRef"
+      class="page-map"
+      map-type="normal"
+      height="100%"
+      :data-list="projectList"
+      :selected-id="selectedId"
+      @project-marker-click="handleProjectMarkerClick"
+    />
 
-        <el-form-item>
-          <el-select v-model="form.managerId" placeholder="请选择负责人" clearable style="width: 160px">
-            <el-option
-              v-for="item in managerOptions"
-              :key="item.managerId"
-              :label="item.managerName"
-              :value="item.managerId"
-            />
-          </el-select>
-        </el-form-item>
+    <div class="list-panel" :class="{ collapsed: isCollapsed }">
+      <button class="collapse-btn" type="button" @click="toggleCollapse">
+        <el-icon>
+          <ArrowLeft v-if="!isCollapsed" />
+          <ArrowRight v-else />
+        </el-icon>
+      </button>
 
-        <el-form-item>
-          <el-cascader
-            v-model="form.areaCode"
-            :options="areaCodeOptions"
-            :props="areaCascaderProps"
-            placeholder="请选择所属区域"
-            clearable
-            filterable
-            collapse-tags
-            style="width: 220px"
-          />
-        </el-form-item>
-
-        <el-form-item label="创建日期">
-          <el-date-picker
-            v-model="form.createDate"
-            type="datetimerange"
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 260px"
-          />
-        </el-form-item>
-
-        <el-form-item>
-          <el-input
-            v-model="form.projectName"
-            placeholder="请输入项目名称"
-            clearable
-            style="width: 200px"
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-      </template>
-
-      <template #actions>
-        <el-button type="primary" @click="handleCreateProject">
-          <el-icon><Plus /></el-icon>
-          <span>新建项目</span>
-        </el-button>
-      </template>
-    </SearchBar>
-
-    <div class="table-card">
-      <el-table
-        :data="projectList"
+      <ProjectListPanel
+        :data-list="projectList"
+        :status-options="statusOptions"
+        :manager-options="managerOptions"
+        :area-code-options="areaCodeOptions"
+        :search-params="searchParams"
+        :page-info="pageInfo"
+        :selected-id="selectedId"
         :loading="loading"
-        style="width: 100%"
-      >
-        <el-table-column
-          v-for="column in projectTableColumns"
-          :key="column.prop || column.label"
-          :prop="column.prop"
-          :label="column.label"
-          :width="column.width"
-          :min-width="column.minWidth"
-          :fixed="column.fixed"
-          :class-name="column.slot === 'action' ? 'operation-column' : ''"
-          align="center"
-        >
-          <template #default="{ row }">
-            <template v-if="column.slot === 'status'">
-              <el-tag :type="statusMap[row.status]?.type" effect="light">
-                {{ statusMap[row.status]?.label || '-' }}
-              </el-tag>
-            </template>
-
-            <template v-else-if="column.slot === 'action'">
-              <el-button link type="primary" @click="handleProjectSetting(row)">
-                项目设置
-              </el-button>
-              <el-button
-              link type="primary" @click="handleDesignData(row)">
-                设计数据
-              </el-button>
-              <el-button link type="primary" @click="handleConstructionData(row)">
-                施工数据
-              </el-button>
-              <el-button
-                v-if="row.status === 'IN_PROGRESS' || row.status === 'COMPLETED'"
-                link
-                type="primary"
-                @click="handleView(row)"
-              >
-                可视化分析
-              </el-button>
-              <el-button
-                v-if="row.status === 'IN_PROGRESS' || row.status === 'COMPLETED'"
-                link
-                type="primary"
-                @click="computedTrack(row)"
-              >
-                计算追踪
-              </el-button>
-              <el-button link type="danger" @click="deletProject(row)">
-                删除项目
-              </el-button>
-            </template>
-
-            <template v-else>
-              {{ row[column.prop] || '-' }}
-            </template>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="pagination-wrapper">
-        <el-pagination
-          v-model:current-page="pageInfo.pageNum"
-          v-model:page-size="pageInfo.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pageInfo.total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+        @search="handleSearch"
+        @reset="handleReset"
+        @page-change="handlePageChange"
+        @select="handleSelect"
+        @action="handleAction"
+        @create-project="handleCreateProject"
+      />
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated } from 'vue'
+import { nextTick, onActivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Plus } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import SearchBar from '@/components/searchBar/index.vue'
-import { projectTableColumns } from './manageList'
+import TdMap from '@/pages/tdMap/index.vue'
+import ProjectListPanel from './components/ProjectListPanel.vue'
 import { getProvince } from '@/api/modules/base'
 import * as api from '@/api/modules/project'
 
 defineOptions({ name: 'projectManage' })
 
 const router = useRouter()
+const tdMapRef = ref(null)
 
-// ─── 状态 ──────────────────────────────────────────────────
 const loading = ref(false)
+const isCollapsed = ref(false)
+const isFirstActivate = ref(true)
+const selectedId = ref(null)
 const projectList = ref([])
 const areaCodeOptions = ref([])
-const statusOptions  = ref([])
+const statusOptions = ref([])
 const managerOptions = ref([])
-const getManageInfo = async () => {
-  try {
-    const res = await api.getProjectQueryOptions({
-      needManagerList: true,
-      needStatusList:  true,
-    })
-    if (res.code === 200) {
-      statusOptions.value  = res.data?.statusList  || []
-      managerOptions.value = res.data?.managerList || []
-    }
-  } catch (err) {
-    console.error('获取筛选选项失败:', err)
-  }
-}
+
 const pageInfo = ref({
   pageNum: 1,
   pageSize: 10,
   total: 0,
 })
 
-const searchParams = ref({
-  status:      '',
-  managerId:   '',
-  areaCode:    [],  // cascader 返回数组，如 ['530000', '532500', '532502']
-  createDate:  [],  // ['2026-05-01', '2026-05-31']
-  projectName: '',
-})
-
-// ─── 枚举 ──────────────────────────────────────────────────
-const statusMap = {
-  PENDING:     { label: '待启动', type: 'info'    },
-  IN_PROGRESS: { label: '施工中', type: 'primary' },
-  SUSPENDED:   { label: '暂停中', type: 'warning' },
-  COMPLETED:   { label: '已完工', type: 'success' },
-}
-
-const areaCascaderProps = {
-  label:         'regionName',
-  value:         'regionCode',
-  children:      'subList',
-  checkStrictly: true,
-  emitPath:      true,
-}
-
-// ─── 工具函数 ───────────────────────────────────────────────
+const searchParams = ref(createEmptySearchParams())
 
 /**
- * 从 cascader 数组中分别提取省/市/区 code
- * ['530000', '532500', '532502'] → { province, city, district }
+ * 生成空的筛选条件。
+ *
+ * @returns {object} 筛选表单初始值
+ */
+function createEmptySearchParams() {
+  return {
+    status: '',
+    managerId: '',
+    areaCode: [],
+    createDate: [],
+    projectName: '',
+  }
+}
+
+/**
+ * 从 cascader 数组中分别提取省/市/区 code。
+ *
+ * @param {Array<string>} areaCode - 级联选中值
+ * @returns {{province: string, city: string, district: string}} 省市区编码
  */
 const parseAreaCode = (areaCode = []) => ({
   province: areaCode[0] || '',
-  city:     areaCode[1] || '',
+  city: areaCode[1] || '',
   district: areaCode[2] || '',
 })
 
 /**
- * 日期字符串转时间戳（结束日期取当天 23:59:59）
+ * 组装项目分页查询参数，空值不传。
+ *
+ * @returns {object} 请求参数
  */
-const toTimestamp = (dateStr, isEnd = false) => {
-  const date = new Date(dateStr)
-  return Math.floor(date.getTime() / 1000)
+const buildProjectQuery = () => {
+  const params = searchParams.value
+  const { province, city, district } = parseAreaCode(params.areaCode)
+  const query = {
+    pageNo: pageInfo.value.pageNum,
+    pageSize: pageInfo.value.pageSize,
+    projectName: params.projectName || undefined,
+    status: params.status || undefined,
+    managerId: params.managerId || undefined,
+    province: province || undefined,
+    city: city || undefined,
+    district: district || undefined,
+    createTimeStart: params.createDate?.[0] || undefined,
+    createTimeEnd: params.createDate?.[1] || undefined,
+  }
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined) delete query[key]
+  })
+  return query
 }
 
-// ─── 数据获取 ───────────────────────────────────────────────
+/**
+ * 同步选中项：保留仍在列表中的选中，否则选第一条。
+ *
+ * @param {Array<object>} list - 当前页项目列表
+ * @returns {void}
+ */
+const syncSelectedProject = (list) => {
+  const existed = list.find(
+    (item) => String(item.id) === String(selectedId.value)
+  )
+  selectedId.value = existed?.id ?? list[0]?.id ?? null
+}
 
+/**
+ * 拉取状态下拉和负责人选项。
+ *
+ * @returns {Promise<void>}
+ */
+const getManageInfo = async () => {
+  try {
+    const res = await api.getProjectQueryOptions({
+      needManagerList: true,
+      needStatusList: true,
+    })
+    if (res.code === 200) {
+      statusOptions.value = res.data?.statusList || []
+      managerOptions.value = res.data?.managerList || []
+    }
+  } catch (err) {
+    console.error('获取筛选选项失败:', err)
+  }
+}
+
+/**
+ * 拉取省市区级联数据。
+ *
+ * @returns {Promise<void>}
+ */
 const getAreaData = async () => {
   try {
     const res = await getProvince()
     if (res.code === 200) {
       areaCodeOptions.value = res.data?.subList || []
     }
-  } catch (e) {
-    console.error('获取区域数据失败:', e)
+  } catch (err) {
+    console.error('获取区域数据失败:', err)
   }
 }
 
+/**
+ * 按当前筛选和分页拉取项目列表。
+ *
+ * @returns {Promise<void>}
+ */
 const getProjectList = async () => {
-  const params = searchParams.value
-  const { province, city, district } = parseAreaCode(params.areaCode)
-
-  const query = {
-    pageNo:          pageInfo.value.pageNum,
-    pageSize:        pageInfo.value.pageSize,
-    projectName:     params.projectName || undefined,
-    status:          params.status      || undefined,
-    managerId:       params.managerId   || undefined,
-    province:        province           || undefined,
-    city:            city               || undefined,
-    district:        district           || undefined,
-    createTimeStart: params.createDate?.[0]       || undefined,
-    createTimeEnd:   params.createDate?.[1] || undefined,
-  }
-
-  // 去掉值为 undefined 的字段
-  Object.keys(query).forEach(k => query[k] === undefined && delete query[k])
-
-  console.log('请求接口参数：', query)
-
   loading.value = true
   try {
-    const res = await api.getProjectPage(query)
+    const res = await api.getProjectPage(buildProjectQuery())
     if (res.code === 200) {
-      projectList.value = res.data?.list  || []
+      projectList.value = res.data?.list || []
       pageInfo.value.total = res.data?.total || 0
+      syncSelectedProject(projectList.value)
     } else {
       ElMessage.error(res.msg || '获取列表失败')
     }
-  } catch (e) {
-    console.error('获取项目列表失败:', e)
+  } catch (err) {
+    console.error('获取项目列表失败:', err)
     ElMessage.error('获取列表失败，请重试')
   } finally {
     loading.value = false
   }
 }
 
-// ─── 搜索 / 分页 ────────────────────────────────────────────
+/**
+ * 点搜索后查第一页。
+ *
+ * @returns {void}
+ */
 const handleSearch = () => {
   pageInfo.value.pageNum = 1
   getProjectList()
 }
 
+/**
+ * 清空筛选后查第一页。
+ *
+ * @returns {void}
+ */
 const handleReset = () => {
+  searchParams.value = createEmptySearchParams()
   pageInfo.value.pageNum = 1
   getProjectList()
 }
 
-const handleSizeChange = (size) => {
-  pageInfo.value.pageSize = size
-  pageInfo.value.pageNum  = 1
+/**
+ * 处理分页或每页条数变化。
+ *
+ * @param {{pageNum: number, pageSize: number}} payload - 分页参数
+ * @returns {void}
+ */
+const handlePageChange = ({ pageNum, pageSize }) => {
+  pageInfo.value.pageNum = pageNum
+  pageInfo.value.pageSize = pageSize
   getProjectList()
 }
 
-const handleCurrentChange = (page) => {
-  pageInfo.value.pageNum = page
-  getProjectList()
+/**
+ * 选中列表卡片并让地图飞到该点。
+ *
+ * @param {object} item - 项目数据
+ * @returns {void}
+ */
+const handleSelect = (item) => {
+  if (!item) return
+  selectedId.value = item.id
+  tdMapRef.value?.focusProject(item)
 }
 
-// ─── 操作按钮 ───────────────────────────────────────────────
+/**
+ * 点地图标记：选中对应项目并定位。
+ *
+ * @param {{type: string, data: object}} payload - 标记点击参数
+ * @returns {void}
+ */
+const handleProjectMarkerClick = ({ data }) => {
+  if (!data) return
+  selectedId.value = data.id
+  tdMapRef.value?.focusProject(data)
+}
+
+/**
+ * 展开或收起左侧面板。
+ *
+ * @returns {void}
+ */
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value
+  nextTick(() => {
+    tdMapRef.value?.resizeMapView()
+  })
+}
+
+/**
+ * 跳转新建项目页。
+ *
+ * @returns {void}
+ */
 const handleCreateProject = () => {
   router.push('/projectManage/createProject')
 }
 
-const handleProjectSetting = (row) => {
+/**
+ * 进入项目设置。
+ *
+ * @param {object} row - 项目数据
+ * @returns {void}
+ */
+function handleProjectSetting(row) {
   router.push({
-    path:  '/projectManage/createProject',
+    path: '/projectManage/createProject',
     query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
-const handleDesignData = (row) => {
+/**
+ * 进入设计数据。
+ *
+ * @param {object} row - 项目数据
+ * @returns {void}
+ */
+function handleDesignData(row) {
   router.push({
-    path:  '/projectManage/designData',
+    path: '/projectManage/designData',
     query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
-const handleConstructionData = (row) => {
+/**
+ * 进入施工数据。
+ *
+ * @param {object} row - 项目数据
+ * @returns {void}
+ */
+function handleConstructionData(row) {
   router.push({
-    path:  '/projectManage/constructionData',
+    path: '/projectManage/constructionData',
     query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
-const handleView = (row) => {
+/**
+ * 进入可视化分析。
+ *
+ * @param {object} row - 项目数据
+ * @returns {void}
+ */
+function handleView(row) {
   router.push({
-    path:'/cesium',
-    query: { projectId: row.id, projectName: row.projectName }
+    path: '/cesium',
+    query: { projectId: row.id, projectName: row.projectName },
   })
 }
 
-const computedTrack = (row) => {
+/**
+ * 计算追踪入口，保持现状仅打印。
+ *
+ * @param {object} row - 项目数据
+ * @returns {void}
+ */
+function computedTrack(row) {
   console.log('计算追踪', row)
 }
 
-const deletProject = async (row) => {
+/**
+ * 确认后删除项目，成功则刷新列表。
+ *
+ * @param {object} row - 项目数据
+ * @returns {Promise<void>}
+ */
+async function deletProject(row) {
+  const confirmed = await confirmDeleteProject(row)
+  if (!confirmed) return
+  try {
+    const res = await api.deleteProject(row.id)
+    if (res.code === 200) {
+      ElMessage.success('删除成功')
+      rewindPageIfLastItem()
+      getProjectList()
+    } else {
+      ElMessage.error(res.msg || '删除失败')
+    }
+  } catch (err) {
+    console.error('删除项目失败:', err)
+    ElMessage.error('删除失败，请重试')
+  }
+}
+
+/**
+ * 弹出删除确认框。
+ *
+ * @param {object} row - 项目数据
+ * @returns {Promise<boolean>} 用户是否确认删除
+ */
+const confirmDeleteProject = async (row) => {
   try {
     await ElMessageBox.confirm(
       `是否删除 ${row.projectName} 项目？`,
       '删除确认',
       {
         confirmButtonText: '删除',
-        cancelButtonText:  '取消',
-        type:              'warning',
+        cancelButtonText: '取消',
+        type: 'warning',
         confirmButtonClass: 'el-button--danger',
       }
     )
+    return true
   } catch {
-    // 用户点取消，不做任何处理
-    return
-  }
-
-  try {
-    const res = await api.deleteProject(row.id)
-    if (res.code === 200) {
-      ElMessage.success('删除成功')
-      // 若当前页只剩一条记录且不是第一页，退回上一页
-      if (projectList.value.length === 1 && pageInfo.value.pageNum > 1) {
-        pageInfo.value.pageNum -= 1
-      }
-      getProjectList()
-    } else {
-      ElMessage.error(res.msg || '删除失败')
-    }
-  } catch (e) {
-    console.error('删除项目失败:', e)
-    ElMessage.error('删除失败，请重试')
+    return false
   }
 }
 
-// ─── 初始化 ─────────────────────────────────────────────────
+/**
+ * 当前页删空且不是第一页时，页码减 1。
+ *
+ * @returns {void}
+ */
+const rewindPageIfLastItem = () => {
+  if (projectList.value.length === 1 && pageInfo.value.pageNum > 1) {
+    pageInfo.value.pageNum -= 1
+  }
+}
+
+const ACTION_HANDLERS = {
+  setting: handleProjectSetting,
+  design: handleDesignData,
+  construction: handleConstructionData,
+  view: handleView,
+  track: computedTrack,
+  delete: deletProject,
+}
+
+/**
+ * 分发卡片操作到对应处理函数。
+ *
+ * @param {{type: string, row: object}} payload - 操作类型与行数据
+ * @returns {void}
+ */
+function handleAction({ type, row }) {
+  ACTION_HANDLERS[type]?.(row)
+}
+
+/**
+ * 首次进入时拉选项和列表。
+ *
+ * @returns {Promise<void>}
+ */
 const initPage = async () => {
   await getManageInfo()
   await getAreaData()
-  getProjectList()
+  await getProjectList()
 }
 
-// 首次进入页面
 onMounted(initPage)
 
-// keep-alive 缓存下，从创建/编辑页返回时重新刷新列表
-onActivated(getProjectList)
+onActivated(() => {
+  nextTick(() => {
+    tdMapRef.value?.resizeMapView()
+  })
+  if (isFirstActivate.value) {
+    isFirstActivate.value = false
+    return
+  }
+  getProjectList()
+})
 </script>
 
 <style scoped>
 .project-manage-page {
-  min-height: calc(100vh - 80px);
-  padding: 20px;
-  background: #f5f7fb;
-  box-sizing: border-box;
-}
-
-
-
-.pagination-wrapper {
-  margin-top: 20px;
-  display: flex;
-  justify-content: flex-end;
-}
-:deep(.el-tag){
-  width: 60px;
-  height: 24px;
-  border-radius: 12px;
-}
-
-:deep(.el-button .el-icon) {
-  margin-right: 4px;
-}
-
-:deep(.el-form--inline .el-form-item) {
-  margin-right: 10px;
-}
-
-:deep(.operation-column .cell) {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  column-gap: 8px;
-  row-gap: 6px;
-  justify-items: stretch;
-  align-items: center;
-}
-
-:deep(.operation-column .el-button) {
+  position: relative;
   width: 100%;
-  justify-content: flex-start;
-  margin-left: 0;
-  padding-left: 0;
-  padding-right: 0;
+  height: calc(100vh - var(--app-header-height, 56px));
+  overflow: hidden;
+  background: #f5f7fb;
 }
 
-:deep(.operation-column .el-button + .el-button) {
-  margin-left: 0;
+.page-map {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+}
+
+.list-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 750px;
+  max-width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
+  transition: transform 0.25s ease;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-panel.collapsed {
+  transform: translateX(-100%);
+}
+
+.collapse-btn {
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  z-index: 30;
+  width: 28px;
+  height: 56px;
+  border: none;
+  border-radius: 0 28px 28px 0;
+  background: #ffffff;
+  color: #409eff;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 </style>

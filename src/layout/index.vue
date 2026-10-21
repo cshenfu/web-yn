@@ -15,7 +15,7 @@
 <script setup>
 import Head from './components/Head.vue'
 
-const cachePages = ['projectOverview', 'projectManage']
+const cachePages = ['projectManage']
 </script>
 
 <style scoped>

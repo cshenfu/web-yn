@@ -44,8 +44,7 @@ const routes = [
       },
       {
         path: '/projectOverview',
-        name: 'projectOverview',
-        component: () => import('@/pages/project/projectOverview/index.vue')
+        redirect: '/projectManage'
       },
       {
         path: '/reportGenerate',
