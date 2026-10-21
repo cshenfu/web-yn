@@ -112,6 +112,7 @@ const onTabClick = (nextMode) => {
   background: transparent;
   color: #8C8C8C;
   font-size: 13px;
+  font-weight: 400;
   cursor: pointer;
   line-height: 1.4;
 }
@@ -122,12 +123,12 @@ const onTabClick = (nextMode) => {
   display: block;
 }
 .process-tab-btn--active {
-  color: #0052D9;
-  font-weight: 600;
+  color: #0052d9;
+  font-weight: 400;
 }
 .process-tab-btn:hover:not(:disabled) {
   background: #E8F2FF;
-  color: #0052D9;
+  color: #0052d9;
 }
 .process-tab-btn:disabled,
 .process-tab-btn--analysis {
