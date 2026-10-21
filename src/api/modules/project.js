@@ -171,3 +171,15 @@ export async function queryProcessCodeByDesignType(data) {
   fd.append('designType', data)
   return await publicService2.post(`/admin-api/det/info/project/queryProcessCodeByDesignType`,fd);
 }
+
+
+
+// 获取工序枚举
+
+export async function parseFileTitle(data) {
+  const fd = new FormData()
+  fd.append('fileName', data.fileType)
+  fd.append('fileType', data.fileType)
+  return await publicService2.post(`/admin-api/det/big/file/parseFileTitle`,fd);
+}
+

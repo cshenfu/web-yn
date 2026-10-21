@@ -147,7 +147,8 @@ import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
   getKeyUrl,
-  saveBigFile
+  saveBigFile,
+  parseFileTitle
 } from '@/api/modules/project'
 
 defineOptions({ name: 'constructionData' })
@@ -311,29 +312,108 @@ const triggerUpload = (item) => {
   fileInputRef.value.click()
 }
 
-// handleFileChange 里的上传部分，改为两个文件并行上传
+/**
+ * 判断某类型数据是否允许只上传 1 个文件
+ * - 过程数据道路：文件名包含 '00'
+ * - 过程数据风机基础：文件名第 4、5 位为 '00'
+ * - 其他类型：必须 2 个文件
+ */
+const canUploadSingle = (item, baseName) => {
+  if (!baseName) return false
+  if (item.key === 'progress.road.pointCloud') {
+    // 道路：文件名包含 00（如需改为"第4第5位是00"，改成 baseName.slice(3, 5) === '00'）
+    return baseName.includes('00')
+  }
+  if (item.key === 'progress.fanBase.pointCloud') {
+    // 风机基础：第 4、5 位是 00（1-based 位置，索引 3、4）
+    return baseName.slice(3, 5) === '00'
+  }
+  return false
+}
+
+// 解析接口返回字符串中的“状态名称”
+const parseStatusName = (text = '') => {
+  const match = text.match(/状态名称[:：]\s*([^,，]+)/)
+  return match ? match[1].trim() : ''
+}
+
+// handleFileChange：支持 1~3 个文件，并按接口返回状态校验
 const handleFileChange = async (e) => {
   const files = Array.from(e.target.files)
   const item  = currentUploadItem.value
   if (!item || !files.length) return
 
-  if (files.length !== 2) {
-    ElMessage.error('请同时选择 2 个文件（文件名相同，格式不同）')
-    return
-  }
-  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
-  if (new Set(baseNames).size !== 1) {
-    ElMessage.error('2 个文件的名称必须相同，仅扩展名不同')
-    return
-  }
-  const exts = files.map(f => f.name.split('.').pop().toLowerCase())
-  if (new Set(exts).size !== exts.length) {
-    ElMessage.error('2 个文件的扩展名必须各不相同')
+  if (files.length > 3) {
+    ElMessage.error('最多同时选择 3 个文件')
     return
   }
 
+  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
+  // 主文件名：排除 _路面 后缀后的名称
+  const baseName = baseNames.find(n => !n.endsWith('_路面')) || baseNames[0]
+
+  // 2 个或 3 个文件时，调用接口解析文件标题，判断是否完工
+  let statusName = ''
+  if (files.length === 2 || files.length === 3) {
+    try {
+      const res = await parseFileTitle({ fileName: baseName, fileType: 1 })
+      if (res.code !== 200) {
+        ElMessage.error(res.msg || '解析文件标题失败')
+        return
+      }
+      statusName = parseStatusName(res.data || '')
+    } catch (err) {
+      ElMessage.error('解析文件标题失败，请稍后重试')
+      return
+    }
+  }
+
+  const isFinished = statusName === '完工'
+
+  if (isFinished) {
+    // 完工：必须一次性上传 fileName.las、fileName.dxf、fileName_路面.dxf 三个文件
+    if (files.length !== 3) {
+      ElMessage.warning(`该数据已完工，请一次性上传 3 个文件：${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf`)
+      return
+    }
+    const expected = [
+      `${baseName}.las`,
+      `${baseName}.dxf`,
+      `${baseName}_路面.dxf`
+    ]
+    const actualNames = files.map(f => f.name)
+    const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 3
+    if (!ok) {
+      ElMessage.error(`完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf 三个文件`)
+      return
+    }
+  } else {
+    // 未完工（或未识别到“完工”）
+    if (files.length === 3) {
+      ElMessage.error('未完工数据只需上传 2 个文件，请勿上传 3 个')
+      return
+    }
+    if (files.length === 1) {
+      // 单文件规则（00 规则）
+      if (!canUploadSingle(item, baseName)) {
+        ElMessage.error('该数据类型需同时上传 2 个文件（文件名相同，格式不同）')
+        return
+      }
+    } else {
+      // 双文件：同名不同扩展名
+      if (new Set(baseNames).size !== 1) {
+        ElMessage.error('2 个文件的名称必须相同，仅扩展名不同')
+        return
+      }
+      const exts = files.map(f => f.name.split('.').pop().toLowerCase())
+      if (new Set(exts).size !== exts.length) {
+        ElMessage.error('2 个文件的扩展名必须各不相同')
+        return
+      }
+    }
+  }
+
   const state    = getState(item.key)
-  const baseName = baseNames[0]
   state.uploading = true
   state.progress  = 0
 
@@ -342,21 +422,20 @@ const handleFileChange = async (e) => {
     if (credRes.code !== 200) throw new Error('获取上传凭证失败')
     const creds = credRes.data
 
-    // ★ 两个文件顺序上传，避免并发分片互相干扰
+    // 顺序上传，避免并发分片互相干扰
     for (let i = 0; i < files.length; i++) {
       await uploadToRustfs(creds, files[i], (pct) => {
-        // 第 i 个文件占总进度的 1/n，整体进度 = 前几个已完成 + 当前文件进度
         state.progress = Math.round((i * 100 + pct) / files.length)
       })
     }
     state.progress = 100
 
     await saveBigFile({
-      fileName:    baseName,
-      filePath:    `${creds.dir}/${baseName}`,
-      projectId:   Number(projectId),
+      fileName:  baseName,
+      filePath:  `${creds.dir}/${baseName}`,
+      projectId: Number(projectId),
       projectName,
-      fileType:    item.type
+      fileType:  item.type
     })
 
     state.path    = `${creds.dir}/${baseName}`
@@ -386,8 +465,6 @@ const handleFileChange = async (e) => {
  *     → Bucket = 'data'
  *     → Key    = 'user/huadian/demo_project/origin/las/filename.las'
  */
-// ============ 上传逻辑 ============
-
 const uploadToRustfs = (creds, file, onProgress) => {
   const parts     = creds.dir.replace(/^\//, '').split('/')
   const bucket    = 'yunnan'
@@ -414,8 +491,8 @@ const uploadToRustfs = (creds, file, onProgress) => {
       Body:        file,
       ContentType: file.type || 'application/octet-stream',
     },
-    queueSize:         3,               // ★ 并发分片数：从 4 提高到 8
-    partSize:          10 * 1024 * 1024, // ★ 分片大小：从 20MB 降到 5MB，浏览器最优
+    queueSize:         3,               // ★ 并发分片数
+    partSize:          10 * 1024 * 1024, // ★ 分片大小
     leavePartsOnError: false,           // false = 失败时自动清理已上传分片
   })
 
