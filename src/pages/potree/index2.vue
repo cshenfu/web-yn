@@ -1,108 +1,147 @@
 <template>
   <div class="potree_container" style="position: absolute; width: 100%; height: 100%; left: 0; top: 0">
 
-    <!-- ══ 道路模式：四个下拉框 ══════════════════════════════ -->
-    <div v-if="!isCustomMode" class="select-btn">
+    <!-- ══ 筛选条：返回项目 + 各模式选数入口 + 数据条 ══ -->
+    <div class="select-btn">
+      <button type="button" class="back-project-btn" @click="backToProject">
+        <span class="back-project-btn__mark" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="14" height="14">
+            <path
+              d="M10.4 3.2 5.6 8l4.8 4.8"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </span>
+        <span>返回项目</span>
+      </button>
 
-      <!-- ① 道路类型 -->
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路类型">
-        <span class="select-label">道路类型</span>
-        <el-select
-          v-model="selectedRoadType"
-          placeholder="请选择道路类型"
-          :loading="roadLoading"
-          clearable
-          @change="onRoadTypeChange"
-          class="select-control"
-        >
-          <el-option v-for="item in roadTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
+      <!-- 道路模式：类型 / 路段 / 工序 / 指标 -->
+      <template v-if="!isCustomMode">
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路类型">
+          <span class="select-label">道路类型</span>
+          <el-select
+            v-model="selectedRoadType"
+            placeholder="请选择道路类型"
+            :loading="roadLoading"
+            clearable
+            popper-class="select-btn-popper"
+            @change="onRoadTypeChange"
+            class="select-control"
+          >
+            <el-option v-for="item in roadTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="路段">
+          <span class="select-label">路段名称</span>
+          <el-select
+            v-model="selectedRoad"
+            placeholder="请选择路段名称"
+            :disabled="!selectedRoadType"
+            clearable
+            popper-class="select-btn-popper"
+            @change="onRoadChange"
+            class="select-control"
+          >
+            <el-option v-for="item in roadOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="工序">
+          <span class="select-label">施工工序</span>
+          <el-select
+            v-model="selectedProcess"
+            placeholder="请选择施工工序"
+            :disabled="!selectedRoad"
+            clearable
+            popper-class="select-btn-popper"
+            @change="onProcessChange"
+            class="select-control"
+          >
+            <el-option v-for="item in processOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="指标">
+          <span class="select-label">对比指标</span>
+          <el-select
+            v-model="selectedIndicator"
+            placeholder="请选择对比指标"
+            :disabled="!selectedProcess || !indicatorOptions.length"
+            clearable
+            popper-class="select-btn-popper"
+            @change="onIndicatorChange"
+            class="select-control"
+          >
+            <el-option v-for="item in indicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+      </template>
+
+      <!-- 风机基础：路径 / 工序 / 指标 -->
+      <template v-else-if="isFoundationMode">
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路路径">
+          <span class="select-label">道路路径</span>
+          <el-select
+            v-model="foundationPath"
+            class="select-control"
+            popper-class="select-btn-popper"
+            @change="onFoundationPathChange"
+          >
+            <el-option v-for="item in foundationPathOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="施工工序">
+          <span class="select-label">施工工序</span>
+          <el-select
+            v-model="foundationProcess"
+            class="select-control"
+            popper-class="select-btn-popper"
+            :disabled="!foundationPath"
+            @change="onFoundationProcessChange"
+          >
+            <el-option v-for="item in foundationProcessOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+        <div class="select-item">
+          <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="对比指标">
+          <span class="select-label">对比指标</span>
+          <el-select
+            v-model="foundationIndicator"
+            class="select-control"
+            popper-class="select-btn-popper"
+            :disabled="!foundationProcess"
+            @change="onFoundationIndicatorChange"
+          >
+            <el-option v-for="item in foundationIndicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </div>
+      </template>
+
+      <!-- 吊装 / 升压：保留现有 Tab，不改成下拉 -->
+      <div v-else-if="currentConfig" class="custom-tab-bar">
+        <button
+          v-for="tab in currentConfig.tabs"
+          :key="tab.key"
+          class="custom-tab"
+          :class="{ 'custom-tab--active': activeCustomTab === tab.key }"
+          @click="switchCustomTab(tab.key)"
+        >{{ tab.label }}</button>
       </div>
 
-      <!-- ② 路段名称 -->
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="路段">
-        <span class="select-label">路段名称</span>
-        <el-select
-          v-model="selectedRoad"
-          placeholder="请选择路段名称"
-          :disabled="!selectedRoadType"
-          clearable
-          @change="onRoadChange"
-          class="select-control"
-        >
-          <el-option v-for="item in roadOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
-
-      <!-- ③ 施工工序 -->
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="工序">
-        <span class="select-label">施工工序</span>
-        <el-select
-          v-model="selectedProcess"
-          placeholder="请选择施工工序"
-          :disabled="!selectedRoad"
-          clearable
-          @change="onProcessChange"
-          class="select-control"
-        >
-          <el-option v-for="item in processOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
-
-      <!-- ④ 对比指标（从接口数据派生，potree 不显示） -->
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="指标">
-        <span class="select-label">对比指标</span>
-        <el-select
-          v-model="selectedIndicator"
-          placeholder="请选择对比指标"
-          :disabled="!selectedProcess || !indicatorOptions.length"
-          clearable
-          @change="onIndicatorChange"
-          class="select-control"
-        >
-          <el-option v-for="item in indicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
-    </div>
-
-    <!-- ══ 非道路模式：动态 Tab 按钮（由 PAGE_TYPE_CONFIG 驱动）══ -->
-    <div v-if="isCustomMode && currentConfig && !isFoundationMode" class="custom-tab-bar">
-      <button
-        v-for="tab in currentConfig.tabs"
-        :key="tab.key"
-        class="custom-tab"
-        :class="{ 'custom-tab--active': activeCustomTab === tab.key }"
-        @click="switchCustomTab(tab.key)"
-      >{{ tab.label }}</button>
-    </div>
-
-    <!-- 风机基础：路径 / 工序 / 对比指标 -->
-    <div v-if="isFoundationMode" class="select-btn foundation-select-btn">
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/road-icon.png" alt="道路路径">
-        <span class="select-label">道路路径</span>
-        <el-select v-model="foundationPath" class="select-control" @change="onFoundationPathChange">
-          <el-option v-for="item in foundationPathOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/gongxu-icon.png" alt="施工工序">
-        <span class="select-label">施工工序</span>
-        <el-select v-model="foundationProcess" class="select-control" :disabled="!foundationPath" @change="onFoundationProcessChange">
-          <el-option v-for="item in foundationProcessOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
-      <div class="select-item">
-        <img class="select-icon" src="@/assets/img/icon/duibi-icon.png" alt="对比指标">
-        <span class="select-label">对比指标</span>
-        <el-select v-model="foundationIndicator" class="select-control" :disabled="!foundationProcess" @change="onFoundationIndicatorChange">
-          <el-option v-for="item in foundationIndicatorOptions" :key="item.value" :label="item.label" :value="item.value" />
-        </el-select>
-      </div>
+      <ProcessViewTabs
+        v-if="processViewTabsVisible"
+        :mode="processViewMode"
+        :previous-disabled="previousProcessDisabled"
+        @change="onProcessViewTabChange"
+      />
     </div>
 
     <!-- 点云加载状态提示 -->
@@ -275,7 +314,7 @@
       @close="closeMeasurePopup"
     />
 
-    <div id="potree_render_area"></div>
+    <div id="potree_render_area" :style="{ backgroundImage: `url(${taikongBg})` }"></div>
   </div>
 </template>
 
@@ -286,7 +325,9 @@ import * as THREE from 'three'
 import * as api from '@/api/modules/pointcloud'
 import * as projectApi from '@/api/modules/project'
 import EarthworkPanel from '@/components/earthwork-panel/index2.vue'
+import ProcessViewTabs from '@/components/process-view-tabs/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
+import taikongBg from '@/assets/img/home/taikong.jpeg'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
 import RebarPanel from '@/components/rebar-panel/index.vue'
 import {
@@ -333,6 +374,14 @@ import {
   getFoundationOperator,
   toPotreeMetadataUrl,
 } from '@/utils/foundationRebarData.js'
+
+import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
+import { fitPointCloudNorth45 } from '@/utils/potreeViewFitUtils.js'
+import {
+  applyProcessViewTab,
+  getPreviousProcessValue,
+  isProcessViewTabsVisible,
+} from '@/utils/potreeDefaultSelection.js'
 
 import { useRoute, useRouter } from 'vue-router'
 
@@ -679,9 +728,11 @@ const foundationDetailData = ref(null)
 // 道路详情原始数据（来自 getRoadDetail 接口）
 const roadDetailData = ref(null)
 
-// ── 视图模式 ──────────────────────────────────────────────────
-const activeViewMode = ref(null)
-const eyeVisible     = ref({ current: true, previous: true, analysis: true })
+// ── 数据条：当前工序 / 上一工序 ────────────────────────────────
+const roadProcessViewMode = ref('current')
+const roadSavedCurrentProcess = ref(null)
+const foundationProcessViewMode = ref('current')
+const foundationSavedCurrentProcess = ref(null)
 
 // ── 宽度线段 ──────────────────────────────────────────────────
 let widthMeasures        = []
@@ -920,6 +971,35 @@ const selectedIndicatorLabel = computed(() =>
   indicatorOptions.value.find(o => o.value === selectedIndicator.value)?.label ?? ''
 )
 
+/**
+ * 返回项目地图，带上当前项目 query。
+ *
+ * @returns {void}
+ */
+const backToProject = () => {
+  const { projectId, projectName } = route.query
+  const query = {}
+  if (projectId) query.projectId = projectId
+  if (projectName) query.projectName = projectName
+  router.push({ path: '/cesium', query })
+}
+
+/**
+ * 手选或切模块时，把数据条复位为「当前工序」。
+ *
+ * @param {'road'|'foundation'} moduleKey - 道路或风机基础
+ * @returns {void}
+ */
+const resetProcessViewMode = (moduleKey) => {
+  if (moduleKey === 'foundation') {
+    foundationProcessViewMode.value = 'current'
+    foundationSavedCurrentProcess.value = null
+    return
+  }
+  roadProcessViewMode.value = 'current'
+  roadSavedCurrentProcess.value = null
+}
+
 const filteredTasks = computed(() => [])
 
 // ── 采样点列表面板（宽度 / 厚度 / 纵断高程）─────────────────
@@ -1032,6 +1112,7 @@ const onRoadTypeChange = (val) => {
   selectedRoad.value      = null
   selectedProcess.value   = null
   selectedIndicator.value = null
+  resetProcessViewMode('road')
 
   // 切换道路类型视为切换道路：移除点云，等待重新选择工序后再加载
   onRoadSwitchCleanup()
@@ -1040,19 +1121,31 @@ const onRoadTypeChange = (val) => {
 const onRoadChange = (val) => {
   selectedProcess.value   = null
   selectedIndicator.value = null
+  resetProcessViewMode('road')
 
   // 切换路段：移除点云；若之后选回同一条道路，可恢复视角
   onRoadSwitchCleanup()
 }
 
 /**
- * 工序切换：调用第三个下拉框接口，聚合数据，加载点云
- * ⚠️ 请将 api.getRoadProcessData 替换为你的实际接口函数名及参数
+ * 手选施工工序：复位数据条后再加载。
+ *
+ * @param {string|null} val - 施工工序 code
+ * @returns {Promise<void>}
  */
 const onProcessChange = async (val) => {
+  resetProcessViewMode('road')
+  await applyRoadProcess(val)
+}
+
+/**
+ * 请求道路工序数据并铺图层；下拉与数据条共用，不改 getRoadData 参数。
+ *
+ * @param {string|null} val - 施工工序 code
+ * @returns {Promise<void>}
+ */
+const applyRoadProcess = async (val) => {
   selectedIndicator.value = null
-  activeViewMode.value    = null
-  eyeVisible.value        = { current: true, previous: true, analysis: true }
   clearAllLayers()
 
   if (!val) {
@@ -1062,9 +1155,8 @@ const onProcessChange = async (val) => {
     return
   }
 
-  // ── 道路标识判断 ──────────────────────────────────────────
   // 同一条道路 → 保留切换时保存的视角（loadPointCloud 内部会 restore）
-  // 不同道路   → 丢弃旧视角，加载后 fitToScreen 初始化
+  // 不同道路   → 丢弃旧视角，加载后走道路首次默认视角
   const roadKey  = getCurrentRoadKey()
   const sameRoad = !!roadKey && roadKey === _lastCloudRoadKey
   if (!sameRoad) {
@@ -1080,17 +1172,12 @@ const onProcessChange = async (val) => {
       previousProcessFlag: true,
     })
 
-    // 取第一个不含 potree 的组作为最新数据，同时提取点云路径
     const { grouped, potreeUrl } = _parseApiData(res)
     currentGroupedData.value = grouped
-
-    // 构建各图层渲染所需的 ROAD_DATA
     ROAD_DATA = _buildRoadData(grouped)
 
-    // 加载点云（potree 可能出现在任意一组）
     if (potreeUrl) {
       loadPointCloud(potreeUrl, () => {
-        // 加载成功后再记录，避免请求失败时污染下一次判断
         _lastCloudRoadKey = roadKey
       })
     } else {
@@ -1098,7 +1185,7 @@ const onProcessChange = async (val) => {
     }
   } catch (err) {
     ElMessage.error('获取工序数据失败')
-    console.error('[onProcessChange]', err)
+    console.error('[applyRoadProcess]', err)
     ROAD_DATA = {}
     currentGroupedData.value = null
   }
@@ -1175,12 +1262,30 @@ const onFoundationPathChange = (val) => {
   foundationProcess.value = null
   foundationIndicator.value = null
   foundationData.value = null
+  resetProcessViewMode('foundation')
   ROAD_DATA = {}
   clearAllLayers()
   unloadPointCloud()
 }
 
+/**
+ * 手选风机基础工序：复位数据条后再加载。
+ *
+ * @param {string|null} val - 施工工序 code
+ * @returns {Promise<void>}
+ */
 const onFoundationProcessChange = async (val) => {
+  resetProcessViewMode('foundation')
+  await applyFoundationProcess(val)
+}
+
+/**
+ * 加载风机基础工序数据与点云；下拉与数据条共用。
+ *
+ * @param {string|null} val - 施工工序 code
+ * @returns {Promise<void>}
+ */
+const applyFoundationProcess = async (val) => {
   foundationIndicator.value = null
   clearAllLayers()
   unloadPointCloud()
@@ -1202,6 +1307,50 @@ const onFoundationProcessChange = async (val) => {
   loadPointCloud(
     toPotreeMetadataUrl(foundationData.value.potree) ?? FOUNDATION_POINT_CLOUD_URL,
   )
+}
+
+const roadSelection = computed(() => ({
+  processRef: selectedProcess,
+  processOptions,
+  applyProcess: applyRoadProcess,
+  processViewModeRef: roadProcessViewMode,
+  savedProcessRef: roadSavedCurrentProcess,
+  processSequence: processOptions.value.map((item) => item.value),
+}))
+
+const foundationSelection = computed(() => ({
+  processRef: foundationProcess,
+  processOptions: foundationProcessOptions,
+  applyProcess: applyFoundationProcess,
+  processViewModeRef: foundationProcessViewMode,
+  savedProcessRef: foundationSavedCurrentProcess,
+  processSequence: foundationProcessOptions.map((item) => item.value),
+}))
+
+const currentModuleSelection = computed(() => {
+  if (currentPageType.value === 'road') return roadSelection.value
+  if (currentPageType.value === 'foundation') return foundationSelection.value
+  return null
+})
+
+const processViewTabsVisible = computed(() =>
+  isProcessViewTabsVisible(currentModuleSelection.value),
+)
+const processViewMode = computed(() =>
+  currentModuleSelection.value?.processViewModeRef?.value ?? 'current',
+)
+const previousProcessDisabled = computed(() =>
+  !getPreviousProcessValue(currentModuleSelection.value),
+)
+
+/**
+ * 数据条切换当前 / 上一工序。
+ *
+ * @param {string} mode - current | previous
+ * @returns {Promise<void>}
+ */
+const onProcessViewTabChange = async (mode) => {
+  await applyProcessViewTab(currentModuleSelection.value, mode)
 }
 
 // 根据当前对比指标切换对应点云；同一地址不重复加载
@@ -1400,6 +1549,8 @@ const resetSceneForNavigation = () => {
   foundationProcess.value = null
   foundationIndicator.value = null
   foundationData.value = null
+  resetProcessViewMode('road')
+  resetProcessViewMode('foundation')
   activeCustomTab.value = ''
   customLoading.value = false
 
@@ -1782,6 +1933,10 @@ const loadPointCloud = (url, onReady) => {
 
     if (_savedCameraState) {
       restoreCameraState()
+    } else if (currentPageType.value === 'road') {
+      requestAnimationFrame(() => {
+        if (viewer) fitPointCloudNorth45(viewer)
+      })
     } else {
       viewer.fitToScreen()
     }
@@ -1908,7 +2063,8 @@ onMounted(async () => {
   viewer.setPointBudget(POINT_BUDGET)
   viewer.loadSettingsFromURL()
   viewer.setBackground('none')
-  viewer.scene.scene.background = new THREE.Color(0x69b1f0)
+  viewer.scene.scene.background = null
+  applyLeftPanRightRotate(viewer)
 
   if (typeof Potree !== 'undefined' && Potree.Global) {
     Potree.Global.maxNodesLoading = 4
@@ -2003,14 +2159,17 @@ onUnmounted(() => {
 :deep(#potree_render_area) {
   width: 100%;
   height: 100%;
-  background-color: rgba(255, 255, 255, 0.8) !important;
+  background-color: transparent !important;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 /* ── 顶部下拉框栏 ────────────────────────────────────────── */
 .select-btn {
   position: absolute;
   top: 75px;
-  z-index: 1000;
+  z-index: 2500;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2025,6 +2184,43 @@ onUnmounted(() => {
   gap: 6px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.7);
+  box-sizing: border-box;
+}
+.back-project-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d3d6e;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(16, 40, 80, 0.08);
+  transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.back-project-btn:hover {
+  background: #fff;
+  color: #266fff;
+  box-shadow: 0 4px 12px rgba(38, 111, 255, 0.18);
+}
+.back-project-btn:active {
+  transform: translateY(1px);
+}
+.back-project-btn__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(38, 111, 255, 0.12);
+  color: #266fff;
 }
 .select-icon  { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
 .select-label { font-size: 14px; color: #333; white-space: nowrap; flex-shrink: 0; }
@@ -2035,12 +2231,8 @@ onUnmounted(() => {
 .select-btn :deep(.el-input__inner::placeholder) { color: #999; }
 .select-btn :deep(.el-select__caret) { color: #666; }
 
-/* ── 非道路模式 Tab 栏（风机基础 / 吊装平台 / 升压站通用）── */
+/* ── 非道路模式 Tab 栏（嵌在筛选条内）── */
 .custom-tab-bar {
-  position: absolute;
-  top: 75px;
-  left: 16px;
-  z-index: 1000;
   display: flex;
   align-items: center;
   gap: 0;
@@ -2190,4 +2382,11 @@ onUnmounted(() => {
   transition: opacity 0.15s;
 }
 .view-btn__eye:hover { opacity: 0.65; }
+</style>
+
+<style>
+/* 工序 / 对比指标下拉挂到 body，需高于土石方等数据卡片 */
+.select-btn-popper {
+  z-index: 3100 !important;
+}
 </style>
