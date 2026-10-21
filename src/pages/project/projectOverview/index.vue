@@ -94,8 +94,13 @@ const handleProjectClick = (item) => {
   })
 }
 
+/**
+ * 跳转到新建项目页面，与项目管理页「新建项目」入口一致。
+ *
+ * @returns {void}
+ */
 const handleCreateProject = () => {
-  ElMessage.info('点击了新建项目')
+  router.push('/projectManage/createProject')
 }
 
 const handleProjectMarkerClick = ({ type, data }) => {
