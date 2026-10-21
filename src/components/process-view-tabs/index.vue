@@ -6,7 +6,10 @@
       :key="tab.mode"
       type="button"
       class="process-tab-btn"
-      :class="{ 'process-tab-btn--active': mode === tab.mode }"
+      :class="{
+        'process-tab-btn--active': mode === tab.mode,
+        'process-tab-btn--analysis': tab.mode === 'analysis',
+      }"
       role="radio"
       :aria-checked="mode === tab.mode"
       :disabled="isTabDisabled(tab)"
@@ -61,6 +64,7 @@ const tabs = [
  * @returns {boolean} 禁用时为 true
  */
 const isTabDisabled = (tab) => {
+  if (tab.mode === 'analysis') return true
   if (!tab.disabledKey) return false
   return Boolean(props[tab.disabledKey])
 }
@@ -83,17 +87,18 @@ const onTabClick = (nextMode) => {
 .process-tab-group {
   display: flex;
   align-items: center;
-  align-self: stretch;
+  height: 32px;
   gap: 4px;
-  padding: 5px 10px;
+  padding: 4px 8px;
+  border: 1px solid #E6E8EE;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.7);
+  background: #fff;
   box-sizing: border-box;
   white-space: nowrap;
 }
 .process-tab-label {
   font-size: 13px;
-  color: #666;
+  color: #8C8C8C;
   margin-right: 2px;
   flex-shrink: 0;
 }
@@ -101,32 +106,33 @@ const onTabClick = (nextMode) => {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 2px 8px;
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: #555;
+  color: #8C8C8C;
   font-size: 13px;
   cursor: pointer;
   line-height: 1.4;
-  transition: background 0.15s, color 0.15s;
 }
 .process-tab-eye {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   display: block;
 }
 .process-tab-btn--active {
-  color: #266fff;
+  color: #0052D9;
   font-weight: 600;
 }
 .process-tab-btn:hover:not(:disabled) {
-  background: rgba(38, 111, 255, 0.10);
-  color: #266fff;
+  background: #E8F2FF;
+  color: #0052D9;
 }
-.process-tab-btn:disabled {
-  color: #bbb;
+.process-tab-btn:disabled,
+.process-tab-btn--analysis {
+  color: #BBB;
   cursor: not-allowed;
+  pointer-events: none;
 }
 </style>

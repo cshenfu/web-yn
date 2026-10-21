@@ -58,13 +58,128 @@ export function getFirstSelectOption(options) {
 }
 
 /**
- * 施工工序默认项：优先下拉第二项；不足两项时退回第一项。
+ * 施工工序默认项：严格取下拉第一项。
  *
  * @param {Array<{value: *}>|{value?: Array<{value: *}>}|null|undefined} options
  * @returns {{value: *}|null} 默认工序选项，没有则 null
  */
 export function getDefaultProcessOption(options) {
-  return resolveSelectOptions(options)[1] ?? getFirstSelectOption(options)
+  return getFirstSelectOption(options)
+}
+
+/**
+ * 从方案 A 路段值中拆出道路类型和路段名。
+ *
+ * @param {string|null|undefined} value - 形如 `1::X01` 的选项值
+ * @returns {{roadType: string|null, roadName: string|null}} 拆分结果
+ */
+export function parseRoadEntityValue(value) {
+  if (value == null || value === '') return { roadType: null, roadName: null }
+  const text = String(value)
+  const sep = text.indexOf('::')
+  if (sep < 0) return { roadType: null, roadName: text }
+  return {
+    roadType: text.slice(0, sep),
+    roadName: text.slice(sep + 2),
+  }
+}
+
+/**
+ * 方案 A：把各类型下的路段合成一个可搜索列表。
+ * 内部值带上路类型（如 `1::X01`），界面只显示路段名。
+ * 同名路段分属不同类型时显示为 `X01（新建场内道路）`。
+ *
+ * @param {object|null|undefined} roadDetail - getRoadDetail 返回的 data
+ * @returns {Array<{label: string, value: string, roadType: *, roadName: string}>}
+ */
+export function buildRoadEntityOptions(roadDetail) {
+  const types = roadDetail?.roadTypes ?? []
+  const raw = []
+  const nameCount = new Map()
+  for (const type of types) {
+    for (const name of type.roadNameList ?? []) {
+      if (!name) continue
+      nameCount.set(name, (nameCount.get(name) ?? 0) + 1)
+      raw.push({
+        name,
+        roadType: type.roadType,
+        roadTypeDesc: type.roadTypeDesc ?? '',
+      })
+    }
+  }
+  return raw.map((item) => ({
+    label: nameCount.get(item.name) > 1
+      ? `${item.name}（${item.roadTypeDesc}）`
+      : item.name,
+    value: `${item.roadType}::${item.name}`,
+    roadType: item.roadType,
+    roadName: item.name,
+  }))
+}
+
+/**
+ * 取当前路段所属道路类型的工序列表。
+ *
+ * @param {object|null|undefined} roadDetail - getRoadDetail 返回的 data
+ * @param {string|null|undefined} entityValue - 方案 A 路段值
+ * @returns {Array<{label: string, value: *}>} 工序选项
+ */
+export function buildRoadProcessOptions(roadDetail, entityValue) {
+  const { roadType } = parseRoadEntityValue(entityValue)
+  if (roadType == null) return []
+  const type = (roadDetail?.roadTypes ?? []).find(
+    (item) => String(item.roadType) === String(roadType),
+  )
+  return (type?.constructionSequence ?? [])
+    .map((step) => ({ label: step.step, value: step.roadProcessCode }))
+    .filter((item) => item.value != null && item.label)
+}
+
+/**
+ * 取出风机基础方案列表。
+ *
+ * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
+ * @returns {Array<object>} turbineFoundationTypes
+ */
+function getTurbineFoundationTypes(detail) {
+  const data = detail?.data ?? detail ?? {}
+  return data.turbineFoundationTypes ?? []
+}
+
+/**
+ * 风机实体列表：各方案 earthworkVolumeStr[].name 去重保序。
+ * 没有数据时 mock 一项 P01，保证进模块能跑通。
+ *
+ * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
+ * @returns {Array<{label: string, value: string}>} 风机编号选项
+ */
+export function buildFoundationEntityOptions(detail) {
+  const names = getTurbineFoundationTypes(detail)
+    .flatMap((item) => item.earthworkVolumeStr ?? [])
+    .map((item) => item?.name)
+    .filter(Boolean)
+  const unique = [...new Set(names)]
+  if (!unique.length) return [{ label: 'P01', value: 'P01' }]
+  return unique.map((name) => ({ label: name, value: name }))
+}
+
+/**
+ * 风机工序列表：取包含当前机位的方案，否则取第一套 constructionSequence。
+ *
+ * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
+ * @param {string|null|undefined} entityValue - 风机编号
+ * @returns {Array<{label: string, value: *}>} 工序选项
+ */
+export function buildFoundationProcessOptions(detail, entityValue) {
+  const types = getTurbineFoundationTypes(detail)
+  const matched = types.find((item) =>
+    (item.earthworkVolumeStr ?? []).some((row) => row?.name === entityValue),
+  ) ?? types[0]
+  const options = (matched?.constructionSequence ?? [])
+    .map((step) => ({ label: step.step, value: step.roadProcessCode }))
+    .filter((item) => item.value != null && item.label)
+  if (options.length) return options
+  return [{ label: '土石方', value: 'earthwork' }]
 }
 
 /**
@@ -79,28 +194,39 @@ function resetProcessViewMode(ctx) {
 }
 
 /**
- * 进入模块：路径默认第一项，施工工序默认第二项，并加载该工序。
+ * 进入模块：第一实体 → 第一工序，并加载该工序（含点云）。
  *
  * @param {ModuleSelectionContext} ctx - 模块选择上下文
  * @returns {Promise<boolean>} 是否成功套用默认路径和工序
  */
 export async function applyDefaultPathProcess(ctx) {
   if (!ctx) return false
-  const firstPath = getFirstSelectOption(ctx.pathOptions)
-  const defaultProcess = getDefaultProcessOption(ctx.processOptions)
-  if (!firstPath || !defaultProcess) return false
-
-  ctx.pathRef.value = firstPath.value
-  ctx.processRef.value = defaultProcess.value
   ctx.indicatorRef.value = null
   resetProcessViewMode(ctx)
   ctx.resetCamera?.()
+
+  const firstPath = getFirstSelectOption(ctx.pathOptions)
+  if (!firstPath) {
+    ctx.pathRef.value = null
+    ctx.processRef.value = null
+    ctx.onClearPath?.()
+    return false
+  }
+
+  ctx.pathRef.value = firstPath.value
+  const defaultProcess = getDefaultProcessOption(ctx.processOptions)
+  if (!defaultProcess) {
+    ctx.processRef.value = null
+    return false
+  }
+
+  ctx.processRef.value = defaultProcess.value
   await ctx.applyProcess(defaultProcess.value)
   return true
 }
 
 /**
- * 路径切换后：工序默认第二项并加载；路径清空则清工序。
+ * 路径切换后：工序改选第一项并加载；路径清空则清工序。
  *
  * @param {ModuleSelectionContext} ctx - 模块选择上下文
  * @param {*} pathValue - 新选中的路径值，空则视为清空
@@ -139,6 +265,17 @@ export function applyDefaultIndicator(ctx) {
   ctx.indicatorRef.value = first.value
   ctx.applyIndicator(first.value)
   return true
+}
+
+/**
+ * 进入模块一键套用第一实体 / 第一工序 / 第一指标。
+ * 指标在 applyProcess 完成后由调用方或 applyProcess 内再套用。
+ *
+ * @param {ModuleSelectionContext} ctx - 模块选择上下文
+ * @returns {Promise<boolean>} 是否成功套用默认路径和工序
+ */
+export async function applyDefaultModuleSelection(ctx) {
+  return applyDefaultPathProcess(ctx)
 }
 
 /**

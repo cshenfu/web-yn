@@ -75,14 +75,14 @@
   <style scoped>
   .sp-panel {
     position: absolute;
-    top: 150px;
+    top: calc(72px + 64px);
     left: 16px;
-    width: 220px;
+    width: 180px;
     background: rgba(255, 255, 255, 0.88);
     border: 1px solid rgba(99, 179, 237, 0.25);
     border-radius: 8px;
     backdrop-filter: blur(6px);
-    color: #E2E8F0;
+    color: #1d1d1d;
     font-size: 13px;
     z-index: 100;
     display: flex;
@@ -99,7 +99,7 @@
     flex-shrink: 0;
   }
   .sp-panel__header-label { color: #1d1d1d; font-size: 12px; }
-  .sp-panel__header-value { color: #63B3ED; font-weight: 600; font-size: 13px; }
+  .sp-panel__header-value { color: #0052D9; font-weight: 600; font-size: 13px; }
   
   .sp-panel__table-wrap { display: flex; flex-direction: column; overflow: hidden; flex: 1; }
   .sp-table-head {
@@ -123,12 +123,13 @@
     padding: 7px 14px;
     cursor: pointer;
     transition: background 0.15s;
-    border-bottom: 1px solid rgba(255,255,255,0.04);
+    border-bottom: 1px solid #EEF0F4;
   }
-  .sp-table-row:hover   { background: rgba(99, 179, 237, 0.08); }
-  .sp-table-row--active { background: rgba(99, 179, 237, 0.14); }
+  .sp-table-row:hover   { background: #F2F6FC; }
+  .sp-table-row--active { background: #E8F2FF; }
   .sp-td         { font-size: 13px; }
   .sp-td--point  { flex: 1; color: #1d1d1d; letter-spacing: 0.02em; }
+  .sp-table-row--active .sp-td--point { color: #0052D9; }
   .sp-td--status { width: 40px; display: flex; justify-content: center; }
   .sp-dot {
     width: 8px; height: 8px;
