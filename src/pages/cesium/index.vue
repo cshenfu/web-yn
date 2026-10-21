@@ -382,10 +382,10 @@ onBeforeUnmount(() => {
 /* ── 顶部控制栏 ───────────────────────────────────────────── */
 .top-bar {
     position: fixed;
-    top: var(--vis-header-height, 56px);
+    top: calc(var(--vis-header-height, 56px) + 12px);
     left: 0;
     right: 0;
-    height: 48px;
+    height: 32px;
     z-index: 600;
     display: flex;
     align-items: center;
@@ -394,34 +394,32 @@ onBeforeUnmount(() => {
     pointer-events: none;
 }
 
-/* 主 Tab（左侧）*/
+/* 主 Tab（左侧），样式与可视化筛选条「返回项目」按钮一致 */
 .main-tabs {
     display: flex;
-    gap: 0;
+    align-items: center;
+    gap: 8px;
     pointer-events: auto;
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
 }
 .tab-btn {
-    padding: 0 20px;
-    height: 36px;
-    font-size: 13px;
-    font-weight: 600;
-    border: 1.5px solid #266FFF;
-    cursor: pointer;
-    transition: background 0.18s, color 0.18s;
-    /* 未选中：白底蓝字 */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 78px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid #E6E8EE;
+    border-radius: 3px;
     background: #fff;
-    color: #266FFF;
+    color: #1D1D1D;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-sizing: border-box;
 }
-.tab-btn:first-child { border-right: none; border-radius: 6px 0 0 6px; }
-.tab-btn:last-child  { border-left: none;  border-radius: 0 6px 6px 0; }
-.tab-btn--active {
-    /* 选中：蓝底白字 */
-    background: #266FFF;
-    color: #fff;
-}
+.tab-btn:hover { color: #0052D9; }
+.tab-btn--active { color: #0052D9; }
 
 /* 右侧区域 */
 .top-right {
@@ -472,7 +470,7 @@ onBeforeUnmount(() => {
 /* ── 加载中 ───────────────────────────────────────────────── */
 .hud-loading {
     position: fixed;
-    inset: calc(var(--vis-header-height, 56px) + 48px) 0 0 0;
+    inset: calc(var(--vis-header-height, 56px) + 52px) 0 0 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -502,7 +500,7 @@ onBeforeUnmount(() => {
 /* ── 数据概要覆盖层 ───────────────────────────────────────── */
 .summary-overlay {
     position: fixed;
-    top: calc(var(--vis-header-height, 56px) + 48px);
+    top: calc(var(--vis-header-height, 56px) + 52px);
     left: 0;
     right: 0;
     bottom: 0;
@@ -523,7 +521,7 @@ onBeforeUnmount(() => {
 /* ── 施工进度覆盖层 ───────────────────────────────────────── */
 .progress-overlay {
     position: fixed;
-    top: calc(var(--vis-header-height, 56px) + 48px);
+    top: calc(var(--vis-header-height, 56px) + 52px);
     left: 0;
     right: 0;
     bottom: 0;

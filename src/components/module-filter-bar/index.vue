@@ -13,7 +13,7 @@
           />
         </svg>
       </span>
-      <span>返回项目</span>
+      <span class="mf-back__text">返回项目</span>
     </button>
 
     <FilterSelect
@@ -174,24 +174,42 @@ onUnmounted(() => {
 .mf-back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px;
+  width: 78px;
   height: 32px;
-  padding: 0 12px 0 6px;
+  padding: 0;
   border: 1px solid #E6E8EE;
   border-radius: 3px;
   background: #fff;
   color: #1D1D1D;
   font-size: 13px;
+  line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 .mf-back:hover { color: #0052D9; }
 .mf-back__mark {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   color: #0052D9;
+  flex-shrink: 0;
+  line-height: 0;
+}
+.mf-back__mark svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  transform: translateY(1px);
+}
+.mf-back__text {
+  display: flex;
+  align-items: center;
+  height: 14px;
+  line-height: 14px;
 }
 </style>
