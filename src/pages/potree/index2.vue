@@ -440,37 +440,63 @@ const _FD_CODE_TO_OPTION = {
  *   - output_files 全部合并（potree 用于取点云路径）
  */
 const _parseApiData = (responseData) => {
-  const groups = responseData?.data?.processCurrentData?.callBackDTOList ?? []
+ const candidates = [
+  responseData,
+  responseData?.data,
+  responseData?.data?.data,
+]
 
-  // 1. 扫描所有组，找到包含 potree 条目的那组，提取点云路径
+const groups = candidates
+  .map(source =>
+    source?.data?.processCurrentData?.callBackDTOList ??
+    source?.processCurrentData?.callBackDTOList
+  )
+  .find(list => Array.isArray(list) && list.length > 0) ?? []
+
+  // 提取 Potree 点云路径
   let potreeUrl = null
+
   for (const group of groups) {
-    const potreeEntry = group.find(e => e.code === 'potree')
-    if (potreeEntry) {
-      const files = potreeEntry.output_files ?? []
-      if (files.length) {
-        const base = files[0].replace(/\/+$/, '')
-        // potreeUrl = base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
-        potreeUrl = base.endsWith('/metadata.json') ? base : `https://yn-rustfs.wh-ge.com/yunnan-public/potree/X21K0020K0218051260723/metadata.json`
-      }
+    if (!Array.isArray(group)) continue
+
+    const potreeEntry = group.find(entry => entry?.code === 'potree')
+    if (!potreeEntry) continue
+
+    const potreeFile = (potreeEntry.output_files ?? []).find(
+      file => typeof file === 'string' && file.trim()
+    )
+
+    if (potreeFile) {
+      const base = potreeFile.replace(/\/+$/, '')
+      potreeUrl = base.endsWith('/metadata.json')
+        ? base
+        : `${base}/metadata.json`
+
       break
     }
   }
 
-  // 2. 取第一个不含 potree 条目的组作为最新数据（不做跨组合并）
-  const dataGroup = groups.find(g => !g.some(e => e.code === 'potree')) ?? []
+  // 找到包含非 Potree 数据的第一组。
+  // Potree 与指标在同一组时，不排除整组。
+  const dataGroup =
+    groups.find(group =>
+      Array.isArray(group) &&
+      group.some(entry => entry?.code && entry.code !== 'potree')
+    ) ?? []
 
-  // 3. 按 code 建索引
+  // 按 code 整理指标数据；只跳过 potree 记录本身
   const grouped = {}
+
   for (const entry of dataGroup) {
-    if (!entry.code) continue
+    if (!entry?.code || entry.code === 'potree') continue
+
     grouped[entry.code] = {
-      code:                 entry.code,
-      name:                 entry.name,
+      code: entry.code,
+      name: entry.name,
       comparisonIndicators: entry.comparisonIndicators ?? null,
-      volumeSummary:        entry.volumeSummary ?? null,
-      geometry:             entry.geometry ?? [],
-      output_files:         entry.output_files ?? [],
+      volumeSummary: entry.volumeSummary ?? null,
+      geometry: entry.geometry ?? [],
+      output_files: entry.output_files ?? [],
     }
   }
 

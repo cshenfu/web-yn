@@ -663,8 +663,8 @@ const _parseElevation = async (roadType, file) => {
 
     // ⚠️ 唯一的开关：中央子午线。你的项目大概率是 105，若偏差约 3° 就改 102
     const elevationList = resolveElevationResponse(res, {
-  ellipsoid: 'CGCS2000',
-  centralMeridian: 105,        // 按项目实际填
+  epsg: 4543,
+  keepOriginal: true,
   // lngField: 'xcoordinate', // 默认值，可省略
   // latField: 'ycoordinate', // 默认值，可省略
   // keepOriginal: true,      // 想追溯原始平面坐标就打开

@@ -2,13 +2,13 @@
  * 高斯-克吕格投影反算：平面坐标 (x=北, y=东) → 经纬度
  *
  * 使用说明：
- *  - 默认椭球 CGCS2000，可按需切换 WGS84 / 西安80 / 北京54
- *  - y 未带带号（已含 500km 假东偏移）；若 y 带 2 位带号会自动识别
- *  - 必须确定中央子午线：
- *      3 度带：中央子午线 = 带号 × 3   （如 35 带 → 105°）
- *      6 度带：中央子午线 = 带号 × 6 - 3（如 20 带 → 117°）
- *    → 你的数据 x≈2617km（纬度≈23.5°N）、y 在 648~664km 区间，判断为 3 度带，
- *      大概率是 34 带（CM=102°）或 35 带（CM=105°），见下方"校准"章节。
+ *  - 默认椭球 CGCS2000，可切换 WGS84 / 西安80 / 北京54
+ *  - 推荐直接用 epsg 选项，例如云南地区 EPSG:4543：
+ *      projectToLngLat(x, y, { epsg: 4543 })
+ *    等价于 { ellipsoid: 'CGCS2000', zone: 34, zoneWidth: 3, centralMeridian: 102 }
+ *  - EPSG:4543 的 y 标准带 34 带号前缀；若你的 y 为 648~664km 不含前缀，
+ *    代码会自动识别并保留，不会误减。
+ *  - 也可手动指定 centralMeridian / zone / zoneWidth
  */
 
 const ELLIPSOIDS = {
@@ -17,6 +17,38 @@ const ELLIPSOIDS = {
   XIAN80:    { a: 6378140.0, f: 1 / 298.257 },
   BEIJING54: { a: 6378245.0, f: 1 / 298.3 },
 }
+
+/**
+ * 常用 EPSG 预设（CGCS2000 高斯-克吕格 3 度带）
+ *   4513~4533：不带带号，CM = 75°E ~ 135°E
+ *   4534~4554：带带号，zone 25 ~ 45
+ * 例：EPSG:4543 = zone 34, CM 102°E, 带带号
+ *     EPSG:4522 = CM 102°E, 不带带号
+ */
+const EPSG_PRESETS = (() => {
+  const map = {}
+  for (let i = 0; i <= 20; i++) {
+    const zone = 25 + i
+    const cm = zone * 3
+    // 不带带号
+    map[4513 + i] = {
+      ellipsoid: 'CGCS2000',
+      zoneWidth: 3,
+      zone,
+      centralMeridian: cm,
+      hasZonePrefix: false,
+    }
+    // 带带号
+    map[4534 + i] = {
+      ellipsoid: 'CGCS2000',
+      zoneWidth: 3,
+      zone,
+      centralMeridian: cm,
+      hasZonePrefix: true,
+    }
+  }
+  return map
+})()
 
 const RAD = Math.PI / 180
 const DEG = 180 / Math.PI
@@ -34,53 +66,87 @@ function buildConstants(e) {
   return { a, e2, ep2, A0, A2, A4, A6, A8 }
 }
 
+/**
+ * 若 y 确实带指定带号前缀，则去掉；否则原样返回。
+ * 例如 zone=34：34648xxxx → 648xxxx；648xxxx → 648xxxx
+ */
+function stripZonePrefix(y, zone) {
+  if (y > 1e6 && Math.floor(y / 1e6) === zone) {
+    return y - zone * 1e6
+  }
+  return y
+}
+
 function resolveZoneAndCM(y, options) {
-  const { zone, zoneWidth = 3, centralMeridian } = options
+  const { epsg, zone, zoneWidth = 3, centralMeridian } = options
+  const preset = epsg != null ? EPSG_PRESETS[epsg] : null
+
+  if (epsg != null && !preset) {
+    throw new Error(`[coordinateTransform] 不支持的 EPSG: ${epsg}，请手动传 centralMeridian 或 zone`)
+  }
+
+  const effectiveZone  = zone ?? preset?.zone
+  const effectiveWidth = preset?.zoneWidth ?? zoneWidth
+  const effectiveCM    = centralMeridian ?? preset?.centralMeridian
+  const hasPrefix      = preset?.hasZonePrefix ?? false
+
   // 1. 显式指定带号
-  if (zone != null) {
-    const cm = zoneWidth === 6 ? zone * 6 - 3 : zone * 3
-    return { cm, yNoPrefix: y }
+  if (effectiveZone != null && effectiveCM == null) {
+    const cm = effectiveWidth === 6 ? effectiveZone * 6 - 3 : effectiveZone * 3
+    return {
+      cm,
+      yNoPrefix: hasPrefix ? stripZonePrefix(y, effectiveZone) : y,
+    }
   }
+
   // 2. 显式指定中央子午线（含 0，用于校准）
-  if (centralMeridian != null) {
-    return { cm: centralMeridian, yNoPrefix: y }
+  if (effectiveCM != null) {
+    return {
+      cm: effectiveCM,
+      yNoPrefix: hasPrefix && effectiveZone != null
+        ? stripZonePrefix(y, effectiveZone)
+        : y,
+    }
   }
-  // 3. 自动识别带号
+
+  // 3. 自动识别带号（仅在未指定 epsg / CM / zone 时）
   if (y > 1e6) {
     const prefix = Math.floor(y / 1e6)
-    if (zoneWidth === 3 && prefix >= 25 && prefix <= 45) {
+    if (effectiveWidth === 3 && prefix >= 25 && prefix <= 45) {
       return { cm: prefix * 3, yNoPrefix: y - prefix * 1e6 }
     }
-    if (zoneWidth === 6 && prefix >= 13 && prefix <= 23) {
+    if (effectiveWidth === 6 && prefix >= 13 && prefix <= 23) {
       return { cm: prefix * 6 - 3, yNoPrefix: y - prefix * 1e6 }
     }
   }
+
   throw new Error(
-    '[coordinateTransform] 无法确定中央子午线：请传入 centralMeridian 或 zone'
+    '[coordinateTransform] 无法确定中央子午线：请传入 epsg / centralMeridian 或 zone'
   )
 }
 
 /**
  * 单点转换
  * @param {number} x 北坐标（赤道以北，米）
- * @param {number} y 东坐标（米，可能含带号/500km 假东偏移）
+ * @param {number} y 东坐标（米，可能含带号 / 500km 假东偏移）
  * @param {object} options
+ *   - epsg: 常用 EPSG 代码，如 4543
  *   - ellipsoid: 'CGCS2000' | 'WGS84' | 'XIAN80' | 'BEIJING54'，默认 'CGCS2000'
- *   - centralMeridian: 中央子午线（度），如 105
- *   - zone: 带号，如 35
+ *   - centralMeridian: 中央子午线（度），如 102
+ *   - zone: 带号，如 34
  *   - zoneWidth: 3 或 6，默认 3
  *   - falseEasting: 假东偏移，默认 500000
  * @returns {{ lng: number, lat: number }}
  */
 export function projectToLngLat(x, y, options = {}) {
-  const {
-    ellipsoid = 'CGCS2000',
-    zoneWidth = 3,
-    falseEasting = 500000,
-  } = options
+  const { epsg, falseEasting = 500000 } = options
+  const preset = epsg != null ? EPSG_PRESETS[epsg] : null
+
+  const ellipsoid  = options.ellipsoid ?? preset?.ellipsoid ?? 'CGCS2000'
+  const zoneWidth  = preset?.zoneWidth ?? options.zoneWidth ?? 3
 
   const { cm, yNoPrefix } = resolveZoneAndCM(y, { ...options, zoneWidth })
-  const ye = yNoPrefix - falseEasting
+  const ye  = yNoPrefix - falseEasting
   const cst = buildConstants(ELLIPSOIDS[ellipsoid] || ELLIPSOIDS.CGCS2000)
   const { a, e2, ep2, A0, A2, A4, A6, A8 } = cst
   const m0 = a * (1 - e2)
@@ -104,12 +170,12 @@ export function projectToLngLat(x, y, options = {}) {
   const tanBf = Math.tan(Bf)
   const Nf = a / Math.sqrt(1 - e2 * sinBf * sinBf)
   const Mf = a * (1 - e2) / Math.pow(1 - e2 * sinBf * sinBf, 1.5)
-  const tf = tanBf
+  const tf  = tanBf
   const tf2 = tf * tf
   const tf4 = tf2 * tf2
   const ef2 = ep2 * cosBf * cosBf
 
-  const y2 = ye * ye
+  const y2  = ye * ye
   const ye3 = ye * y2
   const ye5 = ye3 * y2
   const ye6 = ye3 * ye3
@@ -139,7 +205,7 @@ export function projectToLngLat(x, y, options = {}) {
  *
  * @param {Array} list 原始数据 [{ roadName, stakeNumber, designElevation, xcoordinate, ycoordinate }]
  * @param {object} options
- *   - ellipsoid / centralMeridian / zone / zoneWidth / falseEasting 同 projectToLngLat
+ *   - epsg / ellipsoid / centralMeridian / zone / zoneWidth / falseEasting
  *   - lngField: 经度写回哪个字段，默认 'xcoordinate'
  *   - latField: 纬度写回哪个字段，默认 'ycoordinate'
  *   - keepOriginal: 是否额外保留原始平面坐标到 originalX / originalY，默认 false
@@ -154,7 +220,6 @@ export function transformElevationList(list, options = {}) {
   } = options
 
   return list.map((item) => {
-    // 用原始平面坐标转换（此时 item 还未被覆盖）
     const { lng, lat } = projectToLngLat(
       Number(item.xcoordinate),
       Number(item.ycoordinate),
@@ -175,7 +240,7 @@ export function transformElevationList(list, options = {}) {
 /**
  * 便捷：直接吃 elevationFile 的返回值
  *   const res = await api.elevationFile(file)
- *   const lngLatList = resolveElevationResponse(res, { centralMeridian: 105 })
+ *   const lngLatList = resolveElevationResponse(res, { epsg: 4543 })
  */
 export function resolveElevationResponse(res, options = {}) {
   const list = Array.isArray(res) ? res : (res?.data ?? [])
@@ -184,11 +249,10 @@ export function resolveElevationResponse(res, options = {}) {
 
 /**
  * 校准中央子午线
- * 传入一个"已知经纬度"的点（比如 KML 中心线上第一个点的 lng），反推 CM
  *   const cm = estimateCentralMeridian(x, y, knownLng)
  */
 export function estimateCentralMeridian(x, y, knownLng, options = {}) {
-  const { lng: delta } = projectToLngLat(x, y, { ...options, centralMeridian: 0 })
+  const { lng: delta } = projectToLngLat(x, y, { ...options, centralMeridian: 0, epsg: undefined })
   return +(knownLng - delta).toFixed(3)
 }
 
