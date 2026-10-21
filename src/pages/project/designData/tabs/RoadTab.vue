@@ -648,39 +648,44 @@ const _parseCenterLine = async (roadType, file) => {
   }
 }
 
-const _toElevationDto = (points) =>
-  points.map((p) => ({
-    roadName:        p.name,
-    stakeNumber:     '',
-    designElevation: p.coordinates.alt,
-    xcoordinate:     p.coordinates.lng,
-    ycoordinate:     p.coordinates.lat,
-  }))
 
+
+// ─── 纵断高程解析（接口）──────────────────────────────────────
 const _parseElevation = async (roadType, file) => {
-  const ext = file.name.split('.').pop().toLowerCase()
   try {
-    let elevationList = null
-    if (ext === 'kml') {
-      const parsed  = await parseKml(file)
-      elevationList = _toElevationDto(parsed.points)
-    } else if (ext === 'kmz') {
-      const parsed  = await parseKmz(file)
-      elevationList = _toElevationDto(parsed.points)
-    } else if (ext === 'xlsx') {
-      const parsed  = await parseXlsx(file)
-      elevationList = parsed.rows
+    const res = await api.elevationFile(file)   // ← 直接传 file
+
+    // ① 后端业务错误：{ code: 400, data: null, msg: '...' }
+    const code = res?.code
+    if (code != null && code !== 200 && code !== 0) {
+      throw new Error(res?.msg || '纵断高程文件解析失败')
     }
-    if (Array.isArray(elevationList)) {
-      const names = [...new Set(elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean))]
-      // check 失败时已清空 model/dto/parsed，直接 return，不再写入 parsedElevation
-      if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
+
+    // ② 兼容 axios 直接返回数组 / 返回 { data: [...] } 两种形态
+    const elevationList = Array.isArray(res) ? res : (res?.data ?? [])
+
+    // ③ data 为空也算失败
+    if (!Array.isArray(elevationList) || elevationList.length === 0) {
+      throw new Error(res?.msg || '纵断高程文件解析结果为空，请检查文件内容')
     }
-    // 只有校验通过（或无需校验）才持久化解析结果
+
+    const names = [...new Set(
+      elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean)
+    )]
+    // 土石方范围校验失败：_checkWithinEarthwork 内部已清空 model/dto/parsed，直接 return
+    if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
+
+    // 校验通过才落库
     roadFileDtos[roadType].parsedElevation = elevationList
+    isDirty.value = true   // roadFileDtos 非响应式，watch 捕不到，需手动打脏标
   } catch (err) {
-    ElMessage.warning(`纵断高程解析失败：${err.message}`)
-    roadFileDtos[roadType].parsedElevation = null
+    // 把后端 msg 原样透出，例如「导入Excel文件失败：第2行：道路名称不能为空」
+    ElMessage.error(err?.message || '纵断高程文件解析失败，请检查文件内容')
+    // 解析失败 → 清掉已上传状态，防止误提交
+    mainRoadForms[roadType].elevationModel   = null
+    roadFileDtos[roadType].elevationDto      = null
+    roadFileDtos[roadType].parsedElevation   = null
+    mismatchErrors[`${roadType}__elevation`] = ''
   }
 }
 

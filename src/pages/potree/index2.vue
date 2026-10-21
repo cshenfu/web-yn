@@ -450,7 +450,8 @@ const _parseApiData = (responseData) => {
       const files = potreeEntry.output_files ?? []
       if (files.length) {
         const base = files[0].replace(/\/+$/, '')
-        potreeUrl = base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
+        // potreeUrl = base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
+        potreeUrl = base.endsWith('/metadata.json') ? base : `https://yn-rustfs.wh-ge.com/yunnan-public/potree/X21K0020K0218051260723/metadata.json`
       }
       break
     }
