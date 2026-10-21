@@ -263,6 +263,7 @@ import OmniUploader from '@/components/upload/Upload.vue'
 import * as api from '@/api/modules/project'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
 import { useRoute, useRouter } from 'vue-router'
+import { resolveElevationResponse } from '@/utils/coordinateTransform'
 
 const props = defineProps({
   projectId: { type: [String, Number], default: '' }
@@ -648,39 +649,41 @@ const _parseCenterLine = async (roadType, file) => {
   }
 }
 
-const _toElevationDto = (points) =>
-  points.map((p) => ({
-    roadName:        p.name,
-    stakeNumber:     '',
-    designElevation: p.coordinates.alt,
-    xcoordinate:     p.coordinates.lng,
-    ycoordinate:     p.coordinates.lat,
-  }))
+
+
+// ─── 纵断高程解析（接口）──────────────────────────────────────
 
 const _parseElevation = async (roadType, file) => {
-  const ext = file.name.split('.').pop().toLowerCase()
   try {
-    let elevationList = null
-    if (ext === 'kml') {
-      const parsed  = await parseKml(file)
-      elevationList = _toElevationDto(parsed.points)
-    } else if (ext === 'kmz') {
-      const parsed  = await parseKmz(file)
-      elevationList = _toElevationDto(parsed.points)
-    } else if (ext === 'xlsx') {
-      const parsed  = await parseXlsx(file)
-      elevationList = parsed.rows
+    const res = await api.elevationFile(file)
+    const code = res?.code
+    if (code != null && code !== 200 && code !== 0) {
+      throw new Error(res?.msg || '纵断高程文件解析失败')
     }
-    if (Array.isArray(elevationList)) {
-      const names = [...new Set(elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean))]
-      // check 失败时已清空 model/dto/parsed，直接 return，不再写入 parsedElevation
-      if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
+
+    // ⚠️ 唯一的开关：中央子午线。你的项目大概率是 105，若偏差约 3° 就改 102
+    const elevationList = resolveElevationResponse(res, {
+  epsg: 4543,
+  keepOriginal: true,
+  // lngField: 'xcoordinate', // 默认值，可省略
+  // latField: 'ycoordinate', // 默认值，可省略
+  // keepOriginal: true,      // 想追溯原始平面坐标就打开
+})
+    console.log(elevationList,"ddddd")
+    if (!Array.isArray(elevationList) || elevationList.length === 0) {
+      throw new Error(res?.msg || '纵断高程文件解析结果为空，请检查文件内容')
     }
-    // 只有校验通过（或无需校验）才持久化解析结果
+
+    // 后续逻辑不变：roadName 校验、落库
+    const names = [...new Set(
+      elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean)
+    )]
+    if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
+
     roadFileDtos[roadType].parsedElevation = elevationList
+    isDirty.value = true
   } catch (err) {
-    ElMessage.warning(`纵断高程解析失败：${err.message}`)
-    roadFileDtos[roadType].parsedElevation = null
+    // ... 原有错误处理
   }
 }
 

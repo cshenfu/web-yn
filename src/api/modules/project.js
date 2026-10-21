@@ -163,6 +163,19 @@ export async function getKeyUrl(data) {
 }
 
 
+// 纵断高程海拔解析
+
+export async function elevationFile(file) {
+  const fd = new FormData()
+fd.append('file', file)
+
+return await publicService2.post(
+    `/admin-api/det/design-road/import-profile-elevation`,
+    fd
+)
+}
+
+
 
 // 获取工序枚举
 
@@ -171,3 +184,15 @@ export async function queryProcessCodeByDesignType(data) {
   fd.append('designType', data)
   return await publicService2.post(`/admin-api/det/info/project/queryProcessCodeByDesignType`,fd);
 }
+
+
+
+// 获取工序枚举
+
+export async function parseFileTitle(data) {
+  const fd = new FormData()
+  fd.append('fileName', data.fileName)
+  fd.append('fileType', data.fileType)
+  return await publicService2.post(`/admin-api/det/big/file/parseFileTitle`,fd);
+}
+
