@@ -1,9 +1,5 @@
 <template>
   <div class="construction-data-page">
-    <!-- 天地图打底 -->
-    <TdMap class="page-map" map-type="satellite" height="100%" />
-
-    <!-- 左侧面板 -->
     <div class="form-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" @click="toggleCollapse">
         <el-icon>
@@ -142,7 +138,7 @@ import {
 } from '@element-plus/icons-vue'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
-import TdMap from '@/pages/tdMap/index.vue'
+import { useSharedTdMap } from '@/composables/useSharedTdMap'
 import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
@@ -158,9 +154,13 @@ const router = useRouter()
 const projectId   = route.query.projectId
 const projectName = route.query.projectName || '项目'
 
+const { resizeMapViewSoon } = useSharedTdMap()
 const isCollapsed = ref(false)
 const activeTab   = ref('raw')
-const toggleCollapse = () => { isCollapsed.value = !isCollapsed.value }
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
+}
 
 const fileDialogVisible = ref(false)
 const fileDialogItem = ref(null)
@@ -511,25 +511,17 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
 </script>
 
 <style scoped>
-/* ============ 整体：地图打底 ============ */
 .construction-data-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 
-/* ============ 左侧面板 ============ */
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;

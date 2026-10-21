@@ -39,7 +39,7 @@
 /**
  * CesiumMap.vue
  *
- * 天地图影像底图 + Cesium 三维地图组件
+ * 高清影像底图（天地图备用）+ Cesium 三维地图组件
  * 接口与原 TdMap.vue 保持兼容，可直接替换。
  *
  * 依赖安装:
@@ -81,6 +81,7 @@ import { useRouter } from 'vue-router'
 import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { tdKeyList } from '@/assets/js/static'
+import { createHdCesiumImageryLayer } from '@/utils/mapLayers'
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 const props = defineProps({
@@ -88,10 +89,10 @@ const props = defineProps({
     type: [Number, String],
     default: '100%'
   },
-  /** normal: 电子地图  satellite: 影像地图（默认） */
+  /** hd/satellite: 高清影像（默认）；normal/tdt: 天地图备用底图 */
   mapType: {
     type: String,
-    default: 'satellite'
+    default: 'hd'
   },
   /** 初始中心 [lng, lat] */
   center: {
@@ -184,6 +185,30 @@ const createTdtProvider = (cfg) =>
     credit: new Cesium.Credit('© 天地图')
   })
 
+/**
+ * 是否使用天地图备用底图。
+ *
+ * @returns {boolean} true 表示加载天地图，否则加载高清影像
+ */
+const useTdtBackup = () =>
+  props.mapType === 'normal' || props.mapType === 'tdt'
+
+/**
+ * 创建当前底图 ImageryLayer 列表。
+ *
+ * @returns {object[]} Cesium.ImageryLayer 数组
+ */
+const createBaseImageryLayers = () => {
+  if (useTdtBackup()) {
+    const type = props.mapType === 'normal' ? 'normal' : 'satellite'
+    const cfgs = LAYER_CONFIGS[type] || LAYER_CONFIGS.satellite
+    return cfgs.map((cfg) =>
+      new Cesium.ImageryLayer(createTdtProvider(cfg))
+    )
+  }
+  return [createHdCesiumImageryLayer(Cesium)]
+}
+
 // ─── 初始化 Viewer ────────────────────────────────────────────────────────────
 const initViewer = async () => {
   await nextTick()
@@ -205,6 +230,7 @@ const initViewer = async () => {
     navigationHelpButton: false,
     navigationInstructionsInitiallyVisible: false,
     imageryProvider: false,     // 手动添加底图
+    baseLayer: false,
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     // 按需渲染：只有场景变化时才重绘，大幅降低 GPU 占用
     requestRenderMode: true,
@@ -214,10 +240,9 @@ const initViewer = async () => {
   // 隐藏 Cesium logo
   v.cesiumWidget.creditContainer.style.display = 'none'
 
-  // 添加天地图底图
-  const cfgs = LAYER_CONFIGS[props.mapType] || LAYER_CONFIGS.satellite
-  cfgs.forEach((cfg) => {
-    v.imageryLayers.addImageryProvider(createTdtProvider(cfg))
+  // 默认添加高清影像；天地图作为备用底图
+  createBaseImageryLayers().forEach((layer) => {
+    v.imageryLayers.add(layer)
   })
 
   // 初始视角

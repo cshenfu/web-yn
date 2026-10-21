@@ -9,6 +9,11 @@
   import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
   import eventBus from '@/utils/eventBus'
   import { tdKeyList } from '@/assets/js/static'
+  import {
+    createHdImageryLayer,
+    createTdtBasemapLayers,
+    HD_IMAGERY_MAX_ZOOM,
+  } from '@/utils/mapLayers'
   
   import iconFan from '@/assets/img/mapIcon/fengji.png'
   import iconFan1 from '@/assets/img/mapIcon/fan.png'
@@ -23,10 +28,10 @@
       default: '100%'
     },
   
-    // normal：电子地图，satellite：影像地图
+    // hd / satellite：高清影像（默认）；normal / tdt：天地图备用底图
     mapType: {
       type: String,
-      default: 'normal'
+      default: 'hd'
     },
   
     center: {
@@ -127,48 +132,41 @@
   
   const projectIconUrlCache = {}
   
-  const getMapLayerConfig = () => {
-    const layerMap = {
-      normal: {
-        baseLayer: 'vec',
-        labelLayer: 'cva'
-      },
-      satellite: {
-        baseLayer: 'img',
-        labelLayer: 'cia'
-      }
-    }
-  
-    return layerMap[props.mapType] || layerMap.normal
+  /**
+   * 是否使用天地图备用底图。
+   *
+   * @returns {boolean} true 表示加载天地图，否则加载高清影像
+   */
+  const useTdtBackup = () => {
+    return props.mapType === 'normal' || props.mapType === 'tdt'
   }
   
-  const createTileLayer = (layerName) => {
-    const url = `https://t0.tianditu.gov.cn/${layerName}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layerName}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${tdKey}`
-  
-    return new window.T.TileLayer(url, {
-      minZoom: 1,
-      maxZoom: 18
-    })
-  }
-  
+  /**
+   * 按当前 mapType 添加底图：默认高清影像，天地图仅作备用。
+   *
+   * @returns {void}
+   */
   const setMapLayers = () => {
     if (!map) return
   
     baseLayers.forEach((layer) => {
       map.removeLayer(layer)
     })
-  
     baseLayers = []
   
-    const config = getMapLayerConfig()
+    if (useTdtBackup()) {
+      const tdtType = props.mapType === 'normal' ? 'normal' : 'satellite'
+      const tdtLayers = createTdtBasemapLayers({ tdKey, mapType: tdtType })
+      tdtLayers.forEach((layer) => {
+        map.addLayer(layer)
+      })
+      baseLayers = tdtLayers
+      return
+    }
   
-    const baseLayer = createTileLayer(config.baseLayer)
-    const labelLayer = createTileLayer(config.labelLayer)
-  
-    map.addLayer(baseLayer)
-    map.addLayer(labelLayer)
-  
-    baseLayers = [baseLayer, labelLayer]
+    const hdLayer = createHdImageryLayer()
+    map.addLayer(hdLayer)
+    baseLayers = [hdLayer]
   }
   
   const initMap = async () => {
@@ -182,7 +180,7 @@
     if (!mapRef.value) return
   
     map = new window.T.Map(mapRef.value, {
-      maxZoom: 18,
+      maxZoom: HD_IMAGERY_MAX_ZOOM,
       minZoom: 1
     })
   
@@ -795,6 +793,18 @@
     }
   })
   
+  /**
+   * 向地图添加图层，等同 map.addLayer。
+   *
+   * @param {object} layer 天地图图层（如 createHdImageryLayer()）
+   * @returns {object|undefined} 已添加的图层
+   */
+  const addLayer = (layer) => {
+    if (!map || !layer) return
+    map.addLayer(layer)
+    return layer
+  }
+  
   defineExpose({
     resizeMapView,
     zoomMap,
@@ -803,7 +813,8 @@
     addPolygon,
     addLine,
     controlShowHidden,
-    focusProject
+    focusProject,
+    addLayer
   })
   </script>
   

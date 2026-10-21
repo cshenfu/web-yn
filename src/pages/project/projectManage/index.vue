@@ -1,15 +1,5 @@
 <template>
   <div class="project-manage-page">
-    <TdMap
-      ref="tdMapRef"
-      class="page-map"
-      map-type="normal"
-      height="100%"
-      :data-list="projectList"
-      :selected-id="selectedId"
-      @project-marker-click="handleProjectMarkerClick"
-    />
-
     <div class="list-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" type="button" @click="toggleCollapse">
         <el-icon>
@@ -39,19 +29,25 @@
 </template>
 
 <script setup>
-import { nextTick, onActivated, onMounted, ref } from 'vue'
+import { onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import TdMap from '@/pages/tdMap/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import { getProvince } from '@/api/modules/base'
 import * as api from '@/api/modules/project'
+import { useSharedTdMap } from '@/composables/useSharedTdMap'
 
 defineOptions({ name: 'projectManage' })
 
 const router = useRouter()
-const tdMapRef = ref(null)
+const {
+  mapDataList,
+  mapSelectedId,
+  markerClickHandler,
+  focusProject,
+  resizeMapViewSoon,
+} = useSharedTdMap()
 
 const loading = ref(false)
 const isCollapsed = ref(false)
@@ -238,7 +234,7 @@ const handlePageChange = ({ pageNum, pageSize }) => {
 const handleSelect = (item) => {
   if (!item) return
   selectedId.value = item.id
-  tdMapRef.value?.focusProject(item)
+  focusProject(item)
 }
 
 /**
@@ -250,7 +246,7 @@ const handleSelect = (item) => {
 const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
   selectedId.value = data.id
-  tdMapRef.value?.focusProject(data)
+  focusProject(data)
 }
 
 /**
@@ -260,9 +256,7 @@ const handleProjectMarkerClick = ({ data }) => {
  */
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
-  nextTick(() => {
-    tdMapRef.value?.resizeMapView()
-  })
+  resizeMapViewSoon()
 }
 
 /**
@@ -425,12 +419,21 @@ const initPage = async () => {
   await getProjectList()
 }
 
-onMounted(initPage)
+watch(projectList, (list) => {
+  mapDataList.value = list
+}, { immediate: true })
+
+watch(selectedId, (id) => {
+  mapSelectedId.value = id
+}, { immediate: true })
+
+onMounted(() => {
+  markerClickHandler.value = handleProjectMarkerClick
+  initPage()
+})
 
 onActivated(() => {
-  nextTick(() => {
-    tdMapRef.value?.resizeMapView()
-  })
+  resizeMapViewSoon()
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     return
@@ -443,20 +446,14 @@ onActivated(() => {
 .project-manage-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - var(--app-header-height, 56px));
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 
 .list-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;

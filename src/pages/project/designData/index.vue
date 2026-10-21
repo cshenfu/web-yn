@@ -1,7 +1,5 @@
 <template>
   <div class="design-data-page">
-    <TdMap class="page-map" map-type="satellite" height="100%" />
-
     <div class="form-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" @click="toggleCollapse">
         <el-icon>
@@ -70,7 +68,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-import TdMap from '@/pages/tdMap/index.vue'
+import { useSharedTdMap } from '@/composables/useSharedTdMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
 import LiftingTab from './tabs/LiftingTab.vue'
@@ -80,6 +78,7 @@ defineOptions({ name: 'designData' })
 
 const route = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedTdMap()
 
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
@@ -152,6 +151,7 @@ const handleCancel = () => {
 
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 
 const goProjectManage = () => {
@@ -163,19 +163,14 @@ const goProjectManage = () => {
 .design-data-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;

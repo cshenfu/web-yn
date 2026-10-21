@@ -1,6 +1,5 @@
 <template>
   <div class="create-project-page">
-    <TdMap class="page-map" map-type="satellite" height="100%" />
     <div class="form-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" @click="toggleCollapse">
         <el-icon>
@@ -217,7 +216,7 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
-import TdMap from '@/pages/tdMap/index.vue'
+import { useSharedTdMap } from '@/composables/useSharedTdMap'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
 import * as uploadApi from '@/api/modules/upload'
@@ -229,6 +228,7 @@ defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedTdMap()
 const areaContent = ref(null)
 const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
@@ -348,7 +348,10 @@ const thinningCoordinate = (pointList) => {
 };
 
 // ─── 导航 ──────────────────────────────────────────────────
-const toggleCollapse  = () => { isCollapsed.value = !isCollapsed.value }
+const toggleCollapse  = () => {
+  isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
+}
 const goProjectManage = () => router.push('/projectManage')
 const handleCancel    = () => router.push('/projectManage')
 
@@ -740,20 +743,14 @@ onMounted(async () => {
 .create-project-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
 
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;
