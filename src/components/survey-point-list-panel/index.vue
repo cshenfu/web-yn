@@ -75,7 +75,7 @@
   <style scoped>
   .sp-panel {
     position: absolute;
-    top: calc(72px + 64px);
+    top: calc(var(--vis-header-height, 56px) + 60px);
     left: 16px;
     width: 180px;
     background: rgba(255, 255, 255, 0.88);

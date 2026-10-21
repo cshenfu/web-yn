@@ -186,28 +186,28 @@ const handleLogout = async () => {
   box-shadow: none;
 }
 
-/* 可视化头：对齐墨刀原型「可视化导航」72px 顶栏 */
+/* 可视化头：56px，与下方 32px 筛选条比例对齐原型 */
 .theme-visualization {
-  height: 72px;
-  padding: 0 45px 0 50px;
+  height: var(--vis-header-height, 56px);
+  padding: 0 32px 0 24px;
   background: #fff;
   border-bottom: 1px solid #eef0f4;
   box-shadow: none;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
 }
 .theme-visualization .head-left {
-  gap: 18px;
+  gap: 12px;
   flex-shrink: 0;
 }
 .theme-visualization .brand-logo {
-  width: 176px;
-  height: 47px;
+  width: 135px;
+  height: 36px;
   display: block;
   object-fit: contain;
 }
 .theme-visualization .brand-divider {
   width: 1px;
-  height: 27px;
+  height: 20px;
   background: #d9d9d9;
   flex-shrink: 0;
 }
@@ -217,11 +217,11 @@ const handleLogout = async () => {
   color: #020200;
   font-size: 16px;
   font-weight: 700;
-  line-height: 23px;
+  line-height: 22px;
 }
 .theme-visualization .head-tag {
   margin-left: 0;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border: 1px solid #0052d9;
   border-radius: 2px;
   color: #0052d9;
@@ -234,15 +234,15 @@ const handleLogout = async () => {
   margin-left: 0;
   flex: 1;
   justify-content: center;
-  gap: 55px;
+  gap: 40px;
 }
 .theme-visualization .head-menu-item {
   height: 100%;
   bottom: 0;
   color: #101010;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 400;
-  line-height: 72px;
+  line-height: var(--vis-header-height, 56px);
 }
 .theme-visualization .head-menu-item:hover { color: #0052d9; }
 .theme-visualization .head-menu-item.active {
@@ -250,22 +250,22 @@ const handleLogout = async () => {
   font-weight: 400;
 }
 .theme-visualization .head-menu-item.active::after {
-  width: 60px;
-  height: 5px;
+  width: 40px;
+  height: 3px;
   background: #0052d9;
   border-radius: 0;
   bottom: 0;
 }
 .theme-visualization .user-info {
   color: #020200;
-  font-size: 18px;
-  line-height: 25px;
+  font-size: 16px;
+  line-height: 22px;
   gap: 6px;
 }
 .theme-visualization .username { margin-right: 0; }
 .theme-visualization .arrow-svg {
-  width: 17px;
-  height: 17px;
+  width: 14px;
+  height: 14px;
   fill: #020200;
   flex-shrink: 0;
   display: block;

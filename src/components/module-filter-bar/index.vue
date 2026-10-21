@@ -164,7 +164,7 @@ onUnmounted(() => {
 <style scoped>
 .mf-bar {
   position: absolute;
-  top: calc(72px + 16px);
+  top: calc(var(--vis-header-height, 56px) + 12px);
   left: 16px;
   z-index: 2500;
   display: flex;

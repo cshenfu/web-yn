@@ -85,6 +85,7 @@ const handleMenuClick = (item) => {
 <style scoped>
 /* 占满全屏，作为 cesium / potree 子页面的定位父级 */
 .vis-layout {
+  --vis-header-height: 56px;
   position: fixed;
   inset: 0;
   overflow: hidden;

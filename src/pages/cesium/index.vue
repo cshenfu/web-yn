@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
 /* ── 顶部控制栏 ───────────────────────────────────────────── */
 .top-bar {
     position: fixed;
-    top: 72px;
+    top: var(--vis-header-height, 56px);
     left: 0;
     right: 0;
     height: 48px;
@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
 /* ── 加载中 ───────────────────────────────────────────────── */
 .hud-loading {
     position: fixed;
-    inset: 120px 0 0 0;
+    inset: calc(var(--vis-header-height, 56px) + 48px) 0 0 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -502,7 +502,7 @@ onBeforeUnmount(() => {
 /* ── 数据概要覆盖层 ───────────────────────────────────────── */
 .summary-overlay {
     position: fixed;
-    top: 120px;   /* 72px header + 48px top-bar */
+    top: calc(var(--vis-header-height, 56px) + 48px);
     left: 0;
     right: 0;
     bottom: 0;
@@ -523,7 +523,7 @@ onBeforeUnmount(() => {
 /* ── 施工进度覆盖层 ───────────────────────────────────────── */
 .progress-overlay {
     position: fixed;
-    top: 120px;
+    top: calc(var(--vis-header-height, 56px) + 48px);
     left: 0;
     right: 0;
     bottom: 0;

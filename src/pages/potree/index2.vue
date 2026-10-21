@@ -1707,7 +1707,7 @@ onUnmounted(() => {
 
 .view-3d-btn {
   position: absolute;
-  top: calc(72px + 16px);
+  top: calc(var(--vis-header-height, 56px) + 12px);
   right: 16px;
   z-index: 2500;
   display: inline-flex;
@@ -1732,7 +1732,7 @@ onUnmounted(() => {
 .custom-loading,
 .cloud-empty-hint {
   position: absolute;
-  top: calc(72px + 56px);
+  top: calc(var(--vis-header-height, 56px) + 52px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;
