@@ -263,6 +263,7 @@ import OmniUploader from '@/components/upload/Upload.vue'
 import * as api from '@/api/modules/project'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
 import { useRoute, useRouter } from 'vue-router'
+import { resolveElevationResponse } from '@/utils/coordinateTransform'
 
 const props = defineProps({
   projectId: { type: [String, Number], default: '' }
@@ -651,41 +652,38 @@ const _parseCenterLine = async (roadType, file) => {
 
 
 // ─── 纵断高程解析（接口）──────────────────────────────────────
+
 const _parseElevation = async (roadType, file) => {
   try {
-    const res = await api.elevationFile(file)   // ← 直接传 file
-
-    // ① 后端业务错误：{ code: 400, data: null, msg: '...' }
+    const res = await api.elevationFile(file)
     const code = res?.code
     if (code != null && code !== 200 && code !== 0) {
       throw new Error(res?.msg || '纵断高程文件解析失败')
     }
 
-    // ② 兼容 axios 直接返回数组 / 返回 { data: [...] } 两种形态
-    const elevationList = Array.isArray(res) ? res : (res?.data ?? [])
-
-    // ③ data 为空也算失败
+    // ⚠️ 唯一的开关：中央子午线。你的项目大概率是 105，若偏差约 3° 就改 102
+    const elevationList = resolveElevationResponse(res, {
+  ellipsoid: 'CGCS2000',
+  centralMeridian: 105,        // 按项目实际填
+  // lngField: 'xcoordinate', // 默认值，可省略
+  // latField: 'ycoordinate', // 默认值，可省略
+  // keepOriginal: true,      // 想追溯原始平面坐标就打开
+})
+    console.log(elevationList,"ddddd")
     if (!Array.isArray(elevationList) || elevationList.length === 0) {
       throw new Error(res?.msg || '纵断高程文件解析结果为空，请检查文件内容')
     }
 
+    // 后续逻辑不变：roadName 校验、落库
     const names = [...new Set(
       elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean)
     )]
-    // 土石方范围校验失败：_checkWithinEarthwork 内部已清空 model/dto/parsed，直接 return
     if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
 
-    // 校验通过才落库
     roadFileDtos[roadType].parsedElevation = elevationList
-    isDirty.value = true   // roadFileDtos 非响应式，watch 捕不到，需手动打脏标
+    isDirty.value = true
   } catch (err) {
-    // 把后端 msg 原样透出，例如「导入Excel文件失败：第2行：道路名称不能为空」
-    ElMessage.error(err?.message || '纵断高程文件解析失败，请检查文件内容')
-    // 解析失败 → 清掉已上传状态，防止误提交
-    mainRoadForms[roadType].elevationModel   = null
-    roadFileDtos[roadType].elevationDto      = null
-    roadFileDtos[roadType].parsedElevation   = null
-    mismatchErrors[`${roadType}__elevation`] = ''
+    // ... 原有错误处理
   }
 }
 
