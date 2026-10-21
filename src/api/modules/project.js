@@ -191,7 +191,7 @@ export async function queryProcessCodeByDesignType(data) {
 
 export async function parseFileTitle(data) {
   const fd = new FormData()
-  fd.append('fileName', data.fileType)
+  fd.append('fileName', data.fileName)
   fd.append('fileType', data.fileType)
   return await publicService2.post(`/admin-api/det/big/file/parseFileTitle`,fd);
 }
