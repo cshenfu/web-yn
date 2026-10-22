@@ -62,7 +62,7 @@ watch(
 
 <style scoped>
 .layout-page {
-  --app-header-height: 56px;
+  --app-header-height: 72px;
   width: 100%;
   min-height: 100vh;
   background: #f5f7fb;
