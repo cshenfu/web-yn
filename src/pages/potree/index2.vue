@@ -79,6 +79,13 @@
       @close="closeMeasurePopup"
     />
 
+    <!-- 指标图例（土石方 / 纵断高程 / 长度 / 路径偏移） -->
+    <IndicatorLegend
+      :visible="!!indicatorLegend"
+      :title="indicatorLegend?.title"
+      :items="indicatorLegend?.items ?? []"
+    />
+
     <div id="potree_render_area" :style="{ backgroundImage: `url(${taikongBg})` }"></div>
   </div>
 </template>
@@ -94,6 +101,8 @@ import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
 import RebarPanel from '@/components/rebar-panel/index.vue'
+import IndicatorLegend from '@/components/indicator-legend/index.vue'
+import { buildIndicatorLegend } from '@/utils/indicatorLegendUtils.js'
 import {
   waitForPointCloudReady,
   buildWidthMeasures,
@@ -120,6 +129,7 @@ import {
 import {
   buildCenterLines,
   disposeCenterLines,
+  COMPARE_COLORS as CENTER_LINE_COLORS,
 } from '@/utils/potreeCenterLineUtils.js'
 import {
   buildLongitudinalElevationLines,
@@ -729,6 +739,23 @@ const clearAllLayers = () => {
   clearFoundationDimensionMeshes()
   clearFoundationRebarLines()
   closeMeasurePopup()
+  indicatorLegend.value = null
+}
+
+// ── 指标图例 ──────────────────────────────────────────────────
+const indicatorLegend = ref(null)
+
+/**
+ * 取指标图例所需的图层数据。
+ *
+ * @param {string} indicator - 对比指标值
+ * @returns {object|Array|null} 土石方为 cutFillZones，其余为 GeoJSON
+ */
+const resolveLegendData = (indicator) => {
+  if (indicator === 'earthwork') {
+    return _buildEarthworkData(currentGroupedData.value)?.cutFillZones ?? null
+  }
+  return ROAD_DATA[indicator]?.geojson ?? null
 }
 
 /**
@@ -955,6 +982,7 @@ const applyIndicatorLayers = (val) => {
   clearAllLayers()
   closeMeasurePopup()
   if (!val) return
+  indicatorLegend.value = buildIndicatorLegend(val, resolveLegendData(val))
   if (val === 'road_width') loadWidthLines(ROAD_DATA.width?.geojson)
   else if (val === 'road_thickness' || val === 'thickness') {
     loadThicknessSpheres(ROAD_DATA.thickness?.geojson)
@@ -1415,7 +1443,7 @@ const clearEarthworkMeshes = () => {
 // ─────────────────────────────────────────────────────────────
 const loadCenterLines = (geojson) => {
   if (!viewer || !geojson?.features?.length) return
-  _centerLineObjects = buildCenterLines(geojson, viewer, ['#1F6BFF', '#0BFF41'])
+  _centerLineObjects = buildCenterLines(geojson, viewer, CENTER_LINE_COLORS)
 }
 
 const clearCenterLines = () => {

@@ -550,7 +550,7 @@
  // 公开 API
  // ─────────────────────────────────────────────────────────────
  
- const FEATURE_STYLE = {
+ export const FEATURE_STYLE = {
    '设计道路': { color: '#3A7BD5', opacity: 0.55 },
    '施工道路': { color: '#E74C3C', opacity: 0.55 },
    '重叠道路面':    { color: '#27AE60', opacity: 0.55 },

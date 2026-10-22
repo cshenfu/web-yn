@@ -16,12 +16,12 @@
 
  import * as THREE from 'three'
 
- const ACTUAL_LINE_COLOR  = 0x1F6BFF   // 实测连线：蓝色
- const DESIGN_COLOR       = 0x0BFF41  // 设计连线：绿色
+ export const ACTUAL_LINE_COLOR  = 0x1F6BFF   // 实测连线：蓝色
+ export const DESIGN_COLOR       = 0x0BFF41  // 设计连线：绿色
  
  // 合格/不合格渐变的明确颜色（不依赖 properties.color 的具体值）
- const COLOR_QUALIFIED    = { r: 0,   g: 220, b: 80  }   // 鲜绿
- const COLOR_UNQUALIFIED  = { r: 255, g: 50,  b: 50  }   // 鲜红
+ export const COLOR_QUALIFIED    = { r: 0,   g: 220, b: 80  }   // 鲜绿
+ export const COLOR_UNQUALIFIED  = { r: 255, g: 50,  b: 50  }   // 鲜红
  
  const ACTUAL_SPHERE_R    = 1.0        // 实测折点球半径（米）
  const CYLINDER_R         = 0.3        // 连线圆柱半径（米）
