@@ -90,9 +90,11 @@ const onTabClick = (nextMode) => {
   height: 32px;
   gap: 4px;
   padding: 4px 8px;
-  border: 1px solid #E6E8EE;
-  border-radius: 3px;
-  background: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  -webkit-backdrop-filter: blur(13.591px);
   box-sizing: border-box;
   white-space: nowrap;
 }

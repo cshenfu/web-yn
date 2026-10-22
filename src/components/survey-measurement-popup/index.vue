@@ -6,105 +6,197 @@
     :style="anchorStyle"
   >
     <div class="smp__header">
-      <span class="smp__title">{{ cardTitle }}</span>
-      <button class="smp__close" @click="$emit('close')">×</button>
+      <span class="smp__title-wrap">
+        <span class="smp__caret" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="16" height="16">
+            <defs>
+              <linearGradient id="smpCaretGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+                <stop offset="0%" stop-color="#0956F8" stop-opacity="0.35" />
+                <stop offset="55%" stop-color="#2B7BFF" />
+                <stop offset="100%" stop-color="#5BA0FF" />
+              </linearGradient>
+            </defs>
+            <path d="M4 2L14 8L4 14V2Z" fill="url(#smpCaretGrad)" />
+          </svg>
+        </span>
+        <span class="smp__title">{{ cardTitle }}</span>
+      </span>
+      <button class="smp__close" type="button" aria-label="关闭" @click="$emit('close')">
+        <svg viewBox="0 0 16 16" width="16" height="16">
+          <path
+            d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
 
     <div v-if="isSurveyPoint && stats" class="smp__stats">
-      <div class="smp__stat-line smp__stat-line--total">
+      <div class="smp__stat">
         <span class="smp__stat-label">总采样数：</span>
         <span class="smp__stat-num">{{ stats.totalSamples }}</span>
       </div>
-      <div class="smp__stat-line">
+      <div class="smp__stat">
         <span class="smp__stat-label">合格数：</span>
-        <span class="smp__stat-num smp--pass">{{ stats.qualifiedSamples }}</span>
-        <span class="smp__stat-sep"></span>
-        <span class="smp__stat-label">不合格数：</span>
-        <span class="smp__stat-num smp--fail">{{ stats.unqualifiedSamples }}</span>
-        <span class="smp__stat-sep"></span>
-        <span class="smp__stat-label">合格率：</span>
-        <span
-          class="smp__stat-num"
-          :style="{ color: stats.qualificationRate >= 100 ? '#27AE60' : '#E74C3C' }"
-        >{{ stats.qualificationRate }}%</span>
+        <span class="smp__stat-num">{{ stats.qualifiedSamples }}</span>
       </div>
-      <div class="smp__stat-line">
+      <div class="smp__stat">
+        <span class="smp__stat-label">不合格数：</span>
+        <span class="smp__stat-num">{{ stats.unqualifiedSamples }}</span>
+      </div>
+      <div class="smp__stat">
+        <span class="smp__stat-label">合格率：</span>
+        <span class="smp__stat-num">{{ stats.qualificationRate }}%</span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">最小值：</span>
         <span class="smp__stat-num">{{ stats.minValue }}{{ stats.unit }}</span>
-        <span class="smp__stat-sep"></span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">最大值：</span>
         <span class="smp__stat-num">{{ stats.maxValue }}{{ stats.unit }}</span>
-        <span class="smp__stat-sep"></span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">均值：</span>
         <span class="smp__stat-num">{{ stats.meanValue }}{{ stats.unit }}</span>
       </div>
     </div>
 
-    <table v-if="isSurveyPoint && p" class="smp__table">
-      <thead>
-        <tr>
-          <th class="smp__th">采样</th>
-          <th class="smp__th">指标</th>
-          <th class="smp__th">扫描</th>
-          <th class="smp__th">设计</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td class="smp__td smp__td--point" rowspan="4">#{{ p.surveypointName }}</td>
-          <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
-          <td class="smp__td">{{ scanValue }}{{ meta.unit }}</td>
-          <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
-        </tr>
-        <tr>
-          <td class="smp__td smp__td--label">偏差</td>
-          <td
-            class="smp__td"
-            colspan="2"
-            :style="{ color: Number(p.deviationValue) < 0 ? '#E74C3C' : '#27AE60' }"
-          >{{ p.deviationValue }}{{ meta.deviationUnit }}</td>
-        </tr>
-        <tr>
-          <td class="smp__td smp__td--label">合格值</td>
-          <td class="smp__td smp__td--qualify" colspan="2">{{ qualifiedRange }}</td>
-        </tr>
-        <tr>
-          <td class="smp__td smp__td--label">校验结果</td>
-          <td
-            class="smp__td smp__td--result"
-            colspan="2"
-            :style="{ color: isPass ? '#27AE60' : '#E74C3C' }"
-          >{{ p.surveypointStatus }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-if="isSurveyPoint && p" class="smp__table-wrap">
+      <table class="smp__table">
+        <thead>
+          <tr>
+            <th class="smp__th">采样</th>
+            <th class="smp__th">指标</th>
+            <th class="smp__th">扫描</th>
+            <th class="smp__th">设计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td
+              class="smp__td smp__td--point"
+              :class="{ 'smp__td--alert': cardFailed }"
+              rowspan="4"
+            >#{{ p.surveypointName }}</td>
+            <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
+            <td
+              class="smp__td"
+              :class="{ 'smp__td--alert': cardFailed }"
+            >{{ scanValue }}{{ meta.unit }}</td>
+            <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">偏差</td>
+            <td
+              class="smp__td"
+              colspan="2"
+              :class="{ 'smp__td--alert': cardFailed }"
+            >{{ p.deviationValue }}{{ meta.deviationUnit }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">合格值</td>
+            <td class="smp__td smp__td--qualify" colspan="2">{{ qualifiedRange }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">校验结果</td>
+            <td
+              class="smp__td smp__td--result"
+              colspan="2"
+              :class="cardFailed ? 'smp--fail' : 'smp--pass'"
+            >
+              <span class="smp__result">
+                <span class="smp__result-icon" aria-hidden="true">
+                  <svg v-if="cardFailed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span>{{ p.surveypointStatus }}</span>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-    <table v-else-if="summaryModel" class="smp__table">
-      <thead>
-        <tr>
-          <th class="smp__th">采样</th>
-          <th class="smp__th">指标</th>
-          <th class="smp__th">扫描</th>
-          <th class="smp__th">设计</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="(row, idx) in summaryModel.rows" :key="row.label">
-          <td
-            v-if="idx === 0"
-            class="smp__td smp__td--point"
-            :rowspan="summaryModel.rows.length"
-          >{{ summaryModel.sample }}</td>
-          <td class="smp__td smp__td--label">{{ row.label }}</td>
-          <td
-            class="smp__td"
-            :class="toneClass(row.tone)"
-            :colspan="row.merged ? 2 : 1"
-          >{{ row.scan }}</td>
-          <td v-if="!row.merged" class="smp__td">{{ row.design }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-else-if="summaryModel" class="smp__table-wrap">
+      <table class="smp__table">
+        <thead>
+          <tr>
+            <th class="smp__th">采样</th>
+            <th class="smp__th">指标</th>
+            <th class="smp__th">扫描</th>
+            <th class="smp__th">设计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(row, idx) in summaryModel.rows" :key="row.label">
+            <td
+              v-if="idx === 0"
+              class="smp__td smp__td--point"
+              :class="{ 'smp__td--alert': cardFailed }"
+              :rowspan="summaryModel.rows.length"
+            >{{ summaryModel.sample }}</td>
+            <td class="smp__td smp__td--label">{{ row.label }}</td>
+            <td
+              class="smp__td"
+              :class="summaryCellClass(row)"
+              :colspan="row.merged ? 2 : 1"
+            >
+              <span v-if="row.label === '校验结果'" class="smp__result">
+                <span class="smp__result-icon" aria-hidden="true">
+                  <svg v-if="cardFailed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span>{{ row.scan }}</span>
+              </span>
+              <template v-else>{{ row.scan }}</template>
+            </td>
+            <td v-if="!row.merged" class="smp__td">{{ row.design }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
@@ -207,6 +299,12 @@ const cardTitle = computed(() => {
   return summaryModel.value?.title || props.indicator
 })
 
+const cardFailed = computed(() => {
+  if (isSurveyPoint.value) return !isPass.value
+  const last = summaryModel.value?.rows?.at(-1)
+  return last?.tone === 'fail'
+})
+
 const anchorStyle = computed(() => {
   if (props.placement === 'center') return {}
   return { left: `${props.x}px`, top: `${props.y}px` }
@@ -270,7 +368,12 @@ function buildEarthworkSummary(stats, sampleName) {
     rows: [
       { label: '土方开挖', scan: formatNumber(scanCut), design: formatNumber(designCut) },
       { label: '土方回填', scan: formatNumber(scanFill), design: formatNumber(designFill) },
-      { label: '偏差', scan: `${sign}${formatNumber(deviation)}`, merged: true },
+      {
+        label: '偏差',
+        scan: `${sign}${formatNumber(deviation)}`,
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
       { label: '合格值', scan: '±2%', merged: true },
       {
         label: '校验结果',
@@ -301,7 +404,12 @@ function buildLengthSummary(stats, sampleName, title) {
         scan: formatNumber(stats?.surveypointLength),
         design: formatNumber(stats?.designValue),
       },
-      { label: '偏差', scan: formatNumber(stats?.deviationValue), merged: true },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
       {
         label: '校验结果',
         scan: stats?.surveypointStatus ?? '-',
@@ -331,7 +439,12 @@ function buildPathOffsetSummary(stats, sampleName) {
         scan: formatNumber(stats?.constructionArea ?? stats?.surveypointArea),
         design: formatNumber(stats?.designArea ?? stats?.designValue),
       },
-      { label: '偏差', scan: formatNumber(stats?.deviationValue), merged: true },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
       { label: '偏移处数', scan: offsetCount ?? '-', merged: true },
       { label: '偏移总面积', scan: formatNumber(stats?.offsetArea), merged: true },
       {
@@ -362,7 +475,12 @@ function buildAreaSummary(stats, sampleName) {
         scan: formatNumber(stats?.surveypointArea),
         design: formatNumber(stats?.designValue),
       },
-      { label: '偏差', scan: formatNumber(stats?.deviationValue), merged: true },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
       {
         label: '校验结果',
         scan: stats?.surveypointStatus ?? '-',
@@ -374,29 +492,41 @@ function buildAreaSummary(stats, sampleName) {
 }
 
 /**
- * 通过 / 不通过单元格 class。
+ * 通过 / 不通过 / 偏差单元格 class。
  *
- * @param {string|undefined} tone - pass | fail
+ * @param {{ tone?: string, label?: string }} row - 行模型
  * @returns {string} class 名
  */
-function toneClass(tone) {
-  if (tone === 'pass') return 'smp--pass'
-  if (tone === 'fail') return 'smp--fail'
+function summaryCellClass(row) {
+  if (row.tone === 'pass') return 'smp--pass'
+  if (row.tone === 'fail') return 'smp--fail'
+  if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
   return ''
 }
 </script>
 
 <style scoped>
 .smp {
+  --smp-title: #26292E;
+  --smp-text: #081422;
+  --smp-muted: #80868D;
+  --smp-fail: #EB4444;
+  --smp-pass: #2BA471;
+  --smp-brand: #0052D9;
+  --smp-line: rgba(8, 20, 34, 0.04);
   position: fixed;
-  width: 400px;
-  background: #fff;
-  border: 1px solid #D1D5DB;
+  box-sizing: border-box;
+  width: 394px;
+  background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 4px;
-  color: #1F2937;
-  font-size: 13px;
+  color: var(--smp-text);
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
   z-index: 2000;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, calc(-100% - 10px));
@@ -410,85 +540,132 @@ function toneClass(tone) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
-  background: #F3F4F6;
-  border-bottom: 1px solid #E5E7EB;
+  height: 36px;
+  padding: 5px 9px;
+  box-sizing: border-box;
+  background: linear-gradient(
+    90deg,
+    rgba(9, 86, 248, 0.15) 0%,
+    rgba(9, 86, 248, 0.0001) 100%
+  );
 }
-.smp__title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #111827;
+.smp__title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
-.smp__close {
-  background: none;
-  border: none;
-  color: #6B7280;
-  font-size: 18px;
-  cursor: pointer;
-  line-height: 1;
-  padding: 0 2px;
-}
-.smp__close:hover { color: #111827; }
-.smp__stats {
-  padding: 8px 12px 6px;
-  border-bottom: 1px solid #E5E7EB;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.smp__stat-line {
+.smp__caret {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
-  font-size: 12px;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 2px rgba(43, 123, 255, 0.55));
 }
-.smp__stat-line--total { font-size: 13px; }
-.smp__stat-label { color: #6B7280; }
-.smp__stat-num { color: #111827; font-weight: 500; }
-.smp__stat-sep { width: 12px; }
-.smp--pass { color: #27AE60 !important; }
-.smp--fail { color: #E74C3C !important; }
+.smp__caret svg { display: block; }
+.smp__title {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--smp-title);
+}
+.smp__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  background: none;
+  border: none;
+  color: var(--smp-muted);
+  cursor: pointer;
+  padding: 0;
+}
+.smp__close svg { display: block; }
+.smp__close:hover { color: var(--smp-title); }
+.smp__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  padding: 0 16px 16px;
+  box-sizing: border-box;
+}
+.smp__stat {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.smp__stat-label { color: var(--smp-muted); }
+.smp__stat-num { color: var(--smp-text); }
+.smp--pass { color: var(--smp-pass) !important; }
+.smp--fail { color: var(--smp-fail) !important; }
+.smp__table-wrap {
+  box-sizing: border-box;
+  margin: 0 16px 16px;
+}
 .smp__table {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
+  border: 1px solid var(--smp-line);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.72);
 }
 .smp__th {
-  background: #F9FAFB;
-  color: #6B7280;
+  background: transparent;
+  color: var(--smp-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   text-align: center;
-  padding: 5px 4px;
-  border: 1px solid #E5E7EB;
+  padding: 4px;
+  border: 1px solid var(--smp-line);
 }
-.smp__th:nth-child(1) { width: 52px; }
-.smp__th:nth-child(2) { width: 68px; }
-.smp__th:nth-child(3) { width: 100px; }
-.smp__th:nth-child(4) { width: 100px; }
+.smp__th:nth-child(1) { width: 18%; }
+.smp__th:nth-child(2) { width: 22%; }
+.smp__th:nth-child(3) { width: 30%; }
+.smp__th:nth-child(4) { width: 30%; }
 .smp__td {
   text-align: center;
-  padding: 5px 6px;
-  border: 1px solid #E5E7EB;
-  color: #1F2937;
+  padding: 4px 6px;
+  border: 1px solid var(--smp-line);
+  color: var(--smp-text);
   font-size: 12px;
+  line-height: 20px;
   vertical-align: middle;
 }
 .smp__td--point {
   font-weight: 600;
-  font-size: 13px;
-  color: #1F2937;
-  background: #F9FAFB;
+  font-size: 12px;
+  color: var(--smp-text);
+  background: transparent;
 }
 .smp__td--label {
-  color: #374151;
+  color: var(--smp-text);
   text-align: left;
-  padding-left: 8px;
+  padding-left: 12px;
 }
 .smp__td--qualify {
-  color: #374151;
-  font-size: 11px;
+  color: var(--smp-text);
+  font-size: 12px;
 }
-.smp__td--result { font-weight: 600; }
+.smp__td--result { font-weight: 400; }
+.smp__td--alert { color: var(--smp-fail); }
+.smp__result {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.smp__result-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.smp__result-icon svg { display: block; }
 </style>

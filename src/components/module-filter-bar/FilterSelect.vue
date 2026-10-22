@@ -141,9 +141,11 @@ const onSelect = (value) => {
   width: 100%;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #E6E8EE;
-  border-radius: 3px;
-  background: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  -webkit-backdrop-filter: blur(13.591px);
   color: #1D1D1D;
   font-size: 13px;
   cursor: pointer;
@@ -152,7 +154,7 @@ const onSelect = (value) => {
 .mf-select--disabled .mf-select__trigger {
   color: #BBB;
   cursor: not-allowed;
-  background: #F7F8FA;
+  background: rgba(255, 255, 255, 0.4);
 }
 .mf-select__value {
   flex: 1;
@@ -181,10 +183,11 @@ const onSelect = (value) => {
   left: 0;
   min-width: 100%;
   max-height: 280px;
-  background: #fff;
-  border: 1px solid #E6E8EE;
-  border-radius: 3px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  backdrop-filter: blur(3.5px);
+  -webkit-backdrop-filter: blur(3.5px);
   z-index: 3100;
   display: flex;
   flex-direction: column;
@@ -204,8 +207,9 @@ const onSelect = (value) => {
   width: 100%;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid #E6E8EE;
+  border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 4px;
+  background: rgba(255, 255, 255, 0.45);
   font-size: 13px;
   color: #1D1D1D;
   box-sizing: border-box;
@@ -226,11 +230,12 @@ const onSelect = (value) => {
   text-align: left;
   cursor: pointer;
 }
-.mf-select__option.is-active {
-  background: #E8F2FF;
+.mf-select__option:hover { background: rgba(255, 255, 255, 0.45); }
+.mf-select__option.is-active,
+.mf-select__option.is-active:hover {
+  background: #E6F4FF;
   color: #0052D9;
 }
-.mf-select__option:hover { background: #F2F6FC; }
 .mf-select__empty {
   padding: 12px;
   font-size: 13px;
