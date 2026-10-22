@@ -35,9 +35,9 @@ defineEmits(['close'])
   padding: 0 18px;
   box-sizing: border-box;
   background: linear-gradient(
-    90deg,
-    rgba(22, 119, 255, 0.18) 0%,
-    rgba(60, 160, 255, 0.08) 100%
+    270deg,
+    rgba(9, 86, 248, 0.0001) 0%,
+    rgba(9, 86, 248, 0.15) 100%
   );
 }
 .icard-header__title-wrap {

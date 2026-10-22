@@ -491,22 +491,25 @@ function summaryCellClass(row) {
   position: fixed;
   box-sizing: border-box;
   width: 394px;
-  background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: linear-gradient(
+    165.87deg,
+    rgba(242, 249, 255, 0.9) 6.82%,
+    rgba(242, 249, 255, 0.72) 93.59%
+  );
   border-radius: 6px;
   color: var(--smp-text);
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   font-size: 12px;
   z-index: 2000;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, calc(-100% - 10px));
 }
 .smp--center {
   left: 12px;
-  top: calc(var(--vis-header-height, 56px) + 23px + 40px + 40px);
+  top: calc(var(--vis-header-height, 56px) + 23px + 40px + 23px);
   transform: none;
 }
 .smp__stats {
