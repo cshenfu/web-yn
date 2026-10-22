@@ -26,15 +26,16 @@ export function isCameraFlying(viewer) {
  * @param {object} CesiumLib Cesium 命名空间
  * @param {number} deltaMs 距上一帧的毫秒数
  * @param {number} degreesPerSecond 自转速度，度/秒
- * @returns {void}
+ * @returns {number} 本帧转过的弧度，未旋转时为 0
  */
 export function rotateGlobe(viewer, CesiumLib, deltaMs, degreesPerSecond) {
-  if (!viewer || deltaMs <= 0) return
+  if (!viewer || deltaMs <= 0) return 0
   const radiansPerSecond = CesiumLib.Math.toRadians(degreesPerSecond)
   const radians = radiansPerSecond * (deltaMs / 1000)
-  if (radians === 0) return
+  if (radians === 0) return 0
   viewer.camera.rotate(CesiumLib.Cartesian3.UNIT_Z, radians)
   viewer.scene.requestRender()
+  return radians
 }
 
 /**
@@ -93,10 +94,11 @@ export function bindAutoRotatePointerEvents(canvas, state) {
  * @param {object} options.CesiumLib Cesium 命名空间
  * @param {object} options.state 自转状态
  * @param {() => number} options.getSpeedDegPerSec 当前速度（度/秒）
+ * @param {(viewer: object, radians: number) => void} [options.onRotate] 每次自转后回调
  * @returns {number} interval id
  */
 export function startGlobeRotateLoop(options) {
-  const { getViewer, CesiumLib, state, getSpeedDegPerSec } = options
+  const { getViewer, CesiumLib, state, getSpeedDegPerSec, onRotate } = options
   const tick = () => {
     const viewer = getViewer()
     if (!viewer || viewer.isDestroyed()) return
@@ -104,7 +106,8 @@ export function startGlobeRotateLoop(options) {
     const delta = state.lastTickTime ? Math.min(80, now - state.lastTickTime) : 16
     state.lastTickTime = now
     if (!canAutoRotate(viewer, state)) return
-    rotateGlobe(viewer, CesiumLib, delta, getSpeedDegPerSec())
+    const radians = rotateGlobe(viewer, CesiumLib, delta, getSpeedDegPerSec())
+    if (radians && onRotate) onRotate(viewer, radians)
   }
   tick()
   return window.setInterval(tick, AUTO_ROTATE_TICK_MS)

@@ -35,6 +35,7 @@ import {
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
 import { flyToProjectFitView } from '@/utils/cesiumProjectFitCamera'
+import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
   CITY_VIEW_ZOOM,
   DEFAULT_CAMERA_HEIGHT,
@@ -183,6 +184,7 @@ const startRotate = (instance) => {
     CesiumLib: Cesium,
     state: rotateState,
     getSpeedDegPerSec: () => props.autoRotateSpeed,
+    onRotate: (instance, radians) => driftGlobeClouds(instance, Cesium, radians),
   })
 }
 
@@ -476,7 +478,7 @@ defineExpose({
   height: 100%;
   overflow: clip;
   pointer-events: auto;
-  background: #05070f url('@/assets/img/home/taikong2.jpeg') center / cover no-repeat;
+  background: #05070f url('@/assets/img/home/aiearth-starfield.jpg') center / cover no-repeat;
 }
 
 .cesium-viewer-inner {
