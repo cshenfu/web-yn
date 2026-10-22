@@ -8,7 +8,7 @@
 <script setup>
 /**
  * 项目管理共享 Cesium 地图：高清影像底图、项目标记、地球自转。
- * 左键平移、右键旋转、滚轮缩放；无星空、无太空底图。
+ * 左键平移、右键旋转、滚轮缩放；无星空、无太空底图，地球外缘发光并覆白云。
  */
 import {
   computed,
@@ -476,7 +476,7 @@ defineExpose({
   height: 100%;
   overflow: clip;
   pointer-events: auto;
-  background: #f5f7fb;
+  background: #05070f url('@/assets/img/home/taikong2.jpeg') center / cover no-repeat;
 }
 
 .cesium-viewer-inner {
