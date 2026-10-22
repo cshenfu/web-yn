@@ -10,9 +10,11 @@
       @click="$emit('toggle')"
     >
       <span
-        class="mf-select__value"
+        class="mf-select__chip"
         :class="{ 'is-placeholder': !displayLabel }"
-      >{{ displayLabel || placeholder }}</span>
+      >
+        <span class="mf-select__value">{{ displayLabel || placeholder }}</span>
+      </span>
       <svg
         v-if="searchable"
         class="mf-select__search"
@@ -65,7 +67,20 @@
           class="mf-select__option"
           :class="{ 'is-active': isActive(item.value) }"
           @click="onSelect(item.value)"
-        >{{ item.label }}</button>
+        >
+          <span class="mf-select__option-label">{{ item.label }}</span>
+          <svg
+            v-if="isActive(item.value)"
+            class="mf-select__check"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+          >
+            <path
+              fill="currentColor"
+              d="M6.43 12.24 2.2 8.01l1.41-1.41 2.82 2.82 6.01-6.01 1.41 1.41z"
+            />
+          </svg>
+        </button>
         <div v-if="!filteredOptions.length" class="mf-select__empty">暂无数据</div>
       </div>
     </div>
@@ -140,33 +155,47 @@ const onSelect = (value) => {
   gap: 6px;
   width: 100%;
   height: var(--mf-control-height, 40px);
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
   -webkit-backdrop-filter: blur(13.591px);
-  color: var(--mf-text-link, #1677FF);
+  color: var(--mf-text-muted, #80868D);
   font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
   font-size: 14px;
   font-weight: 400;
-  line-height: 14px;
+  line-height: 16px;
   cursor: pointer;
   box-sizing: border-box;
 }
 .mf-select--disabled .mf-select__trigger {
-  color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   background: rgba(255, 255, 255, 0.4);
 }
-.mf-select__value {
+.mf-select__chip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   flex: 1;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--mf-text-link, #1677FF);
+  white-space: nowrap;
+}
+.mf-select__chip.is-placeholder { color: var(--mf-text-muted, #80868D); }
+.mf-select--disabled .mf-select__chip { color: var(--mf-text-disabled, #BBB); }
+.mf-select__value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
+  font-size: 14px;
+  line-height: 16px;
 }
-.mf-select__value.is-placeholder { color: var(--mf-text-muted, #80868D); }
 .mf-select__search {
   width: 16px;
   height: 16px;
@@ -237,6 +266,7 @@ const onSelect = (value) => {
 .mf-select__option {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   box-sizing: border-box;
   width: 100%;
   height: 32px;
@@ -253,6 +283,19 @@ const onSelect = (value) => {
   text-align: left;
   cursor: pointer;
   flex-shrink: 0;
+}
+.mf-select__option-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mf-select__check {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #1677FF;
+  display: block;
 }
 .mf-select__option:hover { background: rgba(255, 255, 255, 0.45); }
 .mf-select__option.is-active,

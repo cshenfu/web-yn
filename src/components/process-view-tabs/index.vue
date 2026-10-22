@@ -15,22 +15,24 @@
       :disabled="isTabDisabled(tab)"
       @click="onTabClick(tab.mode)"
     >
-      <svg
-        class="process-tab-eye"
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      >
-        <path fill="currentColor" :d="eyePath" />
-        <path
-          v-if="mode !== tab.mode"
-          d="M3.21 4.24 L19.71 20.74"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.83"
-          stroke-linecap="round"
-        />
-      </svg>
-      {{ tab.label }}
+      <span class="process-tab-chip">
+        <svg
+          class="process-tab-eye"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path fill="currentColor" :d="eyePath" />
+          <path
+            v-if="mode !== tab.mode"
+            d="M3.21 4.24 L19.71 20.74"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.83"
+            stroke-linecap="round"
+          />
+        </svg>
+        {{ tab.label }}
+      </span>
     </button>
   </div>
 </template>
@@ -111,17 +113,27 @@ const onTabClick = (nextMode) => {
 .process-tab-btn {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: 3px;
   background: transparent;
   color: var(--mf-text, #081422);
   font-family: inherit;
   font-size: 14px;
   font-weight: 400;
-  line-height: 14px;
+  line-height: 16px;
   cursor: pointer;
+}
+.process-tab-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+  box-sizing: border-box;
+  white-space: nowrap;
 }
 .process-tab-eye {
   width: 16px;
@@ -133,8 +145,10 @@ const onTabClick = (nextMode) => {
   color: var(--mf-text-link, #1677FF);
   font-weight: 400;
 }
-.process-tab-btn:hover:not(:disabled) {
+.process-tab-btn:hover:not(:disabled) .process-tab-chip {
   background: #E6F4FF;
+}
+.process-tab-btn:hover:not(:disabled) {
   color: var(--mf-text-link, #1677FF);
 }
 .process-tab-btn:disabled,

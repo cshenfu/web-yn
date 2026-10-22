@@ -31,11 +31,6 @@
         @click="handleMenuClick(item)"
       >
         <span class="menu-label">{{ item.name }}</span>
-        <img
-          class="menu-light"
-          src="@/assets/img/head/nav-828/btn-light.svg"
-          alt=""
-        >
       </div>
     </div>
 
@@ -307,59 +302,65 @@ const handleLogout = async () => {
   justify-content: center;
   flex-shrink: 0;
   padding: 8px 24px;
-  border: 1px solid #c4d9f8;
   border-radius: 70px;
   background:
-    linear-gradient(180deg, rgba(67, 110, 238, 0.02), rgba(67, 110, 238, 0.02)),
-    linear-gradient(180deg, rgba(15, 140, 255, 0.04) 0%, rgba(15, 140, 255, 0.1) 95.08%);
-  box-shadow: inset 0 3px 8px rgba(90, 176, 255, 0.36);
+    radial-gradient(ellipse 55% 60% at 50% 100%,
+      rgba(112, 215, 255, 0.8) 0%, rgba(112, 215, 255, 0) 100%),
+    linear-gradient(180deg,
+      rgba(82, 168, 255, 0.2) 0%,
+      rgba(80, 165, 250, 0.24) 40%,
+      rgba(55, 130, 240, 0.5) 75%,
+      rgba(48, 128, 242, 0.66) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(118, 184, 253, 0.55),
+    inset 0 -1px 0 rgba(150, 208, 254, 0.95),
+    inset 0 0 0 1px rgba(90, 170, 255, 0.28);
   color: #f8f9fb;
   font-size: 16px;
   font-weight: 500;
   letter-spacing: 0.9065px;
   line-height: 24.27px;
   cursor: pointer;
-  overflow: hidden;
+  transition: filter 0.2s;
 }
 
+/* 底部 3px 立体托底 */
 .head-menu-item::before {
   content: '';
   position: absolute;
   left: 0;
-  top: 3px;
-  width: 112px;
-  height: 36px;
-  border-radius: 20px;
-  border: 1px solid rgba(67, 110, 238, 0.24);
-  background: linear-gradient(180deg, rgba(15, 111, 255, 0) 0%, rgba(15, 125, 255, 0.19) 100%);
+  right: 0;
+  bottom: -3px;
+  height: 50%;
+  border-radius: 0 0 70px 70px;
+  background: rgba(18, 130, 255, 0.18);
+  box-shadow: inset 0 -1px 0 rgba(42, 118, 248, 0.32);
   z-index: -1;
+  pointer-events: none;
+}
+
+.head-menu-item:not(.active):hover {
+  filter: brightness(1.15);
 }
 
 .head-menu-item.active {
   background:
-    linear-gradient(180deg, rgba(67, 110, 238, 0.2), rgba(67, 110, 238, 0.2)),
-    linear-gradient(180deg, rgba(15, 140, 255, 0.34) 0%, rgba(15, 140, 255, 0.84) 95.08%);
+    radial-gradient(ellipse 55% 60% at 50% 100%,
+      rgba(120, 205, 255, 0.75) 0%, rgba(120, 205, 255, 0) 100%),
+    linear-gradient(180deg,
+      rgba(56, 143, 250, 0.62) 0%,
+      rgba(40, 136, 250, 0.74) 50%,
+      rgba(46, 145, 251, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(110, 175, 252, 0.75),
+    inset 0 -1px 0 rgba(150, 205, 252, 0.95),
+    inset 0 0 0 1px rgba(60, 150, 252, 0.3);
   font-weight: 700;
 }
 
 .menu-label {
   position: relative;
   z-index: 1;
-}
-
-.menu-light {
-  position: absolute;
-  width: 223px;
-  height: 49px;
-  left: -56px;
-  top: 17px;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  opacity: 0.85;
-}
-
-.head-menu-item:not(.active) .menu-light {
-  opacity: 0.35;
 }
 
 .head-right {
