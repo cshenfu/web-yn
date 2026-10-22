@@ -1,6 +1,6 @@
 <template>
   <div class="project-manage-page">
-    <div class="list-panel" :class="{ collapsed: isCollapsed }">
+    <div class="list-panel map-side-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" type="button" @click="toggleCollapse">
         <el-icon>
           <ArrowLeft v-if="!isCollapsed" />
@@ -46,7 +46,6 @@ const {
   mapSelectedId,
   markerClickHandler,
   focusProject,
-  fitToProjectMarkers,
   resizeMapViewSoon,
 } = useSharedCesiumMap()
 
@@ -170,32 +169,28 @@ const getAreaData = async () => {
 }
 
 /**
- * 把分页结果写进列表，并按需适配地图视角。
+ * 把分页结果写进列表，不改变地图相机。
  *
  * @param {object|null|undefined} data - 分页接口 data
- * @param {boolean} fitMap - 是否适配地图视角
  * @returns {void}
  */
-const applyProjectListResult = (data, fitMap) => {
+const applyProjectListResult = (data) => {
   projectList.value = data?.list || []
   pageInfo.value.total = data?.total || 0
   syncSelectedProject(projectList.value)
-  if (fitMap) fitToProjectMarkers()
 }
 
 /**
  * 按当前筛选和分页拉取项目列表。
  *
- * @param {{fitMap?: boolean}} [options] - fitMap 为 false 时不调整地图视角
  * @returns {Promise<void>}
  */
-const getProjectList = async (options = {}) => {
-  const fitMap = options.fitMap !== false
+const getProjectList = async () => {
   loading.value = true
   try {
     const res = await api.getProjectPage(buildProjectQuery())
     if (res.code === 200) {
-      applyProjectListResult(res.data, fitMap)
+      applyProjectListResult(res.data)
     } else {
       ElMessage.error(res.msg || '获取列表失败')
     }
@@ -453,7 +448,7 @@ onActivated(() => {
     resizeMapViewSoon()
     return
   }
-  getProjectList({ fitMap: false })
+  getProjectList()
 })
 </script>
 

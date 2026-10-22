@@ -2,7 +2,11 @@
   <div class="layout-page">
     <Head theme="light" />
 
-    <main class="layout-main" :class="{ 'is-map-route': showSharedMap }">
+    <main
+      class="layout-main"
+      :class="{ 'is-map-route': showSharedMap }"
+      :style="{ '--map-safe-left': `${mapSafeLeft}px` }"
+    >
       <CesiumMap
         v-if="mapMounted"
         v-show="showSharedMap"
@@ -14,7 +18,11 @@
         :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
       />
-      <div class="layout-overlay">
+      <div
+        ref="overlayRef"
+        class="layout-overlay"
+        @transitionend="onOverlayTransitionEnd"
+      >
         <router-view v-slot="{ Component, route }">
           <keep-alive :include="cachePages">
             <component :is="Component" :key="route.name" />
@@ -26,17 +34,22 @@
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Head from './components/Head.vue'
 import CesiumMap from '@/components/cesiumMap/index.vue'
 import {
+  computeMapSidePanelInset,
+  DEFAULT_MAP_SAFE_LEFT,
   isMapRouteName,
+  MAP_SIDE_PANEL_SELECTOR,
   provideSharedCesiumMap,
 } from '@/composables/useSharedCesiumMap'
 
 const route = useRoute()
 const cachePages = ['projectManage']
+const overlayRef = ref(null)
+const mapSafeLeft = ref(DEFAULT_MAP_SAFE_LEFT)
 
 const {
   cesiumMapRef,
@@ -46,9 +59,38 @@ const {
   ensureMapMounted,
   onProjectMarkerClick,
   resizeMapViewSoon,
+  setMapSafeLeftSync,
 } = provideSharedCesiumMap()
 
 const showSharedMap = computed(() => isMapRouteName(route.name))
+
+/**
+ * 按当前左侧悬浮面板宽度，让地图只占右侧可视区域。
+ *
+ * @returns {void}
+ */
+function syncMapSafeLeft() {
+  if (!showSharedMap.value) return
+  const panel = overlayRef.value?.querySelector(MAP_SIDE_PANEL_SELECTOR)
+  if (!panel) return
+  mapSafeLeft.value = computeMapSidePanelInset(panel)
+}
+
+/**
+ * 面板收起动画结束后再测一次，避免过渡中途宽度不准。
+ *
+ * @param {TransitionEvent} event CSS transition 事件
+ * @returns {void}
+ */
+function onOverlayTransitionEnd(event) {
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  if (!target.classList.contains('map-side-panel')) return
+  if (event.propertyName !== 'transform') return
+  resizeMapViewSoon()
+}
+
+setMapSafeLeftSync(syncMapSafeLeft)
 
 watch(
   showSharedMap,
@@ -59,6 +101,24 @@ watch(
   },
   { immediate: true },
 )
+
+watch(
+  () => route.name,
+  () => {
+    if (!showSharedMap.value) return
+    resizeMapViewSoon()
+  },
+)
+
+onMounted(() => {
+  window.addEventListener('resize', syncMapSafeLeft)
+  syncMapSafeLeft()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncMapSafeLeft)
+  setMapSafeLeftSync(null)
+})
 </script>
 
 <style scoped>
@@ -81,11 +141,15 @@ watch(
 
 .layout-map {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--map-safe-left, 0px);
   z-index: 1;
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
   pointer-events: auto;
+  transition: left 0.25s ease;
 }
 
 .layout-overlay {

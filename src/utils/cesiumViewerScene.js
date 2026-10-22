@@ -8,6 +8,12 @@ export const GLOBE_BASE_COLOR = '#1a2332'
 
 export const MIN_ZOOM_DISTANCE = 100
 
+/** 地图初始化固定相机高度，单位米 */
+export const DEFAULT_CAMERA_HEIGHT = 11_000_000
+
+/** zoom 换算的基准高度：zoom 5 对应 5,000,000m，与初始化高度解耦 */
+const ZOOM5_HEIGHT_METERS = 5_000_000
+
 export const CITY_VIEW_ZOOM = 10
 
 /**
@@ -18,7 +24,7 @@ export const CITY_VIEW_ZOOM = 10
  * @returns {number} 相机高度，单位米
  */
 export function zoomToHeight(zoom) {
-  return 5000000 / Math.pow(1.8, zoom - 5)
+  return ZOOM5_HEIGHT_METERS / Math.pow(1.8, zoom - 5)
 }
 
 /**

@@ -34,8 +34,10 @@ import {
   parseProjectLngLat,
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
+import { flyToProjectFitView } from '@/utils/cesiumProjectFitCamera'
 import {
   CITY_VIEW_ZOOM,
+  DEFAULT_CAMERA_HEIGHT,
   applyOpaqueGlobeScene,
   createManageViewerOptions,
   zoomToHeight,
@@ -47,11 +49,9 @@ const props = defineProps({
   /** hd/satellite: 高清影像（默认）；normal/tdt: 天地图备用底图 */
   mapType: { type: String, default: 'hd' },
   center: { type: Array, default: () => [104.40769, 37.19945] },
-  zoom: { type: Number, default: 5 },
   dataList: { type: Array, default: () => [] },
   selectedId: { type: [Number, String], default: null },
   showProjectInfoWindow: { type: Boolean, default: true },
-  autoFitProjectView: { type: Boolean, default: true },
   autoRotate: { type: Boolean, default: true },
   autoRotateSpeed: { type: Number, default: AUTO_ROTATE_SPEED_DEG },
   /** 共享地图对用户可见时为 true，隐藏时停转 */
@@ -121,7 +121,7 @@ const applyBaseImageryLayers = () => {
 }
 
 /**
- * 无项目时飞到中国附近概览高度。
+ * 飞到固定概览高度，不随项目点适配。
  *
  * @param {object} instance Viewer
  * @returns {void}
@@ -131,7 +131,7 @@ const placeInitialCamera = (instance) => {
     destination: Cesium.Cartesian3.fromDegrees(
       props.center[0],
       props.center[1],
-      zoomToHeight(props.zoom),
+      DEFAULT_CAMERA_HEIGHT,
     ),
     duration: 0,
   })
@@ -292,18 +292,6 @@ const updateSelectedLabels = () => {
 }
 
 /**
- * 收集当前项目标记的世界坐标。
- *
- * @returns {object[]} Cartesian3 数组
- */
-const collectMarkerPositions = () => {
-  return (props.dataList || [])
-    .map((item) => parseProjectLngLat(item))
-    .filter(Boolean)
-    .map((lngLat) => Cesium.Cartesian3.fromDegrees(lngLat.longitude, lngLat.latitude))
-}
-
-/**
  * 记录最近一次相机动作结束时间，idle 后再恢复自转。
  *
  * @returns {void}
@@ -332,22 +320,6 @@ const flyToCityView = (longitude, latitude) => {
 }
 
 /**
- * 多点时用包围球框住当前页项目。
- *
- * @param {object[]} positions Cartesian3 数组
- * @returns {void}
- */
-const flyToMarkerBounds = (positions) => {
-  const sphere = Cesium.BoundingSphere.fromPoints(positions)
-  const range = Math.max(sphere.radius * 2.5, 200000)
-  viewer.value.camera.flyToBoundingSphere(sphere, {
-    duration: 1.5,
-    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-45), range),
-    complete: markRotateIdle,
-  })
-}
-
-/**
  * 将相机飞到指定项目并停止自转。
  *
  * @param {object} item 项目数据，需含 id
@@ -367,7 +339,8 @@ const focusProject = (item) => {
 }
 
 /**
- * 按当前项目标记适配地图视角；总览/多点后恢复自转。
+ * 按当前项目点飞到适配视角：单点市级高度，多点包围球。
+ * 初始化不会自动调用，需要时主动调用即可。
  *
  * @returns {void}
  */
@@ -377,19 +350,10 @@ const fitToProjectMarkers = () => {
     return
   }
   isProjectFocused = false
-  if (!props.autoFitProjectView) return
-  const positions = collectMarkerPositions()
-  if (!positions.length) return
   rotateState.lastInteractAt = Date.now()
-  if (positions.length === 1) {
-    const carto = Cesium.Cartographic.fromCartesian(positions[0])
-    flyToCityView(
-      Cesium.Math.toDegrees(carto.longitude),
-      Cesium.Math.toDegrees(carto.latitude),
-    )
-    return
-  }
-  flyToMarkerBounds(positions)
+  flyToProjectFitView(viewer.value, Cesium, props.dataList, {
+    complete: markRotateIdle,
+  })
 }
 
 /**
@@ -405,10 +369,9 @@ const flushPendingCamera = () => {
     focusProject(item)
     return
   }
-  if (pendingFit) {
-    pendingFit = false
-    fitToProjectMarkers()
-  }
+  if (!pendingFit) return
+  pendingFit = false
+  fitToProjectMarkers()
 }
 
 /**

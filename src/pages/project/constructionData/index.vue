@@ -1,6 +1,6 @@
 <template>
   <div class="construction-data-page">
-    <div class="form-panel" :class="{ collapsed: isCollapsed }">
+    <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
       <button class="collapse-btn" @click="toggleCollapse">
         <el-icon>
           <ArrowLeft v-if="!isCollapsed" />
