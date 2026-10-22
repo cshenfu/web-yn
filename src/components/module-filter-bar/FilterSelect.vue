@@ -156,7 +156,7 @@ const onSelect = (value) => {
   width: 100%;
   height: var(--mf-control-height, 40px);
   padding: 0 8px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);

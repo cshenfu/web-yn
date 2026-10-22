@@ -92,7 +92,6 @@ const onTabClick = (nextMode) => {
   height: var(--mf-control-height, 40px);
   gap: 4px;
   padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
