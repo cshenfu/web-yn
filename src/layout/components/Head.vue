@@ -1,7 +1,12 @@
 <template>
-  <div class="page-head">
+  <div class="page-head" :class="`theme-${theme}`">
     <div class="head-bg" aria-hidden="true">
-      <img class="head-bg-base" src="@/assets/img/head/nav-828/bg.svg" alt="">
+      <img
+        v-if="theme !== 'light'"
+        class="head-bg-base"
+        src="@/assets/img/head/nav-828/bg.svg"
+        alt=""
+      >
       <div class="head-bg-union-wrap">
         <img src="@/assets/img/head/nav-828/bg-union.svg" alt="">
       </div>
@@ -79,6 +84,8 @@ const props = defineProps({
   },
   activeKey: { type: String, default: '' },
   mode: { type: String, default: 'route' },
+  /** dark：可视化分析蓝色玻璃风格；light：项目管理/报告生成白底风格 */
+  theme: { type: String, default: 'dark' },
 })
 
 const emit = defineEmits(['menu-click', 'go-home'])
@@ -420,4 +427,76 @@ const handleLogout = async () => {
 }
 
 .logout-btn:hover { background: #fef0f0; }
+
+/* ===== light 主题：项目管理 / 报告生成 ===== */
+/* 由 head-bg 负责裁剪装饰层，根节点不裁剪才能显示底部阴影 */
+.page-head.theme-light {
+  z-index: 10;
+  overflow: visible;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 1px 6px rgba(0, 0, 0, 0.02),
+    0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+.theme-light .head-bg {
+  overflow: hidden;
+}
+
+.theme-light .system-name {
+  color: #39434e;
+  background: none;
+  filter: none;
+}
+
+.theme-light .head-center {
+  left: 41.04%;
+  top: 30px;
+  gap: 32px;
+}
+
+.theme-light .head-menu-item {
+  width: 64px;
+  height: 34px;
+  padding: 0;
+  align-items: flex-start;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #6b727a;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 22px;
+  transition: color 0.2s;
+}
+
+.theme-light .head-menu-item::before {
+  display: none;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  width: 13.33px;
+  height: 3px;
+  border-radius: 2px;
+  background: #0052d9;
+  box-shadow: none;
+  transform: translateX(-50%);
+}
+
+.theme-light .head-menu-item:not(.active):hover {
+  filter: none;
+  color: #0052d9;
+}
+
+.theme-light .head-menu-item.active {
+  background: none;
+  box-shadow: none;
+  color: #081422;
+  font-weight: 500;
+}
+
+.theme-light .head-menu-item.active::before {
+  display: block;
+}
 </style>

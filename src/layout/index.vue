@@ -1,6 +1,6 @@
 <template>
   <div class="layout-page">
-    <Head />
+    <Head theme="light" />
 
     <main class="layout-main" :class="{ 'is-map-route': showSharedMap }">
       <TdMap
