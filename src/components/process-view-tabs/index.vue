@@ -87,7 +87,7 @@ const onTabClick = (nextMode) => {
 .process-tab-group {
   display: flex;
   align-items: center;
-  height: 32px;
+  height: var(--mf-control-height, 40px);
   gap: 4px;
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -97,10 +97,14 @@ const onTabClick = (nextMode) => {
   -webkit-backdrop-filter: blur(13.591px);
   box-sizing: border-box;
   white-space: nowrap;
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
 }
 .process-tab-label {
-  font-size: 13px;
-  color: #8C8C8C;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 14px;
+  color: var(--mf-text, #081422);
   margin-right: 2px;
   flex-shrink: 0;
 }
@@ -112,11 +116,12 @@ const onTabClick = (nextMode) => {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: #8C8C8C;
-  font-size: 13px;
+  color: var(--mf-text, #081422);
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 400;
+  line-height: 14px;
   cursor: pointer;
-  line-height: 1.4;
 }
 .process-tab-eye {
   width: 16px;
@@ -125,16 +130,16 @@ const onTabClick = (nextMode) => {
   display: block;
 }
 .process-tab-btn--active {
-  color: #0052d9;
+  color: var(--mf-text-link, #1677FF);
   font-weight: 400;
 }
 .process-tab-btn:hover:not(:disabled) {
-  background: #E8F2FF;
-  color: #0052d9;
+  background: #E6F4FF;
+  color: var(--mf-text-link, #1677FF);
 }
 .process-tab-btn:disabled,
 .process-tab-btn--analysis {
-  color: #BBB;
+  color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   pointer-events: none;
 }

@@ -75,7 +75,7 @@
   <style scoped>
   .sp-panel {
     position: absolute;
-    top: calc(var(--vis-header-height, 56px) + 60px);
+    top: calc(var(--vis-header-height, 56px) + 79px);
     left: 16px;
     width: 180px;
     background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);

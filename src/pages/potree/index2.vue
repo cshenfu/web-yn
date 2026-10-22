@@ -1707,13 +1707,13 @@ onUnmounted(() => {
 
 .view-3d-btn {
   position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 12px);
+  top: calc(var(--vis-header-height, 56px) + 23px);
   right: 16px;
   z-index: 2500;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 40px;
   padding: 0 12px;
   border: 1px solid #E6E8EE;
   border-radius: 6px;
@@ -1732,7 +1732,7 @@ onUnmounted(() => {
 .custom-loading,
 .cloud-empty-hint {
   position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 52px);
+  top: calc(var(--vis-header-height, 56px) + 71px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;

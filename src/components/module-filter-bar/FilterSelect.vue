@@ -131,7 +131,7 @@ const onSelect = (value) => {
 .mf-select {
   position: relative;
   min-width: 160px;
-  height: 32px;
+  height: var(--mf-control-height, 40px);
   flex-shrink: 0;
 }
 .mf-select__trigger {
@@ -139,20 +139,23 @@ const onSelect = (value) => {
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 32px;
+  height: var(--mf-control-height, 40px);
   padding: 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
   -webkit-backdrop-filter: blur(13.591px);
-  color: #1D1D1D;
-  font-size: 13px;
+  color: var(--mf-text-link, #1677FF);
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 14px;
   cursor: pointer;
   box-sizing: border-box;
 }
 .mf-select--disabled .mf-select__trigger {
-  color: #BBB;
+  color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   background: rgba(255, 255, 255, 0.4);
 }
@@ -163,26 +166,28 @@ const onSelect = (value) => {
   white-space: nowrap;
   text-align: left;
 }
-.mf-select__value.is-placeholder { color: #8C8C8C; }
+.mf-select__value.is-placeholder { color: var(--mf-text-muted, #80868D); }
 .mf-select__search {
   width: 16px;
   height: 16px;
-  color: #8C8C8C;
+  color: var(--mf-text-muted, #80868D);
   flex-shrink: 0;
 }
 .mf-select__caret {
   width: 12px;
   height: 12px;
-  color: #8C8C8C;
+  color: var(--mf-text-muted, #80868D);
   flex-shrink: 0;
 }
 .mf-select--open .mf-select__caret { transform: rotate(180deg); }
 .mf-select__panel {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 8px);
   left: 0;
   min-width: 100%;
-  max-height: 280px;
+  max-height: 372px;
+  padding: 8px;
+  gap: 4px;
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
@@ -191,16 +196,20 @@ const onSelect = (value) => {
   z-index: 3100;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   overflow: hidden;
 }
 .mf-select__title {
-  padding: 8px 12px 4px;
-  font-size: 12px;
-  color: #8C8C8C;
+  padding: 0 12px;
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--mf-text, #081422);
   flex-shrink: 0;
 }
 .mf-select__search-wrap {
-  padding: 4px 8px 8px;
+  padding: 0;
   flex-shrink: 0;
 }
 .mf-select__search-input {
@@ -210,36 +219,54 @@ const onSelect = (value) => {
   border: 1px solid rgba(255, 255, 255, 0.5);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.45);
-  font-size: 13px;
-  color: #1D1D1D;
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--mf-text, #081422);
   box-sizing: border-box;
   outline: none;
 }
 .mf-select__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: 0;
 }
 .mf-select__option {
-  display: block;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
   width: 100%;
-  padding: 6px 12px;
+  height: 32px;
+  padding: 8px 12px;
+  gap: 8px;
   border: none;
+  border-radius: 4px;
   background: transparent;
-  color: #1D1D1D;
-  font-size: 13px;
+  color: #39434E;
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
   text-align: left;
   cursor: pointer;
+  flex-shrink: 0;
 }
 .mf-select__option:hover { background: rgba(255, 255, 255, 0.45); }
 .mf-select__option.is-active,
 .mf-select__option.is-active:hover {
   background: #E6F4FF;
-  color: #0052D9;
+  color: var(--mf-text-link, #1677FF);
 }
 .mf-select__empty {
-  padding: 12px;
-  font-size: 13px;
-  color: #8C8C8C;
+  padding: 8px 12px;
+  font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--mf-text-muted, #80868D);
   text-align: center;
 }
 </style>

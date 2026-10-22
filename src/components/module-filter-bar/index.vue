@@ -163,13 +163,24 @@ onUnmounted(() => {
 
 <style scoped>
 .mf-bar {
+  --mf-control-height: 40px;
+  --mf-font: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  --mf-text: #081422;
+  --mf-text-link: #1677FF;
+  --mf-text-muted: #80868D;
+  --mf-text-disabled: #BBB;
   position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 12px);
+  top: calc(var(--vis-header-height, 56px) + 23px);
   left: 16px;
   z-index: 2500;
   display: flex;
   align-items: center;
+  height: var(--mf-control-height);
   gap: 8px;
+  font-family: var(--mf-font);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 14px;
 }
 .mf-back {
   display: inline-flex;
@@ -177,28 +188,30 @@ onUnmounted(() => {
   justify-content: center;
   gap: 4px;
   width: 78px;
-  height: 32px;
+  height: var(--mf-control-height);
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
   -webkit-backdrop-filter: blur(13.591px);
-  color: #1D1D1D;
-  font-size: 13px;
-  line-height: 1;
+  color: var(--mf-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 14px;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
 }
-.mf-back:hover { color: #0052D9; }
+.mf-back:hover { color: var(--mf-text-link); }
 .mf-back__mark {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
-  color: #0052D9;
+  color: var(--mf-text-link);
   flex-shrink: 0;
   line-height: 0;
 }
