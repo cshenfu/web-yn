@@ -23,7 +23,7 @@ const cesiumCopyPlugins = viteStaticCopy({
 
 const cesiumBuildCopyPlugins = (
   Array.isArray(cesiumCopyPlugins) ? cesiumCopyPlugins : [cesiumCopyPlugins]
-).map((plugin) => ({ ...plugin, apply: 'build' }))
+).filter((plugin) => plugin.apply === 'build' || plugin.name?.includes(':build'))
 
 export default defineConfig({
   define: {
