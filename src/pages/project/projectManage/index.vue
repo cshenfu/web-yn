@@ -46,6 +46,7 @@ const {
   mapSelectedId,
   markerClickHandler,
   focusProject,
+  fitToProjectMarkers,
   resizeMapViewSoon,
 } = useSharedTdMap()
 
@@ -169,18 +170,32 @@ const getAreaData = async () => {
 }
 
 /**
+ * 把分页结果写进列表，并按需适配地图视角。
+ *
+ * @param {object|null|undefined} data - 分页接口 data
+ * @param {boolean} fitMap - 是否适配地图视角
+ * @returns {void}
+ */
+const applyProjectListResult = (data, fitMap) => {
+  projectList.value = data?.list || []
+  pageInfo.value.total = data?.total || 0
+  syncSelectedProject(projectList.value)
+  if (fitMap) fitToProjectMarkers()
+}
+
+/**
  * 按当前筛选和分页拉取项目列表。
  *
+ * @param {{fitMap?: boolean}} [options] - fitMap 为 false 时不调整地图视角
  * @returns {Promise<void>}
  */
-const getProjectList = async () => {
+const getProjectList = async (options = {}) => {
+  const fitMap = options.fitMap !== false
   loading.value = true
   try {
     const res = await api.getProjectPage(buildProjectQuery())
     if (res.code === 200) {
-      projectList.value = res.data?.list || []
-      pageInfo.value.total = res.data?.total || 0
-      syncSelectedProject(projectList.value)
+      applyProjectListResult(res.data, fitMap)
     } else {
       ElMessage.error(res.msg || '获取列表失败')
     }
@@ -421,7 +436,7 @@ const initPage = async () => {
 
 watch(projectList, (list) => {
   mapDataList.value = list
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 
 watch(selectedId, (id) => {
   mapSelectedId.value = id
@@ -433,12 +448,12 @@ onMounted(() => {
 })
 
 onActivated(() => {
-  resizeMapViewSoon()
   if (isFirstActivate.value) {
     isFirstActivate.value = false
+    resizeMapViewSoon()
     return
   }
-  getProjectList()
+  getProjectList({ fitMap: false })
 })
 </script>
 

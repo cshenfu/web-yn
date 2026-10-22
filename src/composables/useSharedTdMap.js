@@ -61,6 +61,15 @@ export function provideSharedTdMap() {
   }
 
   /**
+   * 按当前项目标记适配地图视角。
+   *
+   * @returns {void}
+   */
+  function fitToProjectMarkers() {
+    tdMapRef.value?.fitToProjectMarkers()
+  }
+
+  /**
    * 通知地图容器尺寸变化后重绘。
    *
    * @returns {void}
@@ -89,6 +98,7 @@ export function provideSharedTdMap() {
     ensureMapMounted,
     onProjectMarkerClick,
     focusProject,
+    fitToProjectMarkers,
     resizeMapView,
     resizeMapViewSoon,
   }

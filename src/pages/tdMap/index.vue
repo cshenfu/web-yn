@@ -432,7 +432,7 @@
   }
   
   /**
-   * 根据当前页列表重绘项目标记。
+   * 根据当前页列表重绘项目标记，不改变地图视角。
    *
    * @returns {void}
    */
@@ -440,19 +440,26 @@
     if (!map) return
     clearProjectMarkers()
     if (!props.dataList || !props.dataList.length) return
-    const points = []
     props.dataList.forEach((item) => {
       try {
         const entry = createProjectMarker(item)
         if (!entry) return
         projectMarkers.push(entry)
-        points.push(entry.point)
       } catch (error) {
         console.warn('项目点位添加失败：', item, error)
       }
     })
-    fitProjectMarkersView(points)
     showSelectedProjectWindow()
+  }
+
+  /**
+   * 按当前项目标记适配地图视角。
+   *
+   * @returns {void}
+   */
+  const fitToProjectMarkers = () => {
+    const points = projectMarkers.map((entry) => entry.point)
+    fitProjectMarkersView(points)
   }
   
   const removeOverlaysByType = (type, key) => {
@@ -765,7 +772,8 @@
       renderProjectMarkers()
     },
     {
-      deep: true
+      deep: true,
+      flush: 'sync'
     }
   )
   
@@ -780,6 +788,7 @@
     await initMap()
     bindEventBus()
     renderProjectMarkers()
+    fitToProjectMarkers()
   })
   
   onBeforeUnmount(() => {
@@ -809,6 +818,7 @@
     resizeMapView,
     zoomMap,
     renderProjectMarkers,
+    fitToProjectMarkers,
     addMarkerFan,
     addPolygon,
     addLine,
