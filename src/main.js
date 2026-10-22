@@ -71,8 +71,7 @@ async function loadExternalResources() {
       ])
 
       await Promise.all([
-        loadJS('/libs/Cesium/Cesium.js'),
-          loadJS('/js/tianditu.js'),
+          loadJS('/libs/Cesium/Cesium.js'),
           loadJS('/libs/three.js/build/three.js'),
           loadJS('/libs/jquery/jquery-3.1.1.min.js'),
           loadJS('/libs/jquery-ui/jquery-ui.min.js'),

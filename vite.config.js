@@ -1,14 +1,39 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
-// 新增导入
+import cesium from 'vite-plugin-cesium'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
+const CESIUM_ASSETS_DIR = 'cesium-assets'
+
+const cesiumDevPlugin = {
+  ...cesium({ cesiumBaseUrl: `${CESIUM_ASSETS_DIR}/` }),
+  apply: 'serve',
+}
+
+const cesiumCopyPlugins = viteStaticCopy({
+  targets: [
+    { src: 'node_modules/cesium/Build/Cesium/Workers', dest: CESIUM_ASSETS_DIR },
+    { src: 'node_modules/cesium/Build/Cesium/ThirdParty', dest: CESIUM_ASSETS_DIR },
+    { src: 'node_modules/cesium/Build/Cesium/Assets', dest: CESIUM_ASSETS_DIR },
+    { src: 'node_modules/cesium/Build/Cesium/Widgets', dest: CESIUM_ASSETS_DIR },
+  ],
+})
+
+const cesiumBuildCopyPlugins = (
+  Array.isArray(cesiumCopyPlugins) ? cesiumCopyPlugins : [cesiumCopyPlugins]
+).map((plugin) => ({ ...plugin, apply: 'build' }))
+
 export default defineConfig({
-  // 插件
+  define: {
+    CESIUM_BASE_URL: JSON.stringify(`/${CESIUM_ASSETS_DIR}/`),
+  },
+
   plugins: [
     vue(),
-    // 新增node垫片，专门解决aws-sdk v3 node内置模块报错
+    cesiumDevPlugin,
+    ...cesiumBuildCopyPlugins,
     nodePolyfills({
       include: ['.debuglog', 'util', 'stream', 'crypto', 'buffer', 'path', 'events'],
       globals: {

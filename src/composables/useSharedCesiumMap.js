@@ -1,6 +1,6 @@
 import { inject, nextTick, provide, ref } from 'vue'
 
-export const SHARED_TD_MAP_KEY = 'sharedTdMap'
+export const SHARED_CESIUM_MAP_KEY = 'sharedCesiumMap'
 
 const MAP_ROUTE_NAMES = [
   'projectManage',
@@ -20,12 +20,12 @@ export function isMapRouteName(name) {
 }
 
 /**
- * 在 layout 中提供共享天地图实例及相关状态。
+ * 在 layout 中提供共享 Cesium 地图实例及相关状态。
  *
  * @returns {object} 共享地图 API
  */
-export function provideSharedTdMap() {
-  const tdMapRef = ref(null)
+export function provideSharedCesiumMap() {
+  const cesiumMapRef = ref(null)
   const mapMounted = ref(false)
   const mapDataList = ref([])
   const mapSelectedId = ref(null)
@@ -57,7 +57,7 @@ export function provideSharedTdMap() {
    * @returns {void}
    */
   function focusProject(item) {
-    tdMapRef.value?.focusProject(item)
+    cesiumMapRef.value?.focusProject(item)
   }
 
   /**
@@ -66,7 +66,7 @@ export function provideSharedTdMap() {
    * @returns {void}
    */
   function fitToProjectMarkers() {
-    tdMapRef.value?.fitToProjectMarkers()
+    cesiumMapRef.value?.fitToProjectMarkers()
   }
 
   /**
@@ -75,7 +75,7 @@ export function provideSharedTdMap() {
    * @returns {void}
    */
   function resizeMapView() {
-    tdMapRef.value?.resizeMapView()
+    cesiumMapRef.value?.resizeMapView()
   }
 
   /**
@@ -90,7 +90,7 @@ export function provideSharedTdMap() {
   }
 
   const api = {
-    tdMapRef,
+    cesiumMapRef,
     mapMounted,
     mapDataList,
     mapSelectedId,
@@ -102,7 +102,7 @@ export function provideSharedTdMap() {
     resizeMapView,
     resizeMapViewSoon,
   }
-  provide(SHARED_TD_MAP_KEY, api)
+  provide(SHARED_CESIUM_MAP_KEY, api)
   return api
 }
 
@@ -111,10 +111,10 @@ export function provideSharedTdMap() {
  *
  * @returns {object} 共享地图 API
  */
-export function useSharedTdMap() {
-  const api = inject(SHARED_TD_MAP_KEY, null)
+export function useSharedCesiumMap() {
+  const api = inject(SHARED_CESIUM_MAP_KEY, null)
   if (!api) {
-    throw new Error('useSharedTdMap 必须在带共享地图的 layout 内使用')
+    throw new Error('useSharedCesiumMap 必须在带共享地图的 layout 内使用')
   }
   return api
 }

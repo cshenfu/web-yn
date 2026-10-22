@@ -36,7 +36,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import { getProvince } from '@/api/modules/base'
 import * as api from '@/api/modules/project'
-import { useSharedTdMap } from '@/composables/useSharedTdMap'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 
 defineOptions({ name: 'projectManage' })
 
@@ -48,7 +48,7 @@ const {
   focusProject,
   fitToProjectMarkers,
   resizeMapViewSoon,
-} = useSharedTdMap()
+} = useSharedCesiumMap()
 
 const loading = ref(false)
 const isCollapsed = ref(false)
@@ -462,7 +462,7 @@ onActivated(() => {
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
   background: transparent;
 }

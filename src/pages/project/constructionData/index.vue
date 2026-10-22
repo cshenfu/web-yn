@@ -138,7 +138,7 @@ import {
 } from '@element-plus/icons-vue'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
-import { useSharedTdMap } from '@/composables/useSharedTdMap'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
@@ -154,7 +154,7 @@ const router = useRouter()
 const projectId   = route.query.projectId
 const projectName = route.query.projectName || '项目'
 
-const { resizeMapViewSoon } = useSharedTdMap()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const isCollapsed = ref(false)
 const activeTab   = ref('raw')
 const toggleCollapse = () => {
@@ -515,7 +515,7 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
   background: transparent;
 }

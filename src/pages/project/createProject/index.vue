@@ -216,7 +216,7 @@ import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
-import { useSharedTdMap } from '@/composables/useSharedTdMap'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
 import * as uploadApi from '@/api/modules/upload'
@@ -228,7 +228,7 @@ defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
-const { resizeMapViewSoon } = useSharedTdMap()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const areaContent = ref(null)
 const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
@@ -504,7 +504,7 @@ const handleUploadError = (error, file) => {
   ElMessage.error(`文件 ${file.name} 上传失败: ${error.message}`)
 }
 
-// ─── 地图展示（TODO：接入 TdMap ref） ──────────────────────
+// ─── 地图展示（TODO：接入 CesiumMap 画场区/风机） ──────────
 const displayAreaRangeOnMap = (parsedData) => {
   console.log('展示场区范围:', parsedData)
   // mapRef.value?.addPolygons(parsedData.polygons)
@@ -744,7 +744,7 @@ onMounted(async () => {
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
   background: transparent;
 }

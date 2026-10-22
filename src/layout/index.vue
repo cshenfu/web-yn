@@ -3,14 +3,15 @@
     <Head theme="light" />
 
     <main class="layout-main" :class="{ 'is-map-route': showSharedMap }">
-      <TdMap
+      <CesiumMap
         v-if="mapMounted"
         v-show="showSharedMap"
-        ref="tdMapRef"
+        ref="cesiumMapRef"
         class="layout-map"
         height="100%"
         :data-list="mapDataList"
         :selected-id="mapSelectedId"
+        :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
       />
       <div class="layout-overlay">
@@ -28,24 +29,24 @@
 import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Head from './components/Head.vue'
-import TdMap from '@/pages/tdMap/index.vue'
+import CesiumMap from '@/components/cesiumMap/index.vue'
 import {
   isMapRouteName,
-  provideSharedTdMap,
-} from '@/composables/useSharedTdMap'
+  provideSharedCesiumMap,
+} from '@/composables/useSharedCesiumMap'
 
 const route = useRoute()
 const cachePages = ['projectManage']
 
 const {
-  tdMapRef,
+  cesiumMapRef,
   mapMounted,
   mapDataList,
   mapSelectedId,
   ensureMapMounted,
   onProjectMarkerClick,
   resizeMapViewSoon,
-} = provideSharedTdMap()
+} = provideSharedCesiumMap()
 
 const showSharedMap = computed(() => isMapRouteName(route.name))
 
@@ -75,7 +76,7 @@ watch(
 
 .layout-main.is-map-route {
   height: calc(100vh - var(--app-header-height, 56px));
-  overflow: hidden;
+  overflow: clip;
 }
 
 .layout-map {
@@ -84,6 +85,7 @@ watch(
   z-index: 1;
   width: 100%;
   height: 100%;
+  pointer-events: auto;
 }
 
 .layout-overlay {
@@ -92,7 +94,9 @@ watch(
 }
 
 .layout-main.is-map-route .layout-overlay {
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
   pointer-events: none;
 }
 </style>

@@ -68,7 +68,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-import { useSharedTdMap } from '@/composables/useSharedTdMap'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
 import LiftingTab from './tabs/LiftingTab.vue'
@@ -78,7 +78,7 @@ defineOptions({ name: 'designData' })
 
 const route = useRoute()
 const router = useRouter()
-const { resizeMapViewSoon } = useSharedTdMap()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
@@ -164,7 +164,7 @@ const goProjectManage = () => {
   position: relative;
   width: 100%;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
   background: transparent;
 }
