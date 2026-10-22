@@ -6,6 +6,9 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 const CESIUM_ASSETS_DIR = 'cesium-assets'
+const CESIUM_BUILD_DIR = 'node_modules/cesium/Build/Cesium'
+/** v4 会保留 src 目录结构，去掉 node_modules/cesium/Build/Cesium 这 4 级 */
+const CESIUM_STRIP_BASE = 4
 
 const cesiumDevPlugin = {
   ...cesium({ cesiumBaseUrl: `${CESIUM_ASSETS_DIR}/` }),
@@ -13,12 +16,11 @@ const cesiumDevPlugin = {
 }
 
 const cesiumCopyPlugins = viteStaticCopy({
-  targets: [
-    { src: 'node_modules/cesium/Build/Cesium/Workers', dest: CESIUM_ASSETS_DIR },
-    { src: 'node_modules/cesium/Build/Cesium/ThirdParty', dest: CESIUM_ASSETS_DIR },
-    { src: 'node_modules/cesium/Build/Cesium/Assets', dest: CESIUM_ASSETS_DIR },
-    { src: 'node_modules/cesium/Build/Cesium/Widgets', dest: CESIUM_ASSETS_DIR },
-  ],
+  targets: ['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((dir) => ({
+    src: `${CESIUM_BUILD_DIR}/${dir}`,
+    dest: CESIUM_ASSETS_DIR,
+    rename: { stripBase: CESIUM_STRIP_BASE },
+  })),
 })
 
 const cesiumBuildCopyPlugins = (
