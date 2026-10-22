@@ -49,7 +49,6 @@
     </button>
 
     <div v-if="open && !disabled" class="mf-select__panel">
-      <div v-if="title" class="mf-select__title">{{ title }}</div>
       <div v-if="searchable" class="mf-select__search-wrap">
         <input
           v-model="query"
