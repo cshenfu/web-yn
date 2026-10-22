@@ -5,34 +5,7 @@
     :class="{ 'smp--center': placement === 'center' }"
     :style="anchorStyle"
   >
-    <div class="smp__header">
-      <span class="smp__title-wrap">
-        <span class="smp__caret" aria-hidden="true">
-          <svg viewBox="0 0 16 16" width="16" height="16">
-            <defs>
-              <linearGradient id="smpCaretGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-                <stop offset="0%" stop-color="#0956F8" stop-opacity="0.35" />
-                <stop offset="55%" stop-color="#2B7BFF" />
-                <stop offset="100%" stop-color="#5BA0FF" />
-              </linearGradient>
-            </defs>
-            <path d="M4 2L14 8L4 14V2Z" fill="url(#smpCaretGrad)" />
-          </svg>
-        </span>
-        <span class="smp__title">{{ cardTitle }}</span>
-      </span>
-      <button class="smp__close" type="button" aria-label="关闭" @click="$emit('close')">
-        <svg viewBox="0 0 16 16" width="16" height="16">
-          <path
-            d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
-    </div>
+    <IndicatorCardHeader :title="cardTitle" @close="$emit('close')" />
 
     <div v-if="isSurveyPoint && stats" class="smp__stats">
       <div class="smp__stat">
@@ -79,12 +52,12 @@
           <tr>
             <td
               class="smp__td smp__td--point"
-              :class="{ 'smp__td--alert': cardFailed }"
+              :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
               rowspan="4"
             >#{{ p.surveypointName }}</td>
             <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
             <td
-              class="smp__td"
+              class="smp__td smp__td--scan"
               :class="{ 'smp__td--alert': cardFailed }"
             >{{ scanValue }}{{ meta.unit }}</td>
             <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
@@ -155,7 +128,7 @@
             <td
               v-if="idx === 0"
               class="smp__td smp__td--point"
-              :class="{ 'smp__td--alert': cardFailed }"
+              :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
               :rowspan="summaryModel.rows.length"
             >{{ summaryModel.sample }}</td>
             <td class="smp__td smp__td--label">{{ row.label }}</td>
@@ -202,6 +175,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
 
 const SURVEY_INDICATORS = new Set([
   'road_width',
@@ -501,7 +475,7 @@ function summaryCellClass(row) {
   if (row.tone === 'pass') return 'smp--pass'
   if (row.tone === 'fail') return 'smp--fail'
   if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
-  return ''
+  return row.merged ? '' : 'smp__td--scan'
 }
 </script>
 
@@ -511,16 +485,15 @@ function summaryCellClass(row) {
   --smp-text: #081422;
   --smp-muted: #80868D;
   --smp-fail: #EB4444;
-  --smp-pass: #2BA471;
-  --smp-brand: #0052D9;
+  --smp-pass: #16BB87;
+  --smp-brand: #1677FF;
   --smp-line: rgba(8, 20, 34, 0.04);
   position: fixed;
   box-sizing: border-box;
   width: 394px;
   background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
-  border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 6px;
   color: var(--smp-text);
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   font-size: 12px;
@@ -536,60 +509,11 @@ function summaryCellClass(row) {
   top: 42%;
   transform: translate(-50%, -50%);
 }
-.smp__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 36px;
-  padding: 5px 9px;
-  box-sizing: border-box;
-  background: linear-gradient(
-    90deg,
-    rgba(9, 86, 248, 0.15) 0%,
-    rgba(9, 86, 248, 0.0001) 100%
-  );
-}
-.smp__title-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.smp__caret {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  filter: drop-shadow(0 0 2px rgba(43, 123, 255, 0.55));
-}
-.smp__caret svg { display: block; }
-.smp__title {
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
-  color: var(--smp-title);
-}
-.smp__close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  background: none;
-  border: none;
-  color: var(--smp-muted);
-  cursor: pointer;
-  padding: 0;
-}
-.smp__close svg { display: block; }
-.smp__close:hover { color: var(--smp-title); }
 .smp__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px 8px;
-  padding: 0 16px 16px;
+  padding: 16px 16px 0;
   box-sizing: border-box;
 }
 .smp__stat {
@@ -606,32 +530,31 @@ function summaryCellClass(row) {
 .smp--fail { color: var(--smp-fail) !important; }
 .smp__table-wrap {
   box-sizing: border-box;
-  margin: 0 16px 16px;
+  margin: 16px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
 }
 .smp__table {
   width: 100%;
   border-collapse: collapse;
+  border-style: hidden;
   table-layout: fixed;
-  border: 1px solid var(--smp-line);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.72);
 }
 .smp__th {
-  background: transparent;
-  color: var(--smp-muted);
+  width: 25%;
+  height: 30px;
+  background: #F5F7FA;
+  color: var(--smp-title);
   font-size: 12px;
   font-weight: 400;
-  text-align: center;
-  padding: 4px;
+  text-align: left;
+  padding: 4px 16px;
   border: 1px solid var(--smp-line);
 }
-.smp__th:nth-child(1) { width: 18%; }
-.smp__th:nth-child(2) { width: 22%; }
-.smp__th:nth-child(3) { width: 30%; }
-.smp__th:nth-child(4) { width: 30%; }
 .smp__td {
-  text-align: center;
-  padding: 4px 6px;
+  text-align: left;
+  padding: 4px 16px;
   border: 1px solid var(--smp-line);
   color: var(--smp-text);
   font-size: 12px;
@@ -639,27 +562,19 @@ function summaryCellClass(row) {
   vertical-align: middle;
 }
 .smp__td--point {
+  text-align: center;
   font-weight: 600;
-  font-size: 12px;
   color: var(--smp-text);
   background: transparent;
 }
-.smp__td--label {
-  color: var(--smp-text);
-  text-align: left;
-  padding-left: 12px;
-}
-.smp__td--qualify {
-  color: var(--smp-text);
-  font-size: 12px;
-}
-.smp__td--result { font-weight: 400; }
+.smp__td--scan { color: var(--smp-brand); }
+.smp__td--ok { color: var(--smp-pass); }
+.smp__td--result { font-weight: 600; }
 .smp__td--alert { color: var(--smp-fail); }
 .smp__result {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 4px;
 }
 .smp__result-icon {
   display: flex;

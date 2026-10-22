@@ -1,34 +1,7 @@
 <template>
   <div v-if="visible" class="earthwork-overlay">
     <div class="earthwork-panel">
-      <div class="panel-header">
-        <span class="panel-title-wrap">
-          <span class="panel-caret" aria-hidden="true">
-            <svg viewBox="0 0 16 16" width="16" height="16">
-              <defs>
-                <linearGradient id="ewCaretGrad" x1="0%" y1="50%" x2="100%" y2="50%">
-                  <stop offset="0%" stop-color="#0956F8" stop-opacity="0.35" />
-                  <stop offset="55%" stop-color="#2B7BFF" />
-                  <stop offset="100%" stop-color="#5BA0FF" />
-                </linearGradient>
-              </defs>
-              <path d="M4 2L14 8L4 14V2Z" fill="url(#ewCaretGrad)" />
-            </svg>
-          </span>
-          <span>{{ indicatorLabel || '土石方' }}</span>
-        </span>
-        <button class="close-btn" type="button" aria-label="关闭" @click="$emit('close')">
-          <svg viewBox="0 0 16 16" width="16" height="16">
-            <path
-              d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.4"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-      </div>
+      <IndicatorCardHeader :title="indicatorLabel || '土石方'" @close="$emit('close')" />
 
       <!-- 加载中 -->
       <div v-if="loading" class="loading-area">
@@ -47,14 +20,16 @@
         </thead>
         <tbody>
           <tr>
-            <td rowspan="5" class="sampling-cell" :class="{ fail: !passed }">{{ roadName }}</td>
+            <td rowspan="5" class="sampling-cell" :class="passed ? 'pass' : 'fail'">
+              {{ roadName }}
+            </td>
             <td class="label-cell">土方开挖</td>
-            <td>{{ fmt(scanCut) }}</td>
+            <td class="scan-cell">{{ fmt(scanCut) }}</td>
             <td>{{ fmt(designCut) }}</td>
           </tr>
           <tr>
             <td class="label-cell">土方回填</td>
-            <td>{{ fmt(scanFill) }}</td>
+            <td class="scan-cell">{{ fmt(scanFill) }}</td>
             <td>{{ fmt(designFill) }}</td>
           </tr>
           <tr>
@@ -104,6 +79,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
 
 const props = defineProps({
   visible:        { type: Boolean, default: false },
@@ -166,8 +142,8 @@ const fmt = (val) => Number(val).toFixed(2)
   --smp-text: #081422;
   --smp-muted: #80868D;
   --smp-fail: #EB4444;
-  --smp-pass: #2BA471;
-  --smp-brand: #0052D9;
+  --smp-pass: #16BB87;
+  --smp-brand: #1677FF;
   --smp-line: rgba(8, 20, 34, 0.04);
   position: absolute;
   top: 150px;
@@ -181,122 +157,69 @@ const fmt = (val) => Number(val).toFixed(2)
   box-sizing: border-box;
   width: 394px;
   background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
-  border: 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.85);
-  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 6px;
   overflow: hidden;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
 }
 
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 36px;
-  padding: 5px 9px;
-  color: var(--smp-title);
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 22px;
-  background: linear-gradient(
-    90deg,
-    rgba(9, 86, 248, 0.15) 0%,
-    rgba(9, 86, 248, 0.0001) 100%
-  );
-}
-
-.panel-title-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.panel-caret {
-  display: flex;
-  color: var(--smp-brand);
-  width: 16px;
-  height: 16px;
-}
-
-.panel-caret svg { display: block; }
-
-.close-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  background: none;
-  border: none;
-  color: var(--smp-muted);
-  cursor: pointer;
-  padding: 0;
-}
-
-.close-btn svg { display: block; }
-
-.close-btn:hover { color: var(--smp-title); }
-
 .earthwork-table {
   box-sizing: border-box;
   width: calc(100% - 32px);
   margin: 16px;
   border-collapse: collapse;
+  border-style: hidden;
   table-layout: fixed;
   color: var(--smp-text);
   font-size: 12px;
-  border: 1px solid var(--smp-line);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.72);
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .earthwork-table th,
 .earthwork-table td {
   border: 1px solid var(--smp-line);
-  padding: 4px 6px;
-  text-align: center;
+  padding: 4px 16px;
+  text-align: left;
   line-height: 20px;
 }
 
 .earthwork-table th {
-  background: transparent;
-  color: var(--smp-muted);
+  width: 25%;
+  height: 30px;
+  background: #F5F7FA;
+  color: var(--smp-title);
   font-weight: 400;
   font-size: 12px;
 }
 
 .sampling-cell {
   font-weight: 600;
-  color: var(--smp-text);
   vertical-align: middle;
-  text-align: center;
+  text-align: center !important;
 }
+.sampling-cell.pass { color: var(--smp-pass); }
 .sampling-cell.fail,
 .merged-cell.fail { color: var(--smp-fail); }
-.label-cell {
-  text-align: left;
-  padding-left: 12px;
-}
+.scan-cell { color: var(--smp-brand); }
 
 .loading-area {
   padding: 20px 16px;
   min-height: 180px;
 }
 
-.merged-cell { text-align: center; }
-
 .result-cell {
-  font-weight: 400;
+  font-weight: 600;
   font-size: 12px;
 }
 
 .result-wrap {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .result-icon {
@@ -311,3 +234,4 @@ const fmt = (val) => Number(val).toFixed(2)
 
 .result-cell.fail { color: var(--smp-fail); }
 </style>
+
