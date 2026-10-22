@@ -505,9 +505,9 @@ function summaryCellClass(row) {
   transform: translate(-50%, calc(-100% - 10px));
 }
 .smp--center {
-  left: 50%;
-  top: 42%;
-  transform: translate(-50%, -50%);
+  left: 12px;
+  top: calc(var(--vis-header-height, 56px) + 23px + 40px + 40px);
+  transform: none;
 }
 .smp__stats {
   display: grid;
