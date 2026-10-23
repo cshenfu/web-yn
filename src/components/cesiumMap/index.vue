@@ -51,6 +51,7 @@ import {
 import {
   buildFanEntityOptions,
   createHorizonVisibilityTester,
+  flyToFanPoint,
   getProjectFanPoints,
 } from '@/utils/cesiumProjectFanUtils'
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
@@ -80,6 +81,7 @@ const emit = defineEmits([
   'map-ready',
   'project-marker-click',
   'road-center-line-click',
+  'project-fan-click',
   'marker-click',
 ])
 
@@ -179,7 +181,7 @@ const pickRoadCenterLineEntity = (entities) => {
 }
 
 /**
- * 在点击处叠放的实体中按优先级取一个：项目点优先，其次道路；场区面不响应点击。
+ * 在点击处叠放的实体中按优先级取一个：项目点、风机、道路依次优先；场区面不响应点击。
  *
  * @param {object} instance Viewer
  * @param {object} position Cesium.Cartesian2 屏幕坐标
@@ -190,6 +192,7 @@ const pickClickableEntity = (instance, position) => {
     .map((picked) => picked?.id)
     .filter((entity) => entity?._customData && entity._layerType !== 'projectArea')
   return entities.find((entity) => entity._layerType === 'projectMarker')
+    || entities.find((entity) => entity._layerType === 'projectFan')
     || pickRoadCenterLineEntity(entities)
     || entities[0]
     || null
@@ -212,6 +215,10 @@ const handlePickedEntity = (instance, entity, position) => {
   if (entity._layerType === 'roadCenterLine') {
     const lngLat = pickRoadPolylineAnchor(instance, Cesium, raw, position)
     if (lngLat) emit('road-center-line-click', { data: raw, lngLat })
+    return
+  }
+  if (entity._layerType === 'projectFan') {
+    emit('project-fan-click', { data: raw, lngLat: { longitude: raw.lng, latitude: raw.lat } })
     return
   }
   emit('marker-click', { type: entity._layerType, data: raw })
@@ -423,6 +430,7 @@ const renderProjectAreas = async () => {
 const addProjectFanEntities = (ds, item) => {
   getProjectFanPoints(item).forEach((point) => {
     const entity = ds.entities.add(buildFanEntityOptions(Cesium, point, isAboveHorizon))
+    entity._customData = { ...point, projectId: item.id, projectName: item.projectName }
     entity._layerType = 'projectFan'
   })
 }
@@ -578,6 +586,21 @@ const focusRoadLine = (line) => {
   isProjectFocused = true
   rotateState.lastInteractAt = Date.now()
   return flyToRoadPolylines(viewer.value, Cesium, [line], {
+    complete: markRotateIdle,
+  })
+}
+
+/**
+ * 飞到单个风机：保持当前朝向、30° 俯角，并停止自转。
+ *
+ * @param {{lng: number, lat: number}} point 风机点位
+ * @returns {boolean} 已发起飞行时为 true
+ */
+const focusFanPoint = (point) => {
+  if (!viewer.value) return false
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  return flyToFanPoint(viewer.value, Cesium, point, {
     complete: markRotateIdle,
   })
 }
@@ -790,6 +813,7 @@ defineExpose({
   clearRoadCenterLines,
   flyToRoadCenterLines,
   focusRoadLine,
+  focusFanPoint,
   resizeMapView,
   getViewer,
 })

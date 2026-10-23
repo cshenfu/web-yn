@@ -25,10 +25,10 @@
       @action="handleAction"
     />
 
-    <RoadMapPopup
-      :road="roadPopup"
+    <TaskMapPopup
+      :task="taskPopup"
       :get-viewer="getMapViewer"
-      @compare="openRoadCompare"
+      @compare="openTaskCompare"
     />
   </div>
 </template>
@@ -39,12 +39,12 @@ import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import ProjectMapPopup from './components/ProjectMapPopup.vue'
-import RoadMapPopup from './components/RoadMapPopup.vue'
+import TaskMapPopup from './components/TaskMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
-import { useOverviewRoadPopup } from './useOverviewRoadPopup'
+import { useOverviewTaskPopup } from './useOverviewTaskPopup'
 
 defineOptions({ name: 'projectOverview' })
 
@@ -54,20 +54,23 @@ const {
   mapSelectedId,
   markerClickHandler,
   roadLineClickHandler,
+  fanClickHandler,
   focusProject,
   resizeMapViewSoon,
   setMapRoadCenterLines,
   clearMapRoadCenterLines,
   focusRoadLine,
+  focusFanPoint,
 } = useSharedCesiumMap()
 
 const {
-  roadPopup,
+  taskPopup,
   openRoadPopup,
-  closeRoadPopup,
-  resetRoadProcessCache,
-  openRoadCompare,
-} = useOverviewRoadPopup()
+  openFanPopup,
+  closeTaskPopup,
+  resetTaskCache,
+  openTaskCompare,
+} = useOverviewTaskPopup()
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -253,7 +256,7 @@ const getProjectList = async (append = false) => {
  * @returns {void}
  */
 const handleSearch = () => {
-  closeRoadPopup()
+  closeTaskPopup()
   getProjectList()
 }
 
@@ -277,7 +280,7 @@ const handleSelect = (item) => {
   if (!item) return
   selectedId.value = item.id
   popupProjectId.value = null
-  closeRoadPopup()
+  closeTaskPopup()
   focusProject(item)
 }
 
@@ -291,7 +294,7 @@ const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
   selectedId.value = data.id
   popupProjectId.value = data.id
-  closeRoadPopup()
+  closeTaskPopup()
   focusProject(data)
 }
 
@@ -306,6 +309,19 @@ const handleRoadLineClick = (payload) => {
   popupProjectId.value = null
   openRoadPopup(payload)
   focusRoadLine(payload?.data)
+}
+
+/**
+ * 点地图风机图标：关闭项目气泡窗，在风机图标上方弹出风机气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该风机。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleFanClick = (payload) => {
+  popupProjectId.value = null
+  openFanPopup(payload)
+  focusFanPoint(payload?.data)
 }
 
 /**
@@ -345,14 +361,15 @@ onMounted(() => {
 
 onActivated(() => {
   roadLineClickHandler.value = handleRoadLineClick
+  fanClickHandler.value = handleFanClick
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     resizeMapViewSoon()
     return
   }
   popupProjectId.value = null
-  closeRoadPopup()
-  resetRoadProcessCache()
+  closeTaskPopup()
+  resetTaskCache()
   getProjectList()
   syncOverviewRoadCenterLines()
 })
@@ -360,7 +377,8 @@ onActivated(() => {
 onDeactivated(() => {
   roadLoadSeq += 1
   roadLineClickHandler.value = null
-  closeRoadPopup()
+  fanClickHandler.value = null
+  closeTaskPopup()
   clearMapRoadCenterLines()
 })
 </script>

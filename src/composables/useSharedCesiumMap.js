@@ -53,6 +53,7 @@ export function provideSharedCesiumMap() {
   const mapSelectedId = ref(null)
   const markerClickHandler = ref(null)
   const roadLineClickHandler = ref(null)
+  const fanClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
 
   /**
@@ -93,6 +94,17 @@ export function provideSharedCesiumMap() {
    */
   function onRoadCenterLineClick(payload) {
     roadLineClickHandler.value?.(payload)
+  }
+
+  /**
+   * 转发地图风机图标点击。
+   *
+   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
+   *   风机点位（含 name、projectId、projectName）及其经纬度
+   * @returns {void}
+   */
+  function onProjectFanClick(payload) {
+    fanClickHandler.value?.(payload)
   }
 
   /**
@@ -153,6 +165,16 @@ export function provideSharedCesiumMap() {
   }
 
   /**
+   * 相机飞到单个风机。
+   *
+   * @param {{lng: number, lat: number}} point 风机点位
+   * @returns {boolean} 已发起飞行时为 true
+   */
+  function focusFanPoint(point) {
+    return Boolean(cesiumMapRef.value?.focusFanPoint(point))
+  }
+
+  /**
    * 通知地图容器尺寸变化后重绘。
    *
    * @returns {void}
@@ -181,15 +203,18 @@ export function provideSharedCesiumMap() {
     mapSelectedId,
     markerClickHandler,
     roadLineClickHandler,
+    fanClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
     onRoadCenterLineClick,
+    onProjectFanClick,
     focusProject,
     fitToProjectMarkers,
     setMapRoadCenterLines,
     clearMapRoadCenterLines,
     flyToRoadCenterLines,
     focusRoadLine,
+    focusFanPoint,
     resizeMapView,
     resizeMapViewSoon,
     setMapSafeLeftSync,

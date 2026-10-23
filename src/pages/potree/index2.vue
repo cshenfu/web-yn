@@ -1041,20 +1041,21 @@ const onIndicatorChange = (val) => {
 }
 
 /**
- * 道路模块按路由 roadName 预选路段（项目总览道路气泡窗跳转）。
+ * 按路由预选名称（项目总览气泡窗跳转）：道路模块取 roadName，其他模块取 targetName。
  *
- * @param {Array<{value: string}>} options - 路段选项
- * @returns {object|null} 命中的路段选项，未指定或找不到时为 null
+ * @param {Array<{value: string}>} options - 名称选项
+ * @returns {object|null} 命中的选项，未指定或找不到时为 null
  */
-const findQueryRoadOption = (options) => {
-  const { roadName } = route.query
-  if (currentPageType.value !== 'road' || !roadName) return null
-  return options.find((item) => item.value === roadName) ?? null
+const findQueryEntityOption = (options) => {
+  const { roadName, targetName } = route.query
+  const name = currentPageType.value === 'road' ? roadName : targetName
+  if (!name) return null
+  return options.find((item) => item.value === name) ?? null
 }
 
 const moduleSelection = computed(() => ({
   pathRef: selectedEntity,
-  findPreferredPath: findQueryRoadOption,
+  findPreferredPath: findQueryEntityOption,
   processRef: selectedProcess,
   indicatorRef: selectedIndicator,
   pathOptions: entityOptions,

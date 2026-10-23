@@ -3,6 +3,10 @@
  * 图标与尺寸对齐 wh-tf-web 地图风机标注（mapIcon/fengji.png，20×22）。
  */
 import fanIconUrl from '@/assets/img/mapIcon/fengji.png'
+import {
+  resolveFeatureFlyDuration,
+  ROAD_CENTER_FLY_PITCH_DEG,
+} from '@/utils/cesiumRoadCenterLineUtils'
 
 export const FAN_ICON_WIDTH = 20
 
@@ -13,6 +17,9 @@ export const FAN_MAX_DISPLAY_DISTANCE = 300_000
 
 /** 相机距风机小于该距离（米）时显示风机编号 */
 export const FAN_LABEL_MAX_DISPLAY_DISTANCE = 15_000
+
+/** 点击风机时相机到风机的距离（米），与单条短路段的最小飞行距离一致 */
+export const FAN_FOCUS_RANGE = 650
 
 /**
  * 将单个风机要素解析为点位。
@@ -146,4 +153,31 @@ export function buildFanEntityOptions(CesiumLib, point, isVisible) {
     },
     label: buildFanLabelOptions(CesiumLib, point.name, show),
   }
+}
+
+/**
+ * 飞到单个风机：保持当前朝向，俯角与时长同道路飞行。
+ *
+ * @param {object} viewer - Cesium.Viewer
+ * @param {object} CesiumLib - Cesium 命名空间
+ * @param {{lng: number, lat: number}} point - 风机点位
+ * @param {{complete?: () => void}} [options] - 飞行结束回调
+ * @returns {boolean} 已发起飞行时为 true
+ */
+export function flyToFanPoint(viewer, CesiumLib, point, options = {}) {
+  const lng = Number(point?.lng)
+  const lat = Number(point?.lat)
+  if (!viewer || !Number.isFinite(lng) || !Number.isFinite(lat)) return false
+  const center = CesiumLib.Cartesian3.fromDegrees(lng, lat, 0)
+  const heading = Number.isFinite(viewer.camera.heading) ? viewer.camera.heading : 0
+  viewer.camera.flyToBoundingSphere(new CesiumLib.BoundingSphere(center, 0), {
+    duration: resolveFeatureFlyDuration(viewer, CesiumLib, center),
+    offset: new CesiumLib.HeadingPitchRange(
+      heading,
+      CesiumLib.Math.toRadians(ROAD_CENTER_FLY_PITCH_DEG),
+      FAN_FOCUS_RANGE,
+    ),
+    complete: options.complete,
+  })
+  return true
 }
