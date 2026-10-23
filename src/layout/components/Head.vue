@@ -18,7 +18,11 @@
       </div>
     </div>
 
-    <div class="head-left" @click="goHome">
+    <div
+      class="head-left"
+      :class="{ 'is-link': route.name !== 'cesium' }"
+      @click="route.name !== 'cesium' && goHome()"
+    >
       <img
         class="brand-logo"
         src="@/assets/img/head/nav-828/logo.png"
@@ -266,6 +270,9 @@ const handleLogout = async () => {
   padding-left: 32px;
   gap: clamp(16px, 3.6vw, 69px);
   flex-shrink: 0;
+}
+
+.head-left.is-link {
   cursor: pointer;
 }
 

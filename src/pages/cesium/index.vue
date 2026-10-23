@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getAllViewDataById } from '@/api/modules/pointcloud'
 
 import EarthworkStatsCard from './components/EarthworkStatsCard.vue'
@@ -13,6 +13,7 @@ import SubstationCard from './components/SubstationCard.vue'
 defineOptions({ name: 'cesiumPage' })
 
 const route = useRoute()
+const router = useRouter()
 
 const activeTab = ref('summary')
 const overviewData = ref(null)
@@ -91,6 +92,15 @@ function buildProgressRow(key, label, color, percent) {
   }
 }
 
+/**
+ * 离开数据总览，回到项目总览。
+ *
+ * @returns {void}
+ */
+function backToProjectOverview() {
+  router.push({ path: '/projectOverview' })
+}
+
 onMounted(() => {
   fetchOverviewData()
 })
@@ -100,6 +110,9 @@ onMounted(() => {
   <div class="data-overview">
     <div class="top-bar">
       <div class="main-tabs">
+        <button type="button" class="tab-btn" @click="backToProjectOverview">
+          返回项目总览
+        </button>
         <button
           :class="['tab-btn', activeTab === 'progress' ? 'tab-btn--active' : '']"
           @click="activeTab = 'progress'"
