@@ -1,0 +1,155 @@
+.asp-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  min-height: 33px;
+  margin: 0;
+  padding: 4px 8px;
+  background: linear-gradient(
+    270deg,
+    rgba(67, 110, 238, 0) 0%,
+    rgba(67, 110, 238, 0.066) 100%
+  );
+  border-left: 2px solid #4F7BFF;
+  color: #1169F5;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14px;
+  flex-shrink: 0;
+}
+
+.asp-subtitle::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  flex-shrink: 0;
+  background: #4F7BFF;
+  transform: skewX(-16deg);
+}
+
+.asp-rows {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.asp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 1px dashed rgba(187, 211, 251, 0.22);
+  flex: 1 1 0;
+}
+
+.asp-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 64px;
+  flex-shrink: 0;
+  color: #081422;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.asp-info {
+  color: #9CA1A7;
+  font-size: 12px;
+  line-height: 1;
+  cursor: default;
+}
+
+.asp-cols {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+
+.asp-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.asp-val {
+  max-width: 100%;
+  color: #081422;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 12px;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.asp-unit {
+  margin-left: 1px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.asp-lbl {
+  max-width: 100%;
+  color: #9CA1A7;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 12px;
+  text-align: center;
+  white-space: normal;
+}
+
+@container analysis (min-width: 520px) {
+  .asp-label {
+    width: 84px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .asp-val {
+    font-size: 12px;
+    line-height: 14px;
+    letter-spacing: 0;
+  }
+
+  .asp-lbl {
+    font-size: 12px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+
+  .asp-row { gap: 16px; }
+  .asp-col { gap: 4px; }
+}
+
+.asp-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: #9CA1A7;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  line-height: 14px;
+}

@@ -1,293 +1,367 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import { ref, watch, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import * as echarts from 'echarts'
+import AnalysisStatPanel from './AnalysisStatPanel.vue'
+import {
+  ANALYSIS_AXIS_LABEL,
+  ANALYSIS_AXIS_LINE,
+  ANALYSIS_FONT,
+  ANALYSIS_LEGEND_TEXT,
+  ANALYSIS_SPLIT_LINE,
+  ANALYSIS_TOOLTIP,
+  BAR_SERIES_COLORS,
+  observeChartResize,
+} from './analysisChartTheme'
 
 const props = defineProps({
-  earthworkStats: { type: Object, default: null }
+  earthworkStats: { type: Object, default: null },
 })
 
 const chartRef = ref(null)
 let chart = null
+let stopObserve = () => {}
 
-// ─── 颜色 ──────────────────────────────────────────────────
-const COLORS = {
-  road:       { solid: '#3B82F6', light: 'rgba(59,130,246,0.35)' },  // 蓝
-  turbine:    { solid: '#10B981', light: 'rgba(16,185,129,0.35)' },  // 绿
-  substation: { solid: '#F59E0B', light: 'rgba(245,158,11,0.35)'  },  // 橙黄
+const COLORS = BAR_SERIES_COLORS
+
+/**
+ * 数值展示。大于等于 1 万时改为万，其余保留两位小数。
+ *
+ * @param {number|null|undefined} value - 原始数值
+ * @returns {string} 展示文案
+ */
+function formatVolume(value) {
+  if (value == null) return '-'
+  const number = Number(value)
+  if (number >= 10000) return (number / 10000).toFixed(2) + '万'
+  return number.toFixed(2)
 }
 
-// ─── 汇总数据 ───────────────────────────────────────────────
-const fmtNum = (v) => {
-  if (v == null) return '-'
-  const n = Number(v)
-  if (n >= 10000) return (n / 10000).toFixed(2) + '万'
-  return n.toFixed(2)
+const totalExcavation = computed(() => formatVolume(props.earthworkStats?.totalExcavationVolume))
+const totalFill = computed(() => formatVolume(props.earthworkStats?.totalFillVolume))
+const earthBalance = computed(() => formatEarthBalance(props.earthworkStats))
+
+/**
+ * 计算土石方平衡绝对值。
+ *
+ * @param {object|null|undefined} stats - 挖填方统计
+ * @returns {string} 平衡量展示文案
+ */
+function formatEarthBalance(stats) {
+  const excavation = stats?.totalExcavationVolume
+  const fill = stats?.totalFillVolume
+  if (excavation == null || fill == null) return '-'
+  return formatVolume(Math.abs(excavation - fill))
 }
 
-const totalExcavation = computed(() => fmtNum(props.earthworkStats?.totalExcavationVolume))
-const totalFill       = computed(() => fmtNum(props.earthworkStats?.totalFillVolume))
-const earthBalance    = computed(() => {
-  const e = props.earthworkStats?.totalExcavationVolume
-  const f = props.earthworkStats?.totalFillVolume
-  if (e == null || f == null) return '-'
-  return fmtNum(Math.abs(e - f))
-})
-
-// ─── 构建 12 个月的数据轴 ─────────────────────────────────
-const buildMonthlyArrays = (stats) => {
-  // 以当前年份的 1-12 月为 x 轴（若数据跨年则取数据中出现的年份最多的那年）
+/**
+ * 按自然月补齐挖填方序列。
+ *
+ * @param {object|null|undefined} stats - 挖填方统计
+ * @returns {Array<object>} 12 个月的数据
+ */
+function buildMonthlyArrays(stats) {
   const monthly = stats?.monthlyData ?? []
-  // 推断年份
   const yearStr = monthly[0]?.yearMonth?.slice(0, 4) ?? new Date().getFullYear().toString()
-
-  const months = Array.from({ length: 12 }, (_, i) => {
-    const mm = String(i + 1).padStart(2, '0')
-    return `${yearStr}-${mm}`
+  const months = Array.from({ length: 12 }, (_, index) => {
+    const month = String(index + 1).padStart(2, '0')
+    return `${yearStr}-${month}`
   })
-
   const byKey = {}
-  monthly.forEach(d => { byKey[d.yearMonth] = d })
-
-  return months.map(ym => {
-    const d = byKey[ym] || {}
-    return {
-      label:              ym.slice(5).replace(/^0/, '') + '月',
-      roadExcavation:     d.roadExcavation     ?? 0,
-      roadFill:           d.roadFill           ?? 0,
-      turbineExcavation:  d.turbineHoistExcavation ?? 0,
-      turbineFill:        d.turbineHoistFill       ?? 0,
-      subExcavation:      d.substationExcavation ?? 0,
-      subFill:            d.substationFill       ?? 0,
-    }
-  })
+  monthly.forEach((item) => { byKey[item.yearMonth] = item })
+  return months.map((yearMonth) => toMonthlyRow(yearMonth, byKey[yearMonth] || {}))
 }
 
-// ─── ECharts 初始化 ────────────────────────────────────────
-const initChart = (stats) => {
-  if (!chartRef.value) return
-  if (chart) chart.dispose()
-  chart = echarts.init(chartRef.value)
+/**
+ * 组装单月挖填方。
+ *
+ * @param {string} yearMonth - 年月，格式 YYYY-MM
+ * @param {object} item - 该月原始数据
+ * @returns {object} 图表用的月数据
+ */
+function toMonthlyRow(yearMonth, item) {
+  return {
+    label: yearMonth.slice(5).replace(/^0/, '') + '月',
+    roadExcavation: item.roadExcavation ?? 0,
+    roadFill: item.roadFill ?? 0,
+    turbineExcavation: item.turbineHoistExcavation ?? 0,
+    turbineFill: item.turbineHoistFill ?? 0,
+    subExcavation: item.substationExcavation ?? 0,
+    subFill: item.substationFill ?? 0,
+  }
+}
 
-  const rows   = buildMonthlyArrays(stats)
-  const labels = rows.map(r => r.label)
-
-  const makeSeries = (name, data, color, stack, isBottom) => ({
+/**
+ * 组装一组堆叠柱。
+ *
+ * @param {string} name - 系列名
+ * @param {number[]} data - 数值
+ * @param {string} color - 柱颜色
+ * @param {string} stack - 堆叠组
+ * @param {boolean} isBottom - 是否为底部填方
+ * @returns {object} echarts series
+ */
+function makeSeries(name, data, color, stack, isBottom) {
+  return {
     name,
     type: 'bar',
     stack,
-    barMaxWidth: 14,
+    barMaxWidth: 12,
     data,
     itemStyle: {
       color,
-      borderRadius: isBottom ? [0, 0, 3, 3] : [3, 3, 0, 0],
+      borderRadius: isBottom ? [0, 0, 0, 0] : [2, 2, 0, 0],
     },
-    // 隐藏 legend 里的填方系列（只用挖方 series 代表颜色）
     legendHoverLink: !isBottom,
-    silent: false,
-  })
+  }
+}
 
-  chart.setOption({
+/**
+ * 柱状图悬浮提示。同一工程的挖方和填方合并展示。
+ *
+ * @param {Array<object>} params - echarts 提示参数
+ * @returns {string} 提示 HTML
+ */
+function formatBarTooltip(params) {
+  const month = params[0]?.axisValue ?? ''
+  const groups = {}
+  params.forEach((item) => {
+    const key = item.seriesName.replace('-填方', '')
+    if (!groups[key]) groups[key] = { name: key, total: 0, color: '' }
+    groups[key].total += item.value || 0
+    if (!item.seriesName.includes('填方')) groups[key].color = item.color
+  })
+  const rows = Object.values(groups).map(tooltipRow).join('')
+  return `<div style="font-weight:500;margin-bottom:4px">${month}</div>${rows}`
+}
+
+/**
+ * 拼一条柱状图提示。
+ *
+ * @param {object} group - 合并后的工程量
+ * @param {string} group.name - 工程名称
+ * @param {number} group.total - 挖填合计
+ * @param {string} group.color - 色块颜色
+ * @returns {string} 提示 HTML
+ */
+function tooltipRow(group) {
+  const swatch = [
+    'width:8px',
+    'height:8px',
+    'border-radius:2px',
+    `background:${group.color}`,
+    'display:inline-block',
+  ].join(';')
+  const rowStyle = 'display:flex;align-items:center;gap:6px;margin-bottom:2px'
+  const total = `${group.total.toFixed(1)} m³`
+  return `<div style="${rowStyle}"><span style="${swatch}"></span>`
+    + `<span>${group.name}</span><span style="margin-left:8px">${total}</span></div>`
+}
+
+/**
+ * 纵轴刻度。千以上缩写成 k。
+ *
+ * @param {number} value - 原始刻度
+ * @returns {string} 刻度文案
+ */
+function formatAxisTick(value) {
+  return value >= 1000 ? (value / 1000).toFixed(0) + 'k' : String(value)
+}
+
+/**
+ * 生成挖填方柱状图配置。
+ *
+ * @param {object|null|undefined} stats - 挖填方统计
+ * @returns {object} echarts option
+ */
+function buildBarOption(stats) {
+  const rows = buildMonthlyArrays(stats)
+  return {
     backgroundColor: 'transparent',
-    grid: { top: 40, right: 12, bottom: 24, left: 46, containLabel: false },
+    textStyle: { fontFamily: ANALYSIS_FONT },
+    grid: { top: 28, right: 8, bottom: 8, left: 8, containLabel: true },
     tooltip: {
+      ...ANALYSIS_TOOLTIP,
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
-      backgroundColor: 'rgba(20,30,55,0.9)',
-      borderColor: 'rgba(0,0,0,0.1)',
-      textStyle: { color: '#fff', fontSize: 11 },
-      formatter: (params) => {
-        const month = params[0]?.axisValue ?? ''
-        // 按 stack 分组，累加总量（挖方+填方）
-        const groups = {}
-        params.forEach(p => {
-          const key = p.seriesName.replace('-填方', '')
-          if (!groups[key]) groups[key] = { name: key, total: 0, color: '' }
-          groups[key].total += (p.value || 0)
-          if (!p.seriesName.includes('填方')) groups[key].color = p.color
-        })
-        let html = `<div style="font-weight:600;margin-bottom:4px">${month}</div>`
-        Object.values(groups).forEach(g => {
-          html += `<div style="display:flex;align-items:center;gap:6px;margin-bottom:2px">
-            <span style="width:8px;height:8px;border-radius:2px;background:${g.color};display:inline-block;flex-shrink:0"></span>
-            <span>${g.name}</span>
-            <span style="margin-left:8px;font-weight:600">${g.total.toFixed(1)} m³</span>
-          </div>`
-        })
-        return html
-      }
+      formatter: formatBarTooltip,
     },
     legend: {
       data: ['道路', '风机基础', '升压站'],
-      textStyle: { color: '#6b7a99', fontSize: 11 },
-      top: 0, left: 0,
-      itemWidth: 14, itemHeight: 8,
+      textStyle: ANALYSIS_LEGEND_TEXT,
+      top: 0,
+      right: 0,
+      itemWidth: 10,
+      itemHeight: 10,
       icon: 'rect',
     },
     xAxis: {
       type: 'category',
-      data: labels,
-      axisLabel: { color: '#6b7a99', fontSize: 10 },
-      axisLine:  { lineStyle: { color: 'rgba(0,0,0,0.12)' } },
-      axisTick:  { show: false },
+      data: rows.map((row) => row.label),
+      axisLabel: ANALYSIS_AXIS_LABEL,
+      axisLine: ANALYSIS_AXIS_LINE,
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
-      axisLabel: {
-        color: '#6b7a99', fontSize: 10,
-        formatter: v => v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v
-      },
-      axisLine:  { lineStyle: { color: 'rgba(0,0,0,0.12)' } },
-      axisTick:  { show: false },
-      splitLine: { lineStyle: { color: 'rgba(0,0,0,0.06)' } },
+      axisLabel: { ...ANALYSIS_AXIS_LABEL, formatter: formatAxisTick },
+      axisLine: ANALYSIS_AXIS_LINE,
+      axisTick: { show: false },
+      splitLine: ANALYSIS_SPLIT_LINE,
     },
-    series: [
-      // ── 填方在下（半透明浅色）──────────────────────────────
-      makeSeries('道路-填方',    rows.map(r => r.roadFill),          COLORS.road.light,       'road',       true),
-      // 挖方在上（实色）
-      makeSeries('道路',         rows.map(r => r.roadExcavation),    COLORS.road.solid,       'road',       false),
-
-      makeSeries('风机基础-填方', rows.map(r => r.turbineFill),      COLORS.turbine.light,    'turbine',    true),
-      makeSeries('风机基础',      rows.map(r => r.turbineExcavation), COLORS.turbine.solid,   'turbine',    false),
-
-      makeSeries('升压站-填方',  rows.map(r => r.subFill),           COLORS.substation.light, 'substation', true),
-      makeSeries('升压站',        rows.map(r => r.subExcavation),    COLORS.substation.solid, 'substation', false),
-    ]
-  })
+    series: buildBarSeries(rows),
+  }
 }
 
-const handleResize = () => chart?.resize()
+/**
+ * 按道路、风机基础、升压站生成挖方和填方柱。
+ *
+ * @param {Array<object>} rows - 月数据
+ * @returns {Array<object>} echarts series 列表
+ */
+function buildBarSeries(rows) {
+  return [
+    makeSeries('道路-填方', rows.map((row) => row.roadFill), COLORS.road.light, 'road', true),
+    makeSeries('道路', rows.map((row) => row.roadExcavation), COLORS.road.solid, 'road', false),
+    makeSeries(
+      '风机基础-填方',
+      rows.map((row) => row.turbineFill),
+      COLORS.turbine.light,
+      'turbine',
+      true,
+    ),
+    makeSeries(
+      '风机基础',
+      rows.map((row) => row.turbineExcavation),
+      COLORS.turbine.solid,
+      'turbine',
+      false,
+    ),
+    makeSeries(
+      '升压站-填方',
+      rows.map((row) => row.subFill),
+      COLORS.substation.light,
+      'substation',
+      true,
+    ),
+    makeSeries(
+      '升压站',
+      rows.map((row) => row.subExcavation),
+      COLORS.substation.solid,
+      'substation',
+      false,
+    ),
+  ]
+}
 
-watch(() => props.earthworkStats, val => { if (val) initChart(val) }, { immediate: true })
+/**
+ * 创建或重建挖填方图。
+ *
+ * @param {object|null|undefined} stats - 挖填方统计
+ * @returns {void}
+ */
+function initChart(stats) {
+  if (!chartRef.value) return
+  if (chart) chart.dispose()
+  chart = echarts.init(chartRef.value)
+  chart.setOption(buildBarOption(stats))
+  chart.resize()
+}
+
+/**
+ * 容器尺寸变化时重绘图表。
+ *
+ * @returns {void}
+ */
+function handleResize() {
+  chart?.resize()
+}
+
+watch(() => props.earthworkStats, async (value) => {
+  if (!value) return
+  await nextTick()
+  initChart(value)
+}, { immediate: true })
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  stopObserve = observeChartResize(() => chart, chartRef.value)
   if (props.earthworkStats) initChart(props.earthworkStats)
 })
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  stopObserve()
   chart?.dispose()
   chart = null
 })
 </script>
 
 <template>
-  <div class="card">
-    <!-- 标题 -->
-    <div class="card-title">挖填方统计</div>
-
-    <!-- 汇总数据行 -->
+  <AnalysisStatPanel title="挖填方统计">
     <div class="summary-bar">
-      <div class="summary-label">
-        <span>总体</span>
-        <span>情况</span>
+      <div class="stat-item">
+        <div class="stat-num">{{ totalExcavation }}</div>
+        <div class="stat-desc">累计挖方（m³）</div>
       </div>
       <div class="summary-divider"></div>
-
       <div class="stat-item">
-        <div class="stat-num">{{ totalExcavation }}<span class="stat-unit">m³</span></div>
-        <div class="stat-desc">累计挖方</div>
+        <div class="stat-num">{{ totalFill }}</div>
+        <div class="stat-desc">累计填方（m³）</div>
       </div>
-
+      <div class="summary-divider"></div>
       <div class="stat-item">
-        <div class="stat-num">{{ totalFill }}<span class="stat-unit">m³</span></div>
-        <div class="stat-desc">累计填方</div>
-      </div>
-
-      <div class="stat-item">
-        <div class="stat-num">{{ earthBalance }}<span class="stat-unit">m³</span></div>
-        <div class="stat-desc">土石方平衡</div>
+        <div class="stat-num">{{ earthBalance }}</div>
+        <div class="stat-desc">土石方平衡（m³）</div>
       </div>
     </div>
-
-    <!-- 图表主体 -->
     <div ref="chartRef" class="chart-body"></div>
     <div v-if="!earthworkStats" class="empty">暂无数据</div>
-  </div>
+  </AnalysisStatPanel>
 </template>
 
 <style scoped>
-.card {
-  background: rgba(255, 255, 255, 0.88);
-  border-radius: 10px;
-  padding: 14px 16px 10px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(8px);
-  color: #1a2035;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-.card-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1a2035;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-/* ── 汇总行 ──────────────────────────────────────────────── */
 .summary-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 14px;
-  background: rgba(0, 0, 0, 0.03);
-  border-radius: 8px;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-.summary-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: 11px;
-  color: #6b7a99;
-  line-height: 1.4;
-  white-space: nowrap;
+  justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 61px;
+  padding: 8px 32px;
   flex-shrink: 0;
 }
 
 .summary-divider {
   width: 1px;
   height: 36px;
-  background: rgba(0, 0, 0, 0.1);
+  background: #E6E7E8;
   flex-shrink: 0;
 }
 
 .stat-item {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-start;
+  min-width: 0;
 }
 
 .stat-num {
+  color: #081422;
   font-size: 20px;
-  font-weight: 700;
-  color: #1a2035;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 28px;
   white-space: nowrap;
-}
-
-.stat-unit {
-  font-size: 12px;
-  font-weight: 500;
-  color: #6b7a99;
-  margin-left: 1px;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-desc {
-  font-size: 11px;
-  color: #9aa3b5;
+  color: #80868D;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14px;
   white-space: nowrap;
 }
 
-/* ── 图表 ────────────────────────────────────────────────── */
 .chart-body {
   flex: 1;
   min-height: 0;
@@ -295,11 +369,12 @@ onUnmounted(() => {
 }
 
 .empty {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #9aa3b5;
+  flex: 1;
+  color: #9CA1A7;
   font-size: 12px;
+  line-height: 14px;
 }
 </style>

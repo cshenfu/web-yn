@@ -1,106 +1,168 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
+import AnalysisStatPanel from './AnalysisStatPanel.vue'
+import {
+  ANALYSIS_AXIS_LABEL,
+  ANALYSIS_AXIS_LINE,
+  ANALYSIS_FONT,
+  ANALYSIS_LEGEND_TEXT,
+  ANALYSIS_SPLIT_LINE,
+  ANALYSIS_TOOLTIP,
+  LINE_SERIES_COLORS,
+  observeChartResize,
+} from './analysisChartTheme'
 
 const props = defineProps({
-  progressTrend: { type: Object, default: null }
+  progressTrend: { type: Object, default: null },
 })
 
 const chartRef = ref(null)
 let chart = null
+let stopObserve = () => {}
 
-const COLORS = { road: '#266FFF', turbine: '#00C896', hoist: '#FF9F43', substation: '#EE5A24' }
+const COLORS = LINE_SERIES_COLORS
 
-const initChart = (trend) => {
-  if (!chartRef.value || !trend?.monthlyData?.length) return
-  if (chart) chart.dispose()
-  chart = echarts.init(chartRef.value)
+/**
+ * 生成一条施工进度折线。
+ *
+ * @param {string} name - 图例名称
+ * @param {Array<number|null>} data - 月进度
+ * @param {string} color - 线条颜色
+ * @returns {object} echarts series
+ */
+function makeLineSeries(name, data, color) {
+  return {
+    name,
+    type: 'line',
+    smooth: true,
+    symbol: 'circle',
+    symbolSize: 6,
+    data,
+    lineStyle: { color, width: 2 },
+    itemStyle: { color, borderColor: '#FFFFFF', borderWidth: 1 },
+  }
+}
 
-  const months = trend.monthlyData.map(d => d.yearMonth.slice(5))
-
-  chart.setOption({
+/**
+ * 生成施工进度折线图配置。
+ *
+ * @param {object} trend - 进度趋势
+ * @returns {object} echarts option
+ */
+function buildLineOption(trend) {
+  const months = trend.monthlyData.map((item) => item.yearMonth.slice(5))
+  return {
     backgroundColor: 'transparent',
-    grid: { top: 28, right: 12, bottom: 24, left: 36, containLabel: false },
+    textStyle: { fontFamily: ANALYSIS_FONT },
+    grid: { top: 36, right: 8, bottom: 8, left: 8, containLabel: true },
     tooltip: {
+      ...ANALYSIS_TOOLTIP,
       trigger: 'axis',
-      backgroundColor: 'rgba(20,30,55,0.9)',
-      borderColor: 'rgba(0,0,0,0.1)',
-      textStyle: { color: '#fff', fontSize: 12 },
-      valueFormatter: v => v != null ? v.toFixed(1) + '%' : '-'
+      valueFormatter: (value) => (value != null ? Number(value).toFixed(1) + '%' : '-'),
     },
     legend: {
       data: ['道路', '风机', '吊装', '升压站'],
-      textStyle: { color: '#6b7a99', fontSize: 11 },
-      top: 0, right: 0, itemWidth: 12, itemHeight: 8,
+      textStyle: ANALYSIS_LEGEND_TEXT,
+      top: 0,
+      left: 'center',
+      itemWidth: 8,
+      itemHeight: 8,
+      icon: 'circle',
     },
     xAxis: {
-      type: 'category', data: months,
-      axisLabel: { color: '#6b7a99', fontSize: 10 },
-      axisLine: { lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+      type: 'category',
+      data: months,
+      axisLabel: ANALYSIS_AXIS_LABEL,
+      axisLine: ANALYSIS_AXIS_LINE,
       axisTick: { show: false },
     },
     yAxis: {
-      type: 'value', min: 0, max: 100,
-      axisLabel: { color: '#6b7a99', fontSize: 10, formatter: '{value}%' },
-      axisLine: { lineStyle: { color: 'rgba(0,0,0,0.1)' } },
+      type: 'value',
+      min: 0,
+      max: 100,
+      axisLabel: { ...ANALYSIS_AXIS_LABEL, formatter: '{value}%' },
+      axisLine: ANALYSIS_AXIS_LINE,
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: 'rgba(0,0,0,0.06)' } },
+      splitLine: ANALYSIS_SPLIT_LINE,
     },
     series: [
-      { name: '道路',   type: 'line', smooth: true, symbol: 'none', data: trend.monthlyData.map(d => d.roadProgress),       lineStyle: { color: COLORS.road,       width: 2 }, itemStyle: { color: COLORS.road } },
-      { name: '风机',   type: 'line', smooth: true, symbol: 'none', data: trend.monthlyData.map(d => d.turbineProgress),    lineStyle: { color: COLORS.turbine,    width: 2 }, itemStyle: { color: COLORS.turbine } },
-      { name: '吊装',   type: 'line', smooth: true, symbol: 'none', data: trend.monthlyData.map(d => d.hoistProgress),      lineStyle: { color: COLORS.hoist,      width: 2 }, itemStyle: { color: COLORS.hoist } },
-      { name: '升压站', type: 'line', smooth: true, symbol: 'none', data: trend.monthlyData.map(d => d.substationProgress), lineStyle: { color: COLORS.substation, width: 2 }, itemStyle: { color: COLORS.substation } },
-    ]
-  })
+      makeLineSeries('道路', trend.monthlyData.map((item) => item.roadProgress), COLORS.road),
+      makeLineSeries('风机', trend.monthlyData.map((item) => item.turbineProgress), COLORS.turbine),
+      makeLineSeries('吊装', trend.monthlyData.map((item) => item.hoistProgress), COLORS.hoist),
+      makeLineSeries(
+        '升压站',
+        trend.monthlyData.map((item) => item.substationProgress),
+        COLORS.substation,
+      ),
+    ],
+  }
 }
 
-const handleResize = () => chart?.resize()
+/**
+ * 创建或重建进度折线图。
+ *
+ * @param {object|null|undefined} trend - 进度趋势
+ * @returns {void}
+ */
+function initChart(trend) {
+  if (!chartRef.value || !trend?.monthlyData?.length) return
+  if (chart) chart.dispose()
+  chart = echarts.init(chartRef.value)
+  chart.setOption(buildLineOption(trend))
+  chart.resize()
+}
 
-watch(() => props.progressTrend, val => { if (val) initChart(val) }, { immediate: true })
+/**
+ * 容器尺寸变化时重绘图表。
+ *
+ * @returns {void}
+ */
+function handleResize() {
+  chart?.resize()
+}
+
+watch(() => props.progressTrend, async (value) => {
+  if (!value) return
+  await nextTick()
+  initChart(value)
+}, { immediate: true })
 
 onMounted(() => {
   window.addEventListener('resize', handleResize)
+  stopObserve = observeChartResize(() => chart, chartRef.value)
   if (props.progressTrend) initChart(props.progressTrend)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize)
+  stopObserve()
   chart?.dispose()
   chart = null
 })
 </script>
 
 <template>
-  <div class="card">
-    <div class="card-title">项目施工进度</div>
+  <AnalysisStatPanel title="项目施工进度">
     <div ref="chartRef" class="chart-body"></div>
     <div v-if="!progressTrend" class="empty">暂无数据</div>
-  </div>
+  </AnalysisStatPanel>
 </template>
 
 <style scoped>
-.card {
-  background: rgba(255,255,255,0.88);
-  border-radius: 10px;
-  padding: 14px 16px 10px;
-  box-shadow: 0 2px 16px rgba(0,0,0,0.08);
-  backdrop-filter: blur(8px);
-  color: #1a2035;
+.chart-body {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.empty {
   display: flex;
-  flex-direction: column;
-  height: 100%;
-  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: #9CA1A7;
+  font-size: 12px;
+  line-height: 14px;
 }
-.card-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #1a2035;
-  margin-bottom: 8px;
-  padding-bottom: 7px;
-  border-bottom: 2px solid #266FFF;
-  flex-shrink: 0;
-}
-.chart-body { flex: 1; min-height: 0; width: 100%; }
-.empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #9aa3b5; font-size: 12px; }
 </style>

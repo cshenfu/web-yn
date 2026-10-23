@@ -308,7 +308,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 10px 14px;
+  padding: 8px clamp(16px, 4.8vw, 93px) 24px;
   box-sizing: border-box;
   pointer-events: none;
   z-index: 500;
@@ -316,9 +316,9 @@ onMounted(() => {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 24px;
   height: 100%;
   pointer-events: auto;
 }
