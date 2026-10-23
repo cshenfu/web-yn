@@ -2,33 +2,12 @@ import { inject, nextTick, provide, ref } from 'vue'
 
 export const SHARED_CESIUM_MAP_KEY = 'sharedCesiumMap'
 
-/** 地图页左侧悬浮面板根节点，供 layout 测量可视区域 */
-export const MAP_SIDE_PANEL_SELECTOR = '.map-side-panel'
-
-/** 面板展开时的默认让位宽度，避免首帧地球仍居中在整屏 */
-export const DEFAULT_MAP_SAFE_LEFT = 750
-
 const MAP_ROUTE_NAMES = [
   'projectOverview',
   'createProject',
   'designData',
   'constructionData',
 ]
-
-/**
- * 计算左侧悬浮面板占用的宽度，地图用该值把地球放到右侧可视区中心。
- *
- * @param {HTMLElement|null|undefined} panelEl 侧栏面板根节点
- * @returns {number} 左侧需要让出的像素宽度
- */
-export function computeMapSidePanelInset(panelEl) {
-  if (!panelEl) return 0
-  if (panelEl.classList.contains('collapsed')) {
-    const btn = panelEl.querySelector('.collapse-btn')
-    return btn ? Math.round(btn.getBoundingClientRect().width) : 0
-  }
-  return Math.round(panelEl.getBoundingClientRect().width)
-}
 
 /**
  * 判断当前路由是否应展示共享地图。
@@ -51,17 +30,6 @@ export function provideSharedCesiumMap() {
   const mapDataList = ref([])
   const mapSelectedId = ref(null)
   const markerClickHandler = ref(null)
-  const mapSafeLeftSync = ref(null)
-
-  /**
-   * 注册 layout 中测量左侧面板让位宽度的函数。
-   *
-   * @param {(() => void)|null} syncFn 测量并写回地图 left 的函数
-   * @returns {void}
-   */
-  function setMapSafeLeftSync(syncFn) {
-    mapSafeLeftSync.value = syncFn
-  }
 
   /**
    * 首次进入地图页时挂载地图，之后不再销毁。
@@ -107,7 +75,6 @@ export function provideSharedCesiumMap() {
    * @returns {void}
    */
   function resizeMapView() {
-    mapSafeLeftSync.value?.()
     cesiumMapRef.value?.resizeMapView()
   }
 
@@ -134,7 +101,6 @@ export function provideSharedCesiumMap() {
     fitToProjectMarkers,
     resizeMapView,
     resizeMapViewSoon,
-    setMapSafeLeftSync,
   }
   provide(SHARED_CESIUM_MAP_KEY, api)
   return api

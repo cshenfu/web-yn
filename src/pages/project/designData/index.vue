@@ -3,57 +3,55 @@
     <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
       <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
-      <template v-if="!isCollapsed">
-        <div class="breadcrumb">
-          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
-          <span class="separator">/</span>
-          <span>{{ projectName }}</span>
+      <div class="breadcrumb">
+        <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+        <span class="separator">/</span>
+        <span>{{ projectName }}</span>
+      </div>
+
+      <div class="form-wrapper">
+        <h2 class="form-title">设计数据</h2>
+
+        <div class="tab-buttons">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            class="tab-btn"
+            :class="{ active: activeTab === tab.key }"
+            @click="handleTabSwitch(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
         </div>
 
-        <div class="form-wrapper">
-          <h2 class="form-title">设计数据</h2>
-
-          <div class="tab-buttons">
-            <button
-              v-for="tab in tabs"
-              :key="tab.key"
-              class="tab-btn"
-              :class="{ active: activeTab === tab.key }"
-              @click="handleTabSwitch(tab.key)"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-
-          <div class="tab-content">
-            <RoadTab
-              v-if="activeTab === 'road'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <FanBaseTab
-              v-else-if="activeTab === 'fanBase'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <LiftingTab
-              v-else-if="activeTab === 'liftingPlatform'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <SubstationTab
-              v-else-if="activeTab === 'substation'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-          </div>
-
-          <div class="form-actions">
-            <el-button @click="handleCancel">取消</el-button>
-            <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
-          </div>
+        <div class="tab-content">
+          <RoadTab
+            v-if="activeTab === 'road'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <FanBaseTab
+            v-else-if="activeTab === 'fanBase'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <LiftingTab
+            v-else-if="activeTab === 'liftingPlatform'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <SubstationTab
+            v-else-if="activeTab === 'substation'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
         </div>
-      </template>
+
+        <div class="form-actions">
+          <el-button @click="handleCancel">取消</el-button>
+          <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -63,7 +61,6 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
-import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
 import LiftingTab from './tabs/LiftingTab.vue'
@@ -73,8 +70,6 @@ defineOptions({ name: 'designData' })
 
 const route = useRoute()
 const router = useRouter()
-const { resizeMapViewSoon } = useSharedCesiumMap()
-
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
 const projectId = computed(() => route.query.projectId || '')
@@ -146,7 +141,6 @@ const handleCancel = () => {
 
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
-  resizeMapViewSoon()
 }
 
 const goProjectManage = () => {
@@ -174,7 +168,7 @@ const goProjectManage = () => {
   height: 100%;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -182,6 +176,7 @@ const goProjectManage = () => {
 
 .form-panel.collapsed {
   transform: translateX(-100%);
+  box-shadow: none;
 }
 
 .breadcrumb {

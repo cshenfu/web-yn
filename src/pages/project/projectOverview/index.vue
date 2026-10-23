@@ -232,7 +232,6 @@ const handleProjectMarkerClick = ({ data }) => {
  */
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
-  resizeMapViewSoon()
 }
 
 const { handleAction, handleCreateProject } = useProjectActions()
@@ -292,7 +291,7 @@ onActivated(() => {
   background: #ffffff;
   box-shadow: 1px 0 2px rgba(0, 0, 0, 0.03), 1px 0 6px -1px rgba(0, 0, 0, 0.02),
     2px 0 4px rgba(0, 0, 0, 0.02);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -300,5 +299,6 @@ onActivated(() => {
 
 .list-panel.collapsed {
   transform: translateX(-100%);
+  box-shadow: none;
 }
 </style>
