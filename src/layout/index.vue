@@ -47,7 +47,7 @@ import {
 } from '@/composables/useSharedCesiumMap'
 
 const route = useRoute()
-const cachePages = ['projectManage']
+const cachePages = ['projectOverview', 'projectManage']
 const overlayRef = ref(null)
 const mapSafeLeft = ref(DEFAULT_MAP_SAFE_LEFT)
 

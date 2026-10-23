@@ -2,7 +2,7 @@
   <div class="project-list-panel">
     <div class="panel-inner">
       <div class="list-header">
-        <div class="title">项目管理</div>
+        <div class="title">项目总览</div>
         <el-button type="primary" @click="handleCreateProject">
           <el-icon><Plus /></el-icon>
           <span>新建项目</span>
@@ -188,6 +188,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { Plus, Timer, User } from '@element-plus/icons-vue'
+import { canShowExtraActions } from '@/composables/useProjectActions'
 
 const STATUS_TEXT_MAP = {
   PENDING: '待启动',
@@ -209,8 +210,6 @@ const STATUS_COLOR_MAP = {
   SUSPENDED: '#E6A23C',
   COMPLETED: '#67C23A',
 }
-
-const EXTRA_ACTION_STATUS = ['IN_PROGRESS', 'COMPLETED']
 
 const props = defineProps({
   dataList: { type: Array, default: () => [] },
@@ -293,14 +292,6 @@ const getProgressPercent = (item) => {
   if (!Number.isFinite(value) || value < 0) return 0
   return Math.min(100, Math.round(value))
 }
-
-/**
- * 施工中 / 已完工才展示可视化分析和计算追踪。
- *
- * @param {string} status - 项目状态
- * @returns {boolean} 是否展示额外操作
- */
-const canShowExtraActions = (status) => EXTRA_ACTION_STATUS.includes(status)
 
 /**
  * 将选中卡片滚到列表可视区域。

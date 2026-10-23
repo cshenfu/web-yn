@@ -9,7 +9,7 @@ export const MAP_SIDE_PANEL_SELECTOR = '.map-side-panel'
 export const DEFAULT_MAP_SAFE_LEFT = 750
 
 const MAP_ROUTE_NAMES = [
-  'projectManage',
+  'projectOverview',
   'createProject',
   'designData',
   'constructionData',

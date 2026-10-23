@@ -1,58 +1,43 @@
 <template>
   <div class="project-manage-page">
-    <div class="list-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" type="button" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
-
-      <ProjectListPanel
-        :data-list="projectList"
+    <div class="manage-card">
+      <ProjectFilterBar
+        :search-params="searchParams"
         :status-options="statusOptions"
         :manager-options="managerOptions"
         :area-code-options="areaCodeOptions"
-        :search-params="searchParams"
-        :page-info="pageInfo"
-        :selected-id="selectedId"
-        :loading="loading"
         @search="handleSearch"
-        @reset="handleReset"
-        @page-change="handlePageChange"
-        @select="handleSelect"
-        @action="handleAction"
         @create-project="handleCreateProject"
+      />
+
+      <ProjectTable
+        :data-list="projectList"
+        :status-options="statusOptions"
+        :area-code-options="areaCodeOptions"
+        :active-status="searchParams.status || ''"
+        :page-info="pageInfo"
+        :loading="loading"
+        @status-change="handleStatusChange"
+        @page-change="handlePageChange"
+        @action="handleAction"
       />
     </div>
   </div>
 </template>
 
 <script setup>
-import { onActivated, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import ProjectListPanel from './components/ProjectListPanel.vue'
+import { onActivated, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import ProjectFilterBar from './components/ProjectFilterBar.vue'
+import ProjectTable from './components/ProjectTable.vue'
 import { getProvince } from '@/api/modules/base'
 import * as api from '@/api/modules/project'
-import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
+import { useProjectActions } from '@/composables/useProjectActions'
 
 defineOptions({ name: 'projectManage' })
 
-const router = useRouter()
-const {
-  mapDataList,
-  mapSelectedId,
-  markerClickHandler,
-  focusProject,
-  resizeMapViewSoon,
-} = useSharedCesiumMap()
-
 const loading = ref(false)
-const isCollapsed = ref(false)
 const isFirstActivate = ref(true)
-const selectedId = ref(null)
 const projectList = ref([])
 const areaCodeOptions = ref([])
 const statusOptions = ref([])
@@ -82,54 +67,29 @@ function createEmptySearchParams() {
 }
 
 /**
- * 从 cascader 数组中分别提取省/市/区 code。
- *
- * @param {Array<string>} areaCode - 级联选中值
- * @returns {{province: string, city: string, district: string}} 省市区编码
- */
-const parseAreaCode = (areaCode = []) => ({
-  province: areaCode[0] || '',
-  city: areaCode[1] || '',
-  district: areaCode[2] || '',
-})
-
-/**
- * 组装项目分页查询参数，空值不传。
+ * 组装项目分页查询参数，空值不传；创建日期按整天范围查询。
  *
  * @returns {object} 请求参数
  */
 const buildProjectQuery = () => {
   const params = searchParams.value
-  const { province, city, district } = parseAreaCode(params.areaCode)
+  const [province, city, district] = params.areaCode || []
+  const [startDay, endDay] = params.createDate || []
   const query = {
     pageNo: pageInfo.value.pageNum,
     pageSize: pageInfo.value.pageSize,
-    projectName: params.projectName || undefined,
-    status: params.status || undefined,
-    managerId: params.managerId || undefined,
-    province: province || undefined,
-    city: city || undefined,
-    district: district || undefined,
-    createTimeStart: params.createDate?.[0] || undefined,
-    createTimeEnd: params.createDate?.[1] || undefined,
+    projectName: params.projectName?.trim(),
+    status: params.status,
+    managerId: params.managerId,
+    province,
+    city,
+    district,
+    createTimeStart: startDay && `${startDay} 00:00:00`,
+    createTimeEnd: endDay && `${endDay} 23:59:59`,
   }
-  Object.keys(query).forEach((key) => {
-    if (query[key] === undefined) delete query[key]
-  })
-  return query
-}
-
-/**
- * 同步选中项：保留仍在列表中的选中，否则选第一条。
- *
- * @param {Array<object>} list - 当前页项目列表
- * @returns {void}
- */
-const syncSelectedProject = (list) => {
-  const existed = list.find(
-    (item) => String(item.id) === String(selectedId.value)
+  return Object.fromEntries(
+    Object.entries(query).filter(([, value]) => value !== undefined && value !== '')
   )
-  selectedId.value = existed?.id ?? list[0]?.id ?? null
 }
 
 /**
@@ -153,7 +113,7 @@ const getManageInfo = async () => {
 }
 
 /**
- * 拉取省市区级联数据。
+ * 拉取省市区级联数据，同时用于位置列的名称翻译。
  *
  * @returns {Promise<void>}
  */
@@ -169,18 +129,6 @@ const getAreaData = async () => {
 }
 
 /**
- * 把分页结果写进列表，不改变地图相机。
- *
- * @param {object|null|undefined} data - 分页接口 data
- * @returns {void}
- */
-const applyProjectListResult = (data) => {
-  projectList.value = data?.list || []
-  pageInfo.value.total = data?.total || 0
-  syncSelectedProject(projectList.value)
-}
-
-/**
  * 按当前筛选和分页拉取项目列表。
  *
  * @returns {Promise<void>}
@@ -190,7 +138,8 @@ const getProjectList = async () => {
   try {
     const res = await api.getProjectPage(buildProjectQuery())
     if (res.code === 200) {
-      applyProjectListResult(res.data)
+      projectList.value = res.data?.list || []
+      pageInfo.value.total = res.data?.total || 0
     } else {
       ElMessage.error(res.msg || '获取列表失败')
     }
@@ -203,7 +152,7 @@ const getProjectList = async () => {
 }
 
 /**
- * 点搜索后查第一页。
+ * 按当前条件查询第一页。
  *
  * @returns {void}
  */
@@ -213,14 +162,14 @@ const handleSearch = () => {
 }
 
 /**
- * 清空筛选后查第一页。
+ * 表头状态筛选，与筛选栏的项目状态保持同步。
  *
+ * @param {string} status - 状态码，空串表示全部
  * @returns {void}
  */
-const handleReset = () => {
-  searchParams.value = createEmptySearchParams()
-  pageInfo.value.pageNum = 1
-  getProjectList()
+const handleStatusChange = (status) => {
+  searchParams.value.status = status
+  handleSearch()
 }
 
 /**
@@ -236,159 +185,6 @@ const handlePageChange = ({ pageNum, pageSize }) => {
 }
 
 /**
- * 选中列表卡片并让地图飞到该点。
- *
- * @param {object} item - 项目数据
- * @returns {void}
- */
-const handleSelect = (item) => {
-  if (!item) return
-  selectedId.value = item.id
-  focusProject(item)
-}
-
-/**
- * 点地图标记：选中对应项目并定位。
- *
- * @param {{type: string, data: object}} payload - 标记点击参数
- * @returns {void}
- */
-const handleProjectMarkerClick = ({ data }) => {
-  if (!data) return
-  selectedId.value = data.id
-  focusProject(data)
-}
-
-/**
- * 展开或收起左侧面板。
- *
- * @returns {void}
- */
-const toggleCollapse = () => {
-  isCollapsed.value = !isCollapsed.value
-  resizeMapViewSoon()
-}
-
-/**
- * 跳转新建项目页。
- *
- * @returns {void}
- */
-const handleCreateProject = () => {
-  router.push('/projectManage/createProject')
-}
-
-/**
- * 进入项目设置。
- *
- * @param {object} row - 项目数据
- * @returns {void}
- */
-function handleProjectSetting(row) {
-  router.push({
-    path: '/projectManage/createProject',
-    query: { projectId: row.id, projectName: row.projectName },
-  })
-}
-
-/**
- * 进入设计数据。
- *
- * @param {object} row - 项目数据
- * @returns {void}
- */
-function handleDesignData(row) {
-  router.push({
-    path: '/projectManage/designData',
-    query: { projectId: row.id, projectName: row.projectName },
-  })
-}
-
-/**
- * 进入施工数据。
- *
- * @param {object} row - 项目数据
- * @returns {void}
- */
-function handleConstructionData(row) {
-  router.push({
-    path: '/projectManage/constructionData',
-    query: { projectId: row.id, projectName: row.projectName },
-  })
-}
-
-/**
- * 进入可视化分析。
- *
- * @param {object} row - 项目数据
- * @returns {void}
- */
-function handleView(row) {
-  router.push({
-    path: '/cesium',
-    query: { projectId: row.id, projectName: row.projectName },
-  })
-}
-
-/**
- * 计算追踪入口，保持现状仅打印。
- *
- * @param {object} row - 项目数据
- * @returns {void}
- */
-function computedTrack(row) {
-  console.log('计算追踪', row)
-}
-
-/**
- * 确认后删除项目，成功则刷新列表。
- *
- * @param {object} row - 项目数据
- * @returns {Promise<void>}
- */
-async function deletProject(row) {
-  const confirmed = await confirmDeleteProject(row)
-  if (!confirmed) return
-  try {
-    const res = await api.deleteProject(row.id)
-    if (res.code === 200) {
-      ElMessage.success('删除成功')
-      rewindPageIfLastItem()
-      getProjectList()
-    } else {
-      ElMessage.error(res.msg || '删除失败')
-    }
-  } catch (err) {
-    console.error('删除项目失败:', err)
-    ElMessage.error('删除失败，请重试')
-  }
-}
-
-/**
- * 弹出删除确认框。
- *
- * @param {object} row - 项目数据
- * @returns {Promise<boolean>} 用户是否确认删除
- */
-const confirmDeleteProject = async (row) => {
-  try {
-    await ElMessageBox.confirm(
-      `是否删除 ${row.projectName} 项目？`,
-      '删除确认',
-      {
-        confirmButtonText: '删除',
-        cancelButtonText: '取消',
-        type: 'warning',
-        confirmButtonClass: 'el-button--danger',
-      }
-    )
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
  * 当前页删空且不是第一页时，页码减 1。
  *
  * @returns {void}
@@ -399,53 +195,22 @@ const rewindPageIfLastItem = () => {
   }
 }
 
-const ACTION_HANDLERS = {
-  setting: handleProjectSetting,
-  design: handleDesignData,
-  construction: handleConstructionData,
-  view: handleView,
-  track: computedTrack,
-  delete: deletProject,
-}
-
-/**
- * 分发卡片操作到对应处理函数。
- *
- * @param {{type: string, row: object}} payload - 操作类型与行数据
- * @returns {void}
- */
-function handleAction({ type, row }) {
-  ACTION_HANDLERS[type]?.(row)
-}
-
-/**
- * 首次进入时拉选项和列表。
- *
- * @returns {Promise<void>}
- */
-const initPage = async () => {
-  await getManageInfo()
-  await getAreaData()
-  await getProjectList()
-}
-
-watch(projectList, (list) => {
-  mapDataList.value = list
-}, { immediate: true, flush: 'sync' })
-
-watch(selectedId, (id) => {
-  mapSelectedId.value = id
-}, { immediate: true })
+const { handleAction, handleCreateProject } = useProjectActions({
+  onDeleted: () => {
+    rewindPageIfLastItem()
+    getProjectList()
+  },
+})
 
 onMounted(() => {
-  markerClickHandler.value = handleProjectMarkerClick
-  initPage()
+  getManageInfo()
+  getAreaData()
+  getProjectList()
 })
 
 onActivated(() => {
   if (isFirstActivate.value) {
     isFirstActivate.value = false
-    resizeMapViewSoon()
     return
   }
   getProjectList()
@@ -454,51 +219,27 @@ onActivated(() => {
 
 <style scoped>
 .project-manage-page {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: clip;
-  pointer-events: none;
-  background: transparent;
+  --el-color-primary: #0052d9;
+  --el-color-primary-light-3: #4d86e4;
+  --el-color-primary-dark-2: #0042ae;
+  --el-border-color: #dadcde;
+  --el-border-radius-base: 4px;
+  --el-text-color-placeholder: #9ca1a7;
+  box-sizing: border-box;
+  height: calc(100vh - var(--app-header-height, 72px));
+  padding: 20px;
+  background: #f6f6f6;
 }
 
-.list-panel {
-  pointer-events: auto;
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 20;
-  width: 750px;
-  max-width: 100%;
-  height: 100%;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-  transition: transform 0.25s ease;
+.manage-card {
   box-sizing: border-box;
+  height: 100%;
   display: flex;
   flex-direction: column;
-}
-
-.list-panel.collapsed {
-  transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
+  gap: 16px;
+  padding: 20px;
   background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  border: 1px solid #dadcde;
+  border-radius: 4px;
 }
 </style>

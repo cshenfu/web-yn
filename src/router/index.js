@@ -5,7 +5,7 @@ import { setupRouterGuard } from './permission'
 const routes = [
   {
     path: '/',
-    redirect: '/projectManage'
+    redirect: '/projectOverview'
   },
   {
     path: '/login',
@@ -35,16 +35,17 @@ const routes = [
   {
     path: '/layout',
     component: () => import('@/layout/index.vue'),
-    redirect: '/projectManage',
+    redirect: '/projectOverview',
     children: [
+      {
+        path: '/projectOverview',
+        name: 'projectOverview',
+        component: () => import('@/pages/project/projectOverview/index.vue')
+      },
       {
         path: '/projectManage',
         name: 'projectManage',
         component: () => import('@/pages/project/projectManage/index.vue')
-      },
-      {
-        path: '/projectOverview',
-        redirect: '/projectManage'
       },
       {
         path: '/reportGenerate',
