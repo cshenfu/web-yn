@@ -1,5 +1,5 @@
 /**
- * 项目地图相机：正俯视飞到场区/中心点，对齐 wh-tl-web openProject / focusKmlRegion。
+ * 项目地图相机：正俯视飞到场区外包矩形/中心点。
  */
 import {
   computeAreaLngLatBounds,
@@ -81,24 +81,12 @@ function buildTopDownFitView(points, useDefaultHeight = false) {
 }
 
 /**
- * 计算单个项目的正俯视适配参数。
+ * 计算无场区项目的中心点正俯视参数。
  *
- * @param {object} CesiumLib Cesium 命名空间（保留入参以兼容调用方）
  * @param {object|null|undefined} item 项目数据
  * @returns {{kind: 'topDown', longitude: number, latitude: number, height: number}|null}
  */
-export function computeSingleProjectFitView(_CesiumLib, item) {
-  const ring = getProjectAreaRing(item)
-  if (ring?.length >= 3) {
-    const bounds = computeAreaLngLatBounds(ring)
-    if (!bounds) return null
-    return {
-      kind: 'topDown',
-      longitude: bounds.centerLng,
-      latitude: bounds.centerLat,
-      height: resolveTopDownHeight(bounds.spanMeters),
-    }
-  }
+function computeProjectCenterView(item) {
   const lngLat = parseProjectLngLat(item)
   if (!lngLat) return null
   return {
@@ -107,6 +95,24 @@ export function computeSingleProjectFitView(_CesiumLib, item) {
     latitude: lngLat.latitude,
     height: PROJECT_FOCUS_DEFAULT_HEIGHT,
   }
+}
+
+/**
+ * 将场区外环转为外包矩形。
+ *
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {Array<{lng: number, lat: number}>|null} ring 场区外环
+ * @returns {object|null} Cesium.Rectangle，无有效外环时为 null
+ */
+function computeAreaRectangle(CesiumLib, ring) {
+  const bounds = computeAreaLngLatBounds(ring)
+  if (!bounds) return null
+  return CesiumLib.Rectangle.fromDegrees(
+    bounds.minLng,
+    bounds.minLat,
+    bounds.maxLng,
+    bounds.maxLat,
+  )
 }
 
 /**
@@ -132,12 +138,26 @@ export function computeProjectFitView(CesiumLib, dataList) {
  * @returns {void}
  */
 function flyToTopDownView(viewer, CesiumLib, view, options = {}) {
+  const destination = CesiumLib.Cartesian3.fromDegrees(
+    view.longitude,
+    view.latitude,
+    view.height,
+  )
+  flyToTopDownDestination(viewer, CesiumLib, destination, options)
+}
+
+/**
+ * 正俯视飞到目标；destination 为 Rectangle 时由 Cesium 计算刚好铺满视口的高度。
+ *
+ * @param {object} viewer Cesium.Viewer
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {object} destination Cesium.Cartesian3 或 Cesium.Rectangle
+ * @param {{complete?: () => void, duration?: number}} [options] 飞行选项
+ * @returns {void}
+ */
+function flyToTopDownDestination(viewer, CesiumLib, destination, options = {}) {
   viewer.camera.flyTo({
-    destination: CesiumLib.Cartesian3.fromDegrees(
-      view.longitude,
-      view.latitude,
-      view.height,
-    ),
+    destination,
     orientation: {
       heading: 0,
       pitch: -CesiumLib.Math.PI_OVER_TWO,
@@ -149,7 +169,7 @@ function flyToTopDownView(viewer, CesiumLib, view, options = {}) {
 }
 
 /**
- * 飞到单个项目适配视角（正俯视，有场区按跨度算高度）。
+ * 飞到单个项目适配视角：有场区时外包矩形铺满视口，无场区时飞到中心点默认高度。
  *
  * @param {object} viewer Cesium.Viewer
  * @param {object} CesiumLib Cesium 命名空间
@@ -158,8 +178,14 @@ function flyToTopDownView(viewer, CesiumLib, view, options = {}) {
  * @returns {boolean} 已发起飞行时为 true
  */
 export function flyToProjectItemView(viewer, CesiumLib, item, options = {}) {
-  const view = computeSingleProjectFitView(CesiumLib, item)
-  if (!viewer || !view) return false
+  if (!viewer) return false
+  const rectangle = computeAreaRectangle(CesiumLib, getProjectAreaRing(item))
+  if (rectangle) {
+    flyToTopDownDestination(viewer, CesiumLib, rectangle, options)
+    return true
+  }
+  const view = computeProjectCenterView(item)
+  if (!view) return false
   flyToTopDownView(viewer, CesiumLib, view, options)
   return true
 }
