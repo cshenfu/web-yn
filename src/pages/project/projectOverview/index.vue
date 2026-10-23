@@ -35,6 +35,7 @@
 
 <script setup>
 import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
@@ -100,6 +101,8 @@ const pageInfo = ref({
 
 let requestSeq = 0
 let roadLoadSeq = 0
+/** 页面处于激活状态时才允许把列表写回共享地图 */
+let overviewActive = false
 
 const hasMore = computed(() => projectList.value.length < pageInfo.value.total)
 
@@ -166,15 +169,16 @@ const buildRoadLoadQuery = () => {
  * @returns {Promise<void>}
  */
 const syncOverviewMapFeatures = async () => {
+  if (!overviewActive) return
   const seq = ++roadLoadSeq
   try {
     const projects = await fetchAllProjectsForOverview(api.getProjectPage, buildRoadLoadQuery())
-    if (seq !== roadLoadSeq) return
+    if (!overviewActive || seq !== roadLoadSeq) return
     const [lines, facilities] = await Promise.all([
       collectRoadCenterLinesForProjects(projects, api.getRoadDetail),
       collectFacilitiesForProjects(projects, api),
     ])
-    if (seq !== roadLoadSeq) return
+    if (!overviewActive || seq !== roadLoadSeq) return
     setMapRoadCenterLines(lines)
     setMapFacilities(facilities)
   } catch (err) {
@@ -360,6 +364,40 @@ const toggleCollapse = () => {
 
 const { handleAction, handleCreateProject } = useProjectActions()
 
+/** 离开项目总览进入数据总览时，保留当前地图要素 */
+let preserveMapOnLeave = false
+
+/**
+ * 进入数据总览时标记保留地图，避免停用页面时清掉道路和设施。
+ *
+ * @param {object} to - 目标路由
+ * @returns {void}
+ */
+function markMapPreservedOnLeave(to) {
+  preserveMapOnLeave = to.name === 'cesium'
+}
+
+/**
+ * 停用项目总览时解除地图点击。进入数据总览不改地图数据。
+ *
+ * @returns {void}
+ */
+function releaseOverviewMapBindings() {
+  overviewActive = false
+  roadLoadSeq += 1
+  roadLineClickHandler.value = null
+  fanClickHandler.value = null
+  facilityClickHandler.value = null
+  closeTaskPopup()
+  if (preserveMapOnLeave) {
+    markerClickHandler.value = null
+    preserveMapOnLeave = false
+    return
+  }
+  clearMapRoadCenterLines()
+  clearMapFacilities()
+}
+
 /**
  * 首次进入时拉选项和列表。
  *
@@ -371,19 +409,26 @@ const initPage = async () => {
 }
 
 watch(projectList, (list) => {
+  if (!overviewActive) return
   mapDataList.value = list
-}, { immediate: true, flush: 'sync' })
+}, { flush: 'sync' })
 
 watch(selectedId, (id) => {
+  if (!overviewActive) return
   mapSelectedId.value = id
-}, { immediate: true })
+})
+
+onBeforeRouteLeave(markMapPreservedOnLeave)
 
 onMounted(() => {
-  markerClickHandler.value = handleProjectMarkerClick
   initPage()
 })
 
 onActivated(() => {
+  overviewActive = true
+  mapDataList.value = projectList.value
+  mapSelectedId.value = selectedId.value
+  markerClickHandler.value = handleProjectMarkerClick
   roadLineClickHandler.value = handleRoadLineClick
   fanClickHandler.value = handleFanClick
   facilityClickHandler.value = handleFacilityClick
@@ -398,15 +443,7 @@ onActivated(() => {
   getProjectList()
 })
 
-onDeactivated(() => {
-  roadLoadSeq += 1
-  roadLineClickHandler.value = null
-  fanClickHandler.value = null
-  facilityClickHandler.value = null
-  closeTaskPopup()
-  clearMapRoadCenterLines()
-  clearMapFacilities()
-})
+onDeactivated(releaseOverviewMapBindings)
 </script>
 
 <style scoped>

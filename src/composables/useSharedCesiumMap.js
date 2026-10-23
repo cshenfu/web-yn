@@ -13,6 +13,7 @@ const MAP_ROUTE_NAMES = [
   'createProject',
   'designData',
   'constructionData',
+  'cesium',
 ]
 
 /**
