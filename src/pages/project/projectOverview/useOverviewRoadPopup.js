@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getExistRoadTaskData } from '@/api/modules/project'
+import { getExistTaskData } from '@/api/modules/project'
 import { resolveRoadCurrentProcess } from './overviewFormat'
 
 /**
@@ -28,9 +28,9 @@ export function useOverviewRoadPopup() {
    * @returns {Promise<Array<object>>} 路段工序列表
    */
   async function requestRoadProcessList(projectId) {
-    const res = await getExistRoadTaskData(projectId)
+    const res = await getExistTaskData(projectId)
     if (res?.code !== 200) throw new Error(res?.msg || '获取路段施工工序失败')
-    return Array.isArray(res.data) ? res.data : []
+    return Array.isArray(res.data?.roadList) ? res.data.roadList : []
   }
 
   /**

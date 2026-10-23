@@ -48,16 +48,16 @@ export function getRoadStatus(road) {
 }
 
 /**
- * 从 getExistRoadTaskData 结果中取路段当前工序：code 最大的工序名称。
+ * 从 getExistTaskData 的 roadList 中取路段当前工序：code 最大的工序名称。
  *
- * @param {Array<{roadName: string, roadProcessEnums: Array<{name: string, code: number}>}>} list
+ * @param {Array<{targetName: string, processList: Array<{name: string, code: number}>}>} list
  *   各路段已有工序
  * @param {string} roadName - 路段名
  * @returns {string} 当前工序名称，没有记录时为空串
  */
 export function resolveRoadCurrentProcess(list, roadName) {
-  const road = (list || []).find((item) => item?.roadName === roadName)
-  const latest = (road?.roadProcessEnums || []).reduce((max, item) => {
+  const road = (list || []).find((item) => item?.targetName === roadName)
+  const latest = (road?.processList || []).reduce((max, item) => {
     if (!Number.isFinite(Number(item?.code))) return max
     return !max || Number(item.code) > Number(max.code) ? item : max
   }, null)

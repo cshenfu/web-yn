@@ -48,6 +48,11 @@ import {
   parseProjectLngLat,
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
+import {
+  buildFanEntityOptions,
+  createHorizonVisibilityTester,
+  getProjectFanPoints,
+} from '@/utils/cesiumProjectFanUtils'
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
   DEFAULT_CAMERA_HEIGHT,
@@ -83,6 +88,7 @@ const viewer = shallowRef(null)
 const layerRegistry = new Map()
 const PROJECT_AREA_LAYER_ID = '__project_areas__'
 const ROAD_CENTER_LAYER_ID = '__road_center_lines__'
+const PROJECT_FAN_LAYER_ID = '__project_fans__'
 const PROJECT_LAYER_ID = '__project_markers__'
 const tdKey = tdKeyList[Math.floor(Math.random() * tdKeyList.length)]
 
@@ -104,6 +110,8 @@ const rotateState = {
 const mapHeight = computed(() =>
   typeof props.height === 'number' ? `${props.height}px` : props.height,
 )
+
+const isAboveHorizon = createHorizonVisibilityTester(Cesium, () => viewer.value)
 
 const overlayApi = createCesiumOverlayApi({
   getViewer: () => viewer.value,
@@ -406,12 +414,47 @@ const renderProjectAreas = async () => {
 }
 
 /**
- * 按当前页列表重绘场区与项目标记，不改变相机。
+ * 向风机图层添加一个项目的全部风机。
+ *
+ * @param {object} ds CustomDataSource
+ * @param {object} item 项目数据，含 fjContent
+ * @returns {void}
+ */
+const addProjectFanEntities = (ds, item) => {
+  getProjectFanPoints(item).forEach((point) => {
+    const entity = ds.entities.add(buildFanEntityOptions(Cesium, point, isAboveHorizon))
+    entity._layerType = 'projectFan'
+  })
+}
+
+/**
+ * 按当前页列表重绘各项目风机点位，不改变相机。
+ *
+ * @returns {Promise<void>}
+ */
+const renderProjectFans = async () => {
+  if (!viewer.value) return
+  const ds = await ensureLayer(PROJECT_FAN_LAYER_ID)
+  ds.entities.removeAll()
+  const list = props.dataList || []
+  list.forEach((item) => {
+    try {
+      addProjectFanEntities(ds, item)
+    } catch (error) {
+      console.warn('项目风机添加失败：', item, error)
+    }
+  })
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 按当前页列表重绘场区、风机与项目标记，不改变相机。
  *
  * @returns {Promise<void>}
  */
 const renderProjectOverlays = async () => {
   await renderProjectAreas()
+  await renderProjectFans()
   await renderProjectMarkers()
 }
 
@@ -666,6 +709,7 @@ const initViewer = async () => {
   placeInitialCamera(instance)
   await ensureLayer(PROJECT_AREA_LAYER_ID)
   await ensureLayer(ROAD_CENTER_LAYER_ID)
+  await ensureLayer(PROJECT_FAN_LAYER_ID)
   await ensureLayer(PROJECT_LAYER_ID)
   setupClickHandler(instance)
   startRotate(instance)
