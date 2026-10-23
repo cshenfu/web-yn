@@ -58,6 +58,7 @@ const {
   resizeMapViewSoon,
   setMapRoadCenterLines,
   clearMapRoadCenterLines,
+  focusRoadLine,
 } = useSharedCesiumMap()
 
 const {
@@ -295,7 +296,8 @@ const handleProjectMarkerClick = ({ data }) => {
 }
 
 /**
- * 点地图道路中心线：关闭项目气泡窗，在点击处弹出道路气泡窗。
+ * 点地图道路中心线：关闭项目气泡窗，在折线上距点击处最近的位置弹出道路气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该路段。
  *
  * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
  * @returns {void}
@@ -303,6 +305,7 @@ const handleProjectMarkerClick = ({ data }) => {
 const handleRoadLineClick = (payload) => {
   popupProjectId.value = null
   openRoadPopup(payload)
+  focusRoadLine(payload?.data)
 }
 
 /**

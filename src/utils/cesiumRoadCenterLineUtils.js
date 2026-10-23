@@ -182,3 +182,60 @@ export function flyToRoadPolylines(viewer, CesiumLib, lines, options = {}) {
   })
   return true
 }
+
+/**
+ * 求屏幕点到折线最近处对应的三维点，避免远距离线宽把锚点打偏。
+ *
+ * @param {object} viewer Cesium.Viewer
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {object[]} positions 折线 Cartesian3 数组
+ * @param {object} screen Cesium.Cartesian2 画布点击坐标
+ * @returns {object|null} 折线上的 Cartesian3，所有线段都无法投到屏幕时为 null
+ */
+function closestPolylinePointToScreen(viewer, CesiumLib, positions, screen) {
+  const { scene } = viewer
+  let best = null
+  let bestDist = Number.POSITIVE_INFINITY
+  for (let i = 1; i < positions.length; i += 1) {
+    const sa = scene.cartesianToCanvasCoordinates(positions[i - 1])
+    const sb = scene.cartesianToCanvasCoordinates(positions[i])
+    if (!sa || !sb) continue
+    const dx = sb.x - sa.x
+    const dy = sb.y - sa.y
+    const len2 = dx * dx + dy * dy
+    const t = len2 > 0
+      ? CesiumLib.Math.clamp(((screen.x - sa.x) * dx + (screen.y - sa.y) * dy) / len2, 0, 1)
+      : 0
+    const dist = (sa.x + dx * t - screen.x) ** 2 + (sa.y + dy * t - screen.y) ** 2
+    if (dist < bestDist) {
+      bestDist = dist
+      best = CesiumLib.Cartesian3.lerp(
+        positions[i - 1], positions[i], t, new CesiumLib.Cartesian3(),
+      )
+    }
+  }
+  return best
+}
+
+/**
+ * 取道路气泡窗锚点：钉在折线上距点击处最近的位置，屏幕投影失败时退回折线中点。
+ *
+ * @param {object} viewer Cesium.Viewer
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {{positions: Array<{lng: number, lat: number}>}} line 道路折线
+ * @param {object} screen Cesium.Cartesian2 画布点击坐标
+ * @returns {{longitude: number, latitude: number}|null} 锚点经纬度（度），折线无效时为 null
+ */
+export function pickRoadPolylineAnchor(viewer, CesiumLib, line, screen) {
+  const positions = (line?.positions || []).map((p) => {
+    return CesiumLib.Cartesian3.fromDegrees(p.lng, p.lat, 0)
+  })
+  if (!viewer || !positions.length) return null
+  const point = closestPolylinePointToScreen(viewer, CesiumLib, positions, screen)
+    || positions[Math.floor(positions.length / 2)]
+  const carto = CesiumLib.Cartographic.fromCartesian(point)
+  return {
+    longitude: CesiumLib.Math.toDegrees(carto.longitude),
+    latitude: CesiumLib.Math.toDegrees(carto.latitude),
+  }
+}

@@ -143,6 +143,16 @@ export function provideSharedCesiumMap() {
   }
 
   /**
+   * 相机飞到单条道路中心线。
+   *
+   * @param {object} line 道路折线（含 positions）
+   * @returns {boolean} 已发起飞行时为 true
+   */
+  function focusRoadLine(line) {
+    return Boolean(cesiumMapRef.value?.focusRoadLine(line))
+  }
+
+  /**
    * 通知地图容器尺寸变化后重绘。
    *
    * @returns {void}
@@ -179,6 +189,7 @@ export function provideSharedCesiumMap() {
     setMapRoadCenterLines,
     clearMapRoadCenterLines,
     flyToRoadCenterLines,
+    focusRoadLine,
     resizeMapView,
     resizeMapViewSoon,
     setMapSafeLeftSync,

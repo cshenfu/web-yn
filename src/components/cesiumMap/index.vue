@@ -40,6 +40,7 @@ import {
 import { flyToProjectFitView, flyToProjectItemView } from '@/utils/cesiumProjectFitCamera'
 import {
   flyToRoadPolylines,
+  pickRoadPolylineAnchor,
   ROAD_CENTER_LINE_STYLE,
 } from '@/utils/cesiumRoadCenterLineUtils'
 import {
@@ -187,25 +188,6 @@ const pickClickableEntity = (instance, position) => {
 }
 
 /**
- * 将屏幕点击位置换算为地表经纬度。
- *
- * @param {object} instance Viewer
- * @param {object} position Cesium.Cartesian2 屏幕坐标
- * @returns {{longitude: number, latitude: number}|null} 经纬度（度），未落在地球上时为 null
- */
-const pickClickLngLat = (instance, position) => {
-  const { scene } = instance
-  const cartesian = (scene.pickPositionSupported && scene.pickPosition(position))
-    || instance.camera.pickEllipsoid(position, scene.globe.ellipsoid)
-  if (!cartesian) return null
-  const carto = Cesium.Cartographic.fromCartesian(cartesian)
-  return {
-    longitude: Cesium.Math.toDegrees(carto.longitude),
-    latitude: Cesium.Math.toDegrees(carto.latitude),
-  }
-}
-
-/**
  * 处理拾取到的实体点击。
  *
  * @param {object} instance Viewer
@@ -220,7 +202,7 @@ const handlePickedEntity = (instance, entity, position) => {
     return
   }
   if (entity._layerType === 'roadCenterLine') {
-    const lngLat = pickClickLngLat(instance, position)
+    const lngLat = pickRoadPolylineAnchor(instance, Cesium, raw, position)
     if (lngLat) emit('road-center-line-click', { data: raw, lngLat })
     return
   }
@@ -543,6 +525,21 @@ const flyToRoadCenterLines = () => {
 }
 
 /**
+ * 飞到单条道路：保持当前朝向、30° 俯角，并停止自转。
+ *
+ * @param {{positions: Array<{lng: number, lat: number}>}} line 道路折线
+ * @returns {boolean} 已发起飞行时为 true
+ */
+const focusRoadLine = (line) => {
+  if (!viewer.value || !line?.positions?.length) return false
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  return flyToRoadPolylines(viewer.value, Cesium, [line], {
+    complete: markRotateIdle,
+  })
+}
+
+/**
  * 按当前页列表重绘项目标记，不改变相机。
  *
  * @returns {Promise<void>}
@@ -748,6 +745,7 @@ defineExpose({
   renderRoadCenterLines,
   clearRoadCenterLines,
   flyToRoadCenterLines,
+  focusRoadLine,
   resizeMapView,
   getViewer,
 })
