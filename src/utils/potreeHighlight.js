@@ -478,9 +478,9 @@
  // 填挖方颜色配置（可被 zone.color 字段覆盖）
  // ─────────────────────────────────────────────────────────────
  
- const ZONE_STYLE = {
-   cut:  { color: '#266FFF', opacity: 0.6 },
-   fill: { color: '#FF4444', opacity: 0.6 },
+ export const ZONE_STYLE = {
+   cut:  { color: '#4B7BFF', opacity: 0.45 },
+   fill: { color: '#E8A838', opacity: 0.45 },
  }
  
  // ─────────────────────────────────────────────────────────────

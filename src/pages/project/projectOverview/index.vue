@@ -1,137 +1,408 @@
 <template>
-  <div class="project-overview-page">
-    <TdMap
-      ref="tdMapRef"
-      class="overview-map"
-      map-type="normal"
-      height="100%"
-      :data-list="projectList"
-      @project-marker-click="handleProjectMarkerClick"
+  <div class="project-manage-page">
+    <div class="list-panel map-side-panel" :class="{ collapsed: isCollapsed }">
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
+
+      <ProjectListPanel
+        :data-list="projectList"
+        :status-options="statusOptions"
+        :manager-options="managerOptions"
+        :search-params="searchParams"
+        :selected-id="selectedId"
+        :loading="loading"
+        :loading-more="loadingMore"
+        :has-more="hasMore"
+        @search="handleSearch"
+        @load-more="loadMore"
+        @select="handleSelect"
+        @create-project="handleCreateProject"
+      />
+    </div>
+
+    <ProjectMapPopup
+      :project="popupProject"
+      :get-viewer="getMapViewer"
+      @action="handleAction"
     />
 
-    <ProjectRightList
-      class="overview-right-list"
-      :data-list="projectList"
-      :status-options="statusOptions"
-      :manager-options="managerOptions"
-      :loading="listLoading"
-      @filter-change="handleFilterChange"
-      @item-click="handleProjectClick"
-      @create-project="handleCreateProject"
+    <RoadMapPopup
+      :road="roadPopup"
+      :get-viewer="getMapViewer"
+      @compare="openRoadCompare"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, nextTick } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useRouter } from 'vue-router'
-import TdMap from '@/pages/tdMap/index.vue'
-import ProjectRightList from './components/ProjectRightList.vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import ProjectListPanel from './components/ProjectListPanel.vue'
+import ProjectMapPopup from './components/ProjectMapPopup.vue'
+import RoadMapPopup from './components/RoadMapPopup.vue'
 import * as api from '@/api/modules/project'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
+import { useProjectActions } from '@/composables/useProjectActions'
+import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
+import { useOverviewRoadPopup } from './useOverviewRoadPopup'
 
 defineOptions({ name: 'projectOverview' })
 
-const router = useRouter()
-const tdMapRef = ref(null)
+const {
+  cesiumMapRef,
+  mapDataList,
+  mapSelectedId,
+  markerClickHandler,
+  roadLineClickHandler,
+  focusProject,
+  resizeMapViewSoon,
+  setMapRoadCenterLines,
+  clearMapRoadCenterLines,
+  focusRoadLine,
+} = useSharedCesiumMap()
 
+const {
+  roadPopup,
+  openRoadPopup,
+  closeRoadPopup,
+  resetRoadProcessCache,
+  openRoadCompare,
+} = useOverviewRoadPopup()
+
+const loading = ref(false)
+const loadingMore = ref(false)
+const isCollapsed = ref(false)
+const isFirstActivate = ref(true)
+const selectedId = ref(null)
+/** 气泡窗项目 id，只有点击地图标记时才设置 */
+const popupProjectId = ref(null)
 const projectList = ref([])
-const listLoading = ref(false)
 const statusOptions = ref([])
 const managerOptions = ref([])
 
-// 当前筛选条件，filter-change 时更新
-const listFilter = ref({
-  status: '',
-  managerId: '',
-  keyword: ''
+const pageInfo = ref({
+  pageNum: 1,
+  pageSize: 20,
+  total: 0,
 })
 
-const getManageInfo = async () => {
-  const params = { needManagerList: true, needStatusList: true }
+let requestSeq = 0
+let roadLoadSeq = 0
+
+const hasMore = computed(() => projectList.value.length < pageInfo.value.total)
+
+const searchParams = ref({
+  status: '',
+  managerId: '',
+  projectName: '',
+})
+
+const popupProject = computed(() => {
+  if (popupProjectId.value == null) return null
+  const key = String(popupProjectId.value)
+  return projectList.value.find((item) => String(item.id) === key) || null
+})
+
+/**
+ * 获取共享地图的 Cesium.Viewer。
+ *
+ * @returns {object|null} Viewer，地图未就绪时为 null
+ */
+const getMapViewer = () => cesiumMapRef.value?.getViewer() ?? null
+
+/**
+ * 组装项目分页查询参数，空值不传。
+ *
+ * @returns {object} 请求参数
+ */
+const buildProjectQuery = () => {
+  const { status, managerId, projectName } = searchParams.value
+  const query = {
+    pageNo: pageInfo.value.pageNum,
+    pageSize: pageInfo.value.pageSize,
+    projectName: projectName || undefined,
+    status: status || undefined,
+    managerId: managerId || undefined,
+  }
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined) delete query[key]
+  })
+  return query
+}
+
+/**
+ * 组装道路加载用的筛选参数（不含分页字段）。
+ *
+ * @returns {object} 筛选参数
+ */
+const buildRoadLoadQuery = () => {
+  const { status, managerId, projectName } = searchParams.value
+  const query = {
+    projectName: projectName || undefined,
+    status: status || undefined,
+    managerId: managerId || undefined,
+  }
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined) delete query[key]
+  })
+  return query
+}
+
+/**
+ * 加载当前筛选下全部项目的道路中心线到地图。
+ *
+ * @returns {Promise<void>}
+ */
+const syncOverviewRoadCenterLines = async () => {
+  const seq = ++roadLoadSeq
   try {
-    const res = await api.getProjectQueryOptions(params)
+    const lines = await loadOverviewRoadCenterLines({
+      getProjectPage: api.getProjectPage,
+      getRoadDetail: api.getRoadDetail,
+      baseQuery: buildRoadLoadQuery(),
+    })
+    if (seq !== roadLoadSeq) return
+    setMapRoadCenterLines(lines)
+  } catch (err) {
+    if (seq !== roadLoadSeq) return
+    console.error('加载项目总览道路中心线失败:', err)
+  }
+}
+
+/**
+ * 同步选中项：保留仍在列表中的选中，否则选第一条。
+ *
+ * @param {Array<object>} list - 当前页项目列表
+ * @returns {void}
+ */
+const syncSelectedProject = (list) => {
+  const existed = list.find(
+    (item) => String(item.id) === String(selectedId.value)
+  )
+  selectedId.value = existed?.id ?? list[0]?.id ?? null
+}
+
+/**
+ * 拉取状态下拉和负责人选项。
+ *
+ * @returns {Promise<void>}
+ */
+const getManageInfo = async () => {
+  try {
+    const res = await api.getProjectQueryOptions({
+      needManagerList: true,
+      needStatusList: true,
+    })
     if (res.code === 200) {
       statusOptions.value = res.data?.statusList || []
       managerOptions.value = res.data?.managerList || []
     }
   } catch (err) {
-    console.error(err)
+    console.error('获取筛选选项失败:', err)
   }
 }
 
-const getProjectList = async () => {
-  const filter = listFilter.value
-  const query = { pageNo: 1, pageSize: 10 }
-  if (filter.status)    query.status      = filter.status
-  if (filter.managerId) query.managerId   = filter.managerId
-  if (filter.keyword)   query.projectName = filter.keyword
+/**
+ * 把分页结果写进列表（首页覆盖、后续页追加），不改变地图相机。
+ *
+ * @param {object|null|undefined} data - 分页接口 data
+ * @param {boolean} append - 是否追加到已有列表
+ * @returns {void}
+ */
+const applyProjectListResult = (data, append) => {
+  const list = data?.list || []
+  projectList.value = append ? [...projectList.value, ...list] : list
+  pageInfo.value.total = data?.total || 0
+  syncSelectedProject(projectList.value)
+}
 
-  listLoading.value = true
+/**
+ * 按当前筛选拉取一页项目；筛选变化后旧请求的结果直接丢弃。
+ *
+ * @param {boolean} [append=false] - true 时拉下一页并追加，false 时从第一页重载
+ * @returns {Promise<void>}
+ */
+const getProjectList = async (append = false) => {
+  const seq = ++requestSeq
+  const flag = append ? loadingMore : loading
+  pageInfo.value.pageNum = append ? pageInfo.value.pageNum + 1 : 1
+  flag.value = true
   try {
-    const res = await api.getProjectPage(query)
+    const res = await api.getProjectPage(buildProjectQuery())
+    if (seq !== requestSeq) return
     if (res.code === 200) {
-      projectList.value = res.data?.list || []
+      applyProjectListResult(res.data, append)
+      if (!append) syncOverviewRoadCenterLines()
     } else {
+      if (append) pageInfo.value.pageNum -= 1
       ElMessage.error(res.msg || '获取列表失败')
     }
   } catch (err) {
+    if (seq !== requestSeq) return
+    if (append) pageInfo.value.pageNum -= 1
     console.error('获取项目列表失败:', err)
+    ElMessage.error('获取列表失败，请重试')
   } finally {
-    listLoading.value = false
+    flag.value = false
   }
 }
 
-const handleFilterChange = (filter) => {
-  listFilter.value = filter
+/**
+ * 筛选变化后从第一页重载。
+ *
+ * @returns {void}
+ */
+const handleSearch = () => {
+  closeRoadPopup()
   getProjectList()
 }
 
-const handleProjectClick = (item) => {
-  router.push({
-    path: '/projectInfo',
-    query: { projectId: item.id }
-  })
+/**
+ * 列表滚到底部时加载下一页。
+ *
+ * @returns {void}
+ */
+const loadMore = () => {
+  if (loading.value || loadingMore.value || !hasMore.value) return
+  getProjectList(true)
 }
 
-const handleCreateProject = () => {
-  ElMessage.info('点击了新建项目')
+/**
+ * 选中列表卡片并让地图飞到该点。
+ *
+ * @param {object} item - 项目数据
+ * @returns {void}
+ */
+const handleSelect = (item) => {
+  if (!item) return
+  selectedId.value = item.id
+  popupProjectId.value = null
+  closeRoadPopup()
+  focusProject(item)
 }
 
-const handleProjectMarkerClick = ({ type, data }) => {
-  console.log('地图项目标记点击：', type, data)
+/**
+ * 点地图项目中心点图标：选中对应项目、定位并弹出项目气泡窗。
+ *
+ * @param {{type: string, data: object}} payload - 标记点击参数
+ * @returns {void}
+ */
+const handleProjectMarkerClick = ({ data }) => {
+  if (!data) return
+  selectedId.value = data.id
+  popupProjectId.value = data.id
+  closeRoadPopup()
+  focusProject(data)
 }
 
-onActivated(() => {
-  nextTick(() => {
-    tdMapRef.value?.resizeMapView()
-  })
+/**
+ * 点地图道路中心线：关闭项目气泡窗，在折线上距点击处最近的位置弹出道路气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该路段。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleRoadLineClick = (payload) => {
+  popupProjectId.value = null
+  openRoadPopup(payload)
+  focusRoadLine(payload?.data)
+}
+
+/**
+ * 展开或收起左侧面板。
+ *
+ * @returns {void}
+ */
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
+}
+
+const { handleAction, handleCreateProject } = useProjectActions()
+
+/**
+ * 首次进入时拉选项和列表。
+ *
+ * @returns {Promise<void>}
+ */
+const initPage = async () => {
+  await getManageInfo()
+  await getProjectList()
+}
+
+watch(projectList, (list) => {
+  mapDataList.value = list
+}, { immediate: true, flush: 'sync' })
+
+watch(selectedId, (id) => {
+  mapSelectedId.value = id
+}, { immediate: true })
+
+onMounted(() => {
+  markerClickHandler.value = handleProjectMarkerClick
+  initPage()
 })
 
-onMounted(async () => {
-  await getManageInfo()
+onActivated(() => {
+  roadLineClickHandler.value = handleRoadLineClick
+  if (isFirstActivate.value) {
+    isFirstActivate.value = false
+    resizeMapViewSoon()
+    return
+  }
+  popupProjectId.value = null
+  closeRoadPopup()
+  resetRoadProcessCache()
   getProjectList()
+  syncOverviewRoadCenterLines()
+})
+
+onDeactivated(() => {
+  roadLoadSeq += 1
+  roadLineClickHandler.value = null
+  closeRoadPopup()
+  clearMapRoadCenterLines()
 })
 </script>
 
 <style scoped>
-.project-overview-page {
+.project-manage-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 72px);
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.overview-map {
-  width: 100%;
   height: 100%;
+  overflow: clip;
+  pointer-events: none;
+  background: transparent;
 }
 
-.overview-right-list {
+.list-panel {
+  pointer-events: auto;
   position: absolute;
+  left: 0;
   top: 0;
-  right: 0;
-  z-index: 500;
+  z-index: 20;
+  width: 750px;
+  max-width: 100%;
+  height: 100%;
+  padding: 20px 0 0 20px;
+  background: #f6f6f6;
+  box-shadow: 1px 0 2px rgba(0, 0, 0, 0.03), 1px 0 6px -1px rgba(0, 0, 0, 0.02),
+    2px 0 4px rgba(0, 0, 0, 0.02);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-panel :deep(.project-list-panel) {
+  background: #ffffff;
+  border-top: 1px solid #dadcde;
+  border-left: 1px solid #dadcde;
+  border-top-left-radius: 4px;
+}
+
+.list-panel.collapsed {
+  transform: translateX(-100%);
+  box-shadow: none;
 }
 </style>

@@ -1,14 +1,41 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
-// 新增导入
+import cesium from 'vite-plugin-cesium'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
+const CESIUM_ASSETS_DIR = 'cesium-assets'
+const CESIUM_BUILD_DIR = 'node_modules/cesium/Build/Cesium'
+/** v4 会保留 src 目录结构，去掉 node_modules/cesium/Build/Cesium 这 4 级 */
+const CESIUM_STRIP_BASE = 4
+
+const cesiumDevPlugin = {
+  ...cesium({ cesiumBaseUrl: `${CESIUM_ASSETS_DIR}/` }),
+  apply: 'serve',
+}
+
+const cesiumCopyPlugins = viteStaticCopy({
+  targets: ['Workers', 'ThirdParty', 'Assets', 'Widgets'].map((dir) => ({
+    src: `${CESIUM_BUILD_DIR}/${dir}`,
+    dest: CESIUM_ASSETS_DIR,
+    rename: { stripBase: CESIUM_STRIP_BASE },
+  })),
+})
+
+const cesiumBuildCopyPlugins = (
+  Array.isArray(cesiumCopyPlugins) ? cesiumCopyPlugins : [cesiumCopyPlugins]
+).filter((plugin) => plugin.apply === 'build' || plugin.name?.includes(':build'))
+
 export default defineConfig({
-  // 插件
+  define: {
+    CESIUM_BASE_URL: JSON.stringify(`/${CESIUM_ASSETS_DIR}/`),
+  },
+
   plugins: [
     vue(),
-    // 新增node垫片，专门解决aws-sdk v3 node内置模块报错
+    cesiumDevPlugin,
+    ...cesiumBuildCopyPlugins,
     nodePolyfills({
       include: ['.debuglog', 'util', 'stream', 'crypto', 'buffer', 'path', 'events'],
       globals: {

@@ -1,51 +1,53 @@
 <template>
-  <div
-    class="page-head"
-    :class="`theme-${theme}`"
-    :style="headBgStyle"
-  >
+  <div class="page-head" :class="`theme-${theme}`">
+    <div class="head-bg" aria-hidden="true">
+      <img
+        v-if="theme !== 'light'"
+        class="head-bg-base"
+        src="@/assets/img/head/nav-828/bg.svg"
+        alt=""
+      >
+      <div class="head-bg-union-wrap">
+        <img src="@/assets/img/head/nav-828/bg-union.svg" alt="">
+      </div>
+      <div class="head-bg-union-2-wrap">
+        <img src="@/assets/img/head/nav-828/bg-union-2.svg" alt="">
+      </div>
+      <div class="head-bg-vector-wrap">
+        <img src="@/assets/img/head/nav-828/bg-vector.svg" alt="">
+      </div>
+    </div>
+
     <div class="head-left" @click="goHome">
-      <span class="system-name" :class="{ 'light-text': theme === 'visualization' }">风电场施工数字孪生平台</span>
-      <!-- <span v-if="tagText" class="head-tag" :class="{ 'light-tag': theme === 'visualization' }" @click="goCesium()">
-        {{ tagText }}
-      </span> -->
+      <img
+        class="brand-logo"
+        src="@/assets/img/head/nav-828/logo.png"
+        alt="华电云南发电有限公司"
+      >
+      <span class="system-name">{{ title }}</span>
     </div>
 
     <div class="head-center">
-      <!-- 可视化模式：图片按钮 -->
-      <template v-if="theme === 'visualization'">
-        <div
-          v-for="item in menuList"
-          :key="item.path || item.key"
-          class="head-menu-item image-btn"
-          :style="{
-            backgroundImage: `url(${activeMenu === (item.path || item.key) ? clickBtnImg : defaultBtnImg})`,
-          }"
-          @click="handleMenuClick(item)"
-        >
-          {{ item.name }}
-        </div>
-      </template>
-
-      <!-- 普通模式：原有样式 -->
-      <template v-else>
-        <div
-          v-for="item in menuList"
-          :key="item.path || item.key"
-          class="head-menu-item"
-          :class="{ active: activeMenu === (item.path || item.key) }"
-          @click="handleMenuClick(item)"
-        >
-          {{ item.name }}
-        </div>
-      </template>
+      <div
+        v-for="item in menuList"
+        :key="item.path || item.key"
+        class="head-menu-item"
+        :class="{ active: activeMenu === (item.path || item.key) }"
+        @click="handleMenuClick(item)"
+      >
+        <span class="menu-label">{{ item.name }}</span>
+      </div>
     </div>
 
     <div class="head-right">
       <el-dropdown trigger="click" placement="bottom-end">
         <div class="user-info">
           <span class="username">{{ username }}</span>
-          <el-icon class="arrow-icon"><ArrowDown /></el-icon>
+          <img
+            class="arrow-icon"
+            src="@/assets/img/head/nav-828/dropdown.svg"
+            alt=""
+          >
         </div>
         <template #dropdown>
           <div class="user-dropdown">
@@ -67,64 +69,40 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { logout } from '@/api/modules/login'
 
-// 图片资源
-import defaultBtnImg from '@/assets/img/head/default-btn.png'
-import clickBtnImg   from '@/assets/img/head/click-btn.png'
-import topBgImg      from '@/assets/img/head/top-bg4.png'
-import topBg2Img     from '@/assets/img/head/top-bg3.png'
-
 const props = defineProps({
-  title:     { type: String, default: '风电场施工数字孪生平台' },
-  tagText:   { type: String, default: '' },
-  menus:     { type: Array,  default: () => [
-    { name: '项目总览',  path: '/projectOverview' },
-    { name: '项目管理',  path: '/projectManage' },
-    { name: '报告生成',  path: '/reportGenerate' },
-  ]},
+  title: { type: String, default: '风电场施工数字孪生平台' },
+  tagText: { type: String, default: '' },
+  menus: {
+    type: Array,
+    default: () => [
+      { name: '项目总览', path: '/projectOverview' },
+      { name: '项目管理', path: '/projectManage' },
+      { name: '报告生成', path: '/reportGenerate' },
+    ],
+  },
   activeKey: { type: String, default: '' },
-  mode:      { type: String, default: 'route' },
-  // 'default'       → 白色背景，现有按钮样式（无背景图）
-  // 'project'       → top-bg2.png，现有按钮样式
-  // 'visualization' → top-bg.png，图片按钮
-  theme:     { type: String, default: 'default' },
+  mode: { type: String, default: 'route' },
+  /** dark：可视化分析蓝色玻璃风格；light：项目管理/报告生成白底风格 */
+  theme: { type: String, default: 'dark' },
 })
 
 const emit = defineEmits(['menu-click', 'go-home'])
-const route  = useRoute()
+const route = useRoute()
 const router = useRouter()
-
-// 根据 theme 决定背景图
-const headBgStyle = computed(() => {
-  if (props.theme === 'visualization') {
-    return {
-      backgroundImage: `url(${topBgImg})`,
-      backgroundSize: 'cover',     // 拉伸铺满，不裁切
-      backgroundRepeat: 'no-repeat',
-      backgroundColor: '#ffffff'
-    }
-  }
-  if (props.theme === 'project') {
-    return {
-      backgroundImage: `url(${topBg2Img})`,
-      backgroundSize: 'cover',
-      backgroundRepeat: 'no-repeat',
-    }
-  }
-  return {}
-})
 
 const username = computed(() => {
   try {
     return JSON.parse(localStorage.getItem('userInfo') || '{}').username || '测试用户'
-  } catch { return '测试用户' }
+  } catch {
+    return '测试用户'
+  }
 })
 
-const menuList    = computed(() => props.menus)
-const activeMenu  = computed(() => {
+const menuList = computed(() => props.menus)
+const activeMenu = computed(() => {
   const projectManageRoutes = [
     '/projectManage/projectManage',
     '/projectManage/createProject',
@@ -132,25 +110,44 @@ const activeMenu  = computed(() => {
     '/projectManage/constructionData',
   ]
   if (props.activeKey) return props.activeKey
+  if (route.query.from === '/projectOverview') return '/projectOverview'
   if (projectManageRoutes.includes(route.path)) return '/projectManage'
   return route.path
 })
 
-const goHome = () => { 
-  console.log("eeeeeeee") 
-  if (props.mode === 'custom') { 
-    emit('go-home'); 
-    return 
-  }; 
-  router.push('/yn/projectManage') 
+/**
+ * 点击品牌区返回项目管理首页；自定义模式下交由父组件处理。
+ *
+ * @returns {void}
+ */
+const goHome = () => {
+  if (props.mode === 'custom') {
+    emit('go-home')
+    return
+  }
+  router.push('/yn/projectManage')
 }
+
+/**
+ * 点击顶部菜单项。自定义模式向外抛事件，否则按 path 跳转。
+ *
+ * @param {{name: string, path?: string, key?: string}} item - 菜单项
+ * @returns {void}
+ */
 const handleMenuClick = (item) => {
-  console.log(item)
-  if (props.mode === 'custom') { emit('menu-click', item); return }
+  if (props.mode === 'custom') {
+    emit('menu-click', item)
+    return
+  }
   if (route.path === item.path) return
   router.push(item.path)
 }
 
+/**
+ * 清除本地登录态。
+ *
+ * @returns {void}
+ */
 const clearLoginStorage = () => {
   sessionStorage.removeItem('accessToken')
   sessionStorage.removeItem('refreshToken')
@@ -160,12 +157,21 @@ const clearLoginStorage = () => {
   localStorage.removeItem('userInfo')
 }
 
+/**
+ * 确认后调用退出接口并回到登录页。
+ *
+ * @returns {Promise<void>}
+ */
 const handleLogout = async () => {
   try {
     await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-      confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning',
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
     })
-  } catch { return }
+  } catch {
+    return
+  }
   try {
     await logout()
     ElMessage.success('已退出登录')
@@ -179,82 +185,320 @@ const handleLogout = async () => {
 </script>
 
 <style scoped>
-/* ── 原有样式保留，下面补充新增部分 ── */
 .page-head {
+  position: relative;
   width: 100%;
   height: 72px;
-  padding: 0 32px;
   box-sizing: border-box;
+  overflow: hidden;
+  isolation: isolate;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+}
+
+.head-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.head-bg-base {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.head-bg-union-wrap {
+  position: absolute;
+  top: -2.78%;
+  right: -0.1%;
+  bottom: -2.78%;
+  left: -0.1%;
+}
+
+.head-bg-union-2-wrap {
+  position: absolute;
+  top: -4.17%;
+  right: -0.16%;
+  bottom: -4.17%;
+  left: -0.16%;
+}
+
+.head-bg-union-wrap img,
+.head-bg-union-2-wrap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.head-bg-vector-wrap {
+  position: absolute;
+  top: 1.39%;
+  right: 88.44%;
+  bottom: 48.61%;
+  left: -8.18%;
+  overflow: hidden;
+  mix-blend-mode: overlay;
+  opacity: 0.6;
+}
+
+.head-bg-vector-wrap img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.head-left,
+.head-center,
+.head-right {
+  position: relative;
+  z-index: 1;
+}
+
+.head-left {
+  box-sizing: border-box;
+  height: 100%;
+  max-width: 40%;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  background: #ffffff;
-  border-bottom: 1px solid #e8eaf0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  padding-left: 32px;
+  gap: clamp(16px, 3.6vw, 69px);
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
-/* 有背景图时去掉白底边框 */
-.theme-visualization,
-.theme-project {
-  background-color: #ffffff;
-  border-bottom: none;
-  box-shadow: none;
+.brand-logo {
+  width: clamp(140px, 9.9vw, 190px);
+  height: clamp(38px, 2.7vw, 52px);
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
-/* 浅色主题下文字改白色 */
-.light-text {
-  /* 核心渐变文字样式 */
-  background: linear-gradient(to bottom, #ffffff 44%, #9dd7fa 61%);
-  /* 让背景只显示在文字上 */
+.system-name {
+  color: transparent;
+  font-family: Alimama, 'Alimama ShuHeiTi', 'PingFang SC', sans-serif !important;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #ffffff 34.091%, #9dd7fa 110.23%);
   -webkit-background-clip: text;
   background-clip: text;
-  /* 文字颜色设为透明，露出渐变背景 */
-  color: transparent !important;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.2));
 }
-.light-tag   { color: #ffffff; border-color: rgba(255,255,255,0.6); }
 
-/* ── 图片按钮样式（visualization 模式）── */
-.head-menu-item.image-btn {
+.head-center {
+  position: absolute;
+  left: 40.47%;
+  top: 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.head-menu-item {
+  position: relative;
+  box-sizing: border-box;
   width: 112px;
   height: 36px;
-  line-height: 36px;
-  text-align: center;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 8px 24px;
+  border-radius: 70px;
+  background:
+    radial-gradient(ellipse 55% 60% at 50% 100%,
+      rgba(112, 215, 255, 0.8) 0%, rgba(112, 215, 255, 0) 100%),
+    linear-gradient(180deg,
+      rgba(82, 168, 255, 0.2) 0%,
+      rgba(80, 165, 250, 0.24) 40%,
+      rgba(55, 130, 240, 0.5) 75%,
+      rgba(48, 128, 242, 0.66) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(118, 184, 253, 0.55),
+    inset 0 -1px 0 rgba(150, 208, 254, 0.95),
+    inset 0 0 0 1px rgba(90, 170, 255, 0.28);
+  color: #f8f9fb;
   font-size: 16px;
   font-weight: 500;
+  letter-spacing: 0.9065px;
+  line-height: 24.27px;
   cursor: pointer;
-  /* 覆盖普通模式的 active 下划线 */
-  border-bottom: none !important;
-  transition: opacity 0.2s;
+  transition: filter 0.2s;
 }
-.head-menu-item.image-btn:hover { opacity: 0.85; }
-.head-menu-item.image-btn::after { display: none; } /* 去掉下划线伪元素 */
 
-/* ── 原有普通按钮样式（保留不变）── */
-.head-left { height: 100%; display: flex; align-items: center; cursor: pointer; }
-.system-name { font-family: 'Alimama', sans-serif !important; font-size: 18px; font-weight: 700; color: #1f2937; white-space: nowrap; transform: translateX(150%) translateY(5PX); }
-.head-center { height: 100%; display: flex; align-items: center; gap: 16px;margin-left: 120px; }
-.head-menu-item {
-  height: 55px; line-height: 55px; font-size: 16px; color: #4b5563;
-  cursor: pointer; position: relative; transition: color 0.2s; bottom: -8px;
+/* 底部 3px 立体托底 */
+.head-menu-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 50%;
+  border-radius: 0 0 70px 70px;
+  background: rgba(18, 130, 255, 0.18);
+  box-shadow: inset 0 -1px 0 rgba(42, 118, 248, 0.32);
+  z-index: -1;
+  pointer-events: none;
 }
-.head-menu-item:hover { color: #1677ff; }
-.head-menu-item.active { color: #1677ff; font-weight: 600; }
-.head-menu-item.active::after {
-  content: ''; position: absolute; left: 50%; bottom: 0;
-  width: 36px; height: 3px; background: #1677ff;
-  border-radius: 2px; transform: translateX(-50%);
+
+.head-menu-item:not(.active):hover {
+  filter: brightness(1.15);
 }
-.head-right { height: 100%; display: flex; align-items: center; }
-.user-info { display: flex; align-items: center; cursor: pointer; color: #303133; font-size: 15px; }
-.username { margin-right: 6px; }
-.arrow-icon { font-size: 14px; }
-.user-dropdown { width: 220px; padding: 12px 0 8px; background: #fff; border-radius: 6px; box-sizing: border-box; }
-.user-dropdown-row { padding: 8px 16px; font-size: 14px; color: #303133; line-height: 22px; }
+
+.head-menu-item.active {
+  background:
+    radial-gradient(ellipse 55% 60% at 50% 100%,
+      rgba(120, 205, 255, 0.75) 0%, rgba(120, 205, 255, 0) 100%),
+    linear-gradient(180deg,
+      rgba(56, 143, 250, 0.62) 0%,
+      rgba(40, 136, 250, 0.74) 50%,
+      rgba(46, 145, 251, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(110, 175, 252, 0.75),
+    inset 0 -1px 0 rgba(150, 205, 252, 0.95),
+    inset 0 0 0 1px rgba(60, 150, 252, 0.3);
+  font-weight: 700;
+}
+
+.menu-label {
+  position: relative;
+  z-index: 1;
+}
+
+.head-right {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  cursor: pointer;
+  color: rgba(0, 0, 0, 0.9);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  outline: none;
+}
+
+.arrow-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.user-dropdown {
+  width: 220px;
+  padding: 12px 0 8px;
+  background: #fff;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.user-dropdown-row {
+  padding: 8px 16px;
+  font-size: 14px;
+  color: #303133;
+  line-height: 22px;
+}
+
 .label { color: #606266; }
-.logout-btn { margin-top: 8px; padding: 12px 16px; border-top: 1px solid #ebeef5; color: #f56c6c; font-size: 14px; cursor: pointer; }
+
+.logout-btn {
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid #ebeef5;
+  color: #f56c6c;
+  font-size: 14px;
+  cursor: pointer;
+}
+
 .logout-btn:hover { background: #fef0f0; }
-.head-tag { margin-left: 12px; padding: 3px 10px; border: 1px solid #1677ff; border-radius: 4px; color: #1677ff; font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; }
+
+/* ===== light 主题：项目管理 / 报告生成 ===== */
+/* 由 head-bg 负责裁剪装饰层，根节点不裁剪才能显示底部阴影 */
+.page-head.theme-light {
+  z-index: 10;
+  overflow: visible;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.03),
+    0 1px 6px rgba(0, 0, 0, 0.02),
+    0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+.theme-light .head-bg {
+  overflow: hidden;
+}
+
+.theme-light .system-name {
+  color: #39434e;
+  background: none;
+  filter: none;
+}
+
+.theme-light .head-center {
+  left: 41.04%;
+  top: 30px;
+  gap: 32px;
+}
+
+.theme-light .head-menu-item {
+  width: 64px;
+  height: 34px;
+  padding: 0;
+  align-items: flex-start;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #6b727a;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 22px;
+  transition: color 0.2s;
+}
+
+.theme-light .head-menu-item::before {
+  display: none;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  width: 13.33px;
+  height: 3px;
+  border-radius: 2px;
+  background: #0052d9;
+  box-shadow: none;
+  transform: translateX(-50%);
+}
+
+.theme-light .head-menu-item:not(.active):hover {
+  filter: none;
+  color: #0052d9;
+}
+
+.theme-light .head-menu-item.active {
+  background: none;
+  box-shadow: none;
+  color: #081422;
+  font-weight: 500;
+}
+
+.theme-light .head-menu-item.active::before {
+  display: block;
+}
 </style>

@@ -4,10 +4,7 @@
       class="rebar-panel"
       :style="panelStyle"
     >
-      <div class="rebar-panel__header">
-        <span>钢筋数据</span>
-        <button type="button" aria-label="关闭" @click="$emit('close')">×</button>
-      </div>
+      <IndicatorCardHeader title="钢筋数据" @close="$emit('close')" />
   
       <div class="rebar-panel__table-wrap">
         <table class="rebar-panel__table">
@@ -31,6 +28,7 @@
                 <td
                   v-if="groupIndex === 0 && rowIndex === 0"
                   class="sample-cell"
+                  :class="{ 'is-fail': isFailed }"
                   :rowspan="totalDetailRows"
                 >
                   {{ sampleName }}
@@ -89,6 +87,7 @@
   
   <script setup>
   import { computed } from 'vue'
+  import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
   
   const props = defineProps({
     visible: { type: Boolean, default: false },
@@ -166,75 +165,62 @@
   
   <style scoped>
   .rebar-panel {
+    --rp-line: rgba(8, 20, 34, 0.04);
     position: fixed;
     z-index: 2200;
-    width: min(664px, calc(100vw - 32px));
+    width: min(640px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
     overflow: hidden;
-    padding: 18px 24px 24px;
     box-sizing: border-box;
-    color: #242424;
-    background: #fff;
-    border: 1px solid #d9d9d9;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  }
-  
-  .rebar-panel__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: 28px;
-    margin-bottom: 14px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-  
-  .rebar-panel__header button {
-    padding: 0;
-    color: #777;
-    font-size: 28px;
-    line-height: 24px;
-    background: transparent;
-    border: 0;
-    cursor: pointer;
+    color: #081422;
+    font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 6px;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
   }
   
   .rebar-panel__table-wrap {
     max-height: calc(100vh - 120px);
+    margin: 16px;
     overflow: auto;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.9);
   }
   
   .rebar-panel__table {
     width: 100%;
     border-collapse: collapse;
+    border-style: hidden;
     table-layout: fixed;
-    font-size: 16px;
+    font-size: 12px;
   }
   
   .rebar-panel__table th,
   .rebar-panel__table td {
-    height: 38px;
-    padding: 4px 8px;
-    text-align: center;
+    padding: 4px 16px;
+    line-height: 20px;
+    text-align: left;
     vertical-align: middle;
-    border: 1px solid #c8c8c8;
+    border: 1px solid var(--rp-line);
   }
   
   .rebar-panel__table th {
+    height: 30px;
     font-weight: 400;
-    background: #fff;
+    color: #26292E;
+    background: #F5F7FA;
   }
   
   .sample-col { width: 19%; }
   .indicator-col { width: 19%; }
-  .sample-cell,
-  .indicator-cell { font-size: 16px; }
-  
-  .summary-row td:first-child,
-  .summary-row td:nth-child(2) {
-    text-align: left;
+  .sample-cell {
+    text-align: center !important;
+    font-weight: 600;
+    color: #16BB87;
   }
   
-  .is-fail { color: #f0445b; }
-  .is-pass { color: #20a05a; }
+  .is-fail { color: #EB4444; }
+  .is-pass { color: #16BB87; font-weight: 600; }
   </style>

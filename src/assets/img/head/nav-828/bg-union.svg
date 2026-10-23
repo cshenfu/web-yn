@@ -1,0 +1,16 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="1924" height="76" viewBox="0 0 1924 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#229;&#185;&#182;&#233;&#155;&#134;">
+<path d="M2 74H221.006C232.334 74 243.001 68.6681 249.8 59.6074L276.826 23.5926C283.625 14.5319 294.292 9.2 305.62 9.2H1922V2H2V74Z" fill-rule="evenodd" clip-rule="evenodd" fill="#0052D9"/>
+<mask id="stroke0_0_8281" maskUnits="userSpaceOnUse" x="0" y="0" width="1924" height="76" fill="black">
+<rect fill="white" width="1924" height="76"/>
+<path d="M2 74H221.006C232.334 74 243.001 68.6681 249.8 59.6074L276.826 23.5926C283.625 14.5319 294.292 9.2 305.62 9.2H1922V2H2V74Z" fill-rule="evenodd" clip-rule="evenodd"/>
+</mask>
+<path d="M2 74V2H1922V9.2H305.62C294.292 9.2 283.625 14.5319 276.826 23.5926L249.8 59.6074C243.001 68.6681 232.334 74 221.006 74H2Z" stroke-width="4" stroke="url(#paint0_linear_0_8281)" mask="url(#stroke0_0_8281)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_8281" x1="962" y1="2" x2="962" y2="74" gradientUnits="userSpaceOnUse">
+<stop stop-color="#BBD3FB"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>

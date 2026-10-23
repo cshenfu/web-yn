@@ -1,213 +1,205 @@
 <template>
   <div class="create-project-page">
-    <TdMap class="page-map" map-type="satellite" height="100%" />
-    <div class="form-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+    <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
-      <template v-if="!isCollapsed">
-        <div class="breadcrumb">
-          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
-          <span class="separator">/</span>
-          <span>{{ pageTitle }}</span>
-        </div>
+      <div class="breadcrumb">
+        <span class="breadcrumb-link" @click="goBack">{{ backLabel }}</span>
+        <span class="separator">/</span>
+        <span>{{ pageTitle }}</span>
+      </div>
 
-        <div class="form-wrapper">
-          <h2 class="form-title">{{ pageTitle }}</h2>
+      <div class="form-wrapper">
+        <h2 class="form-title">{{ pageTitle }}</h2>
 
-          <el-form
-            ref="formRef"
-            :model="formData"
-            :rules="formRules"
-            label-width="110px"
-          >
-            <el-form-item label="项目名称" prop="projectName">
-              <el-input
-                v-model="formData.projectName"
-                placeholder="请输入项目名称"
-              />
-            </el-form-item>
+        <el-form
+          ref="formRef"
+          :model="formData"
+          :rules="formRules"
+          label-width="110px"
+        >
+          <el-form-item label="项目名称" prop="projectName">
+            <el-input
+              v-model="formData.projectName"
+              placeholder="请输入项目名称"
+            />
+          </el-form-item>
 
-            <el-form-item label="施工工期" prop="constructionPeriod">
-              <el-date-picker
-                v-model="formData.constructionPeriod"
-                type="daterange"
-                range-separator="至"
-                start-placeholder="开始日期"
-                end-placeholder="结束日期"
-                value-format="YYYY-MM-DD"
-                style="width: 100%"
-              />
-            </el-form-item>
+          <el-form-item label="施工工期" prop="constructionPeriod">
+            <el-date-picker
+              v-model="formData.constructionPeriod"
+              type="daterange"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+            />
+          </el-form-item>
 
-            <el-form-item label="项目负责人" required>
-              <div class="manager-row">
-                <el-form-item prop="managerName">
-                  <el-input
-                    v-model="formData.managerName"
-                    placeholder="负责人姓名"
-                  />
-                </el-form-item>
-                <el-form-item prop="managerPhone">
-                  <el-input
-                    v-model="formData.managerPhone"
-                    placeholder="负责人手机号"
-                  />
-                </el-form-item>
-              </div>
-            </el-form-item>
-
-            <!-- 场区范围 -->
-            <el-form-item label="场区范围" prop="areaRangeFile">
-              <OmniUploader
-                v-model="formData.areaRangeFile"
-                accept=".kml,.kmz"
-                biz-type="AREA_RANGE"
-                hint="支持 kml/kmz 格式，上传后自动识别所属地区"
-                button-text="上传场区范围数据"
-                :user-name="userName"
-                :show-progress="true"
-                @success="handleAreaRangeUploadSuccess"
-                @remove="handleAreaRangeRemove"
-                @error="handleUploadError"
-              />
-            </el-form-item>
-
-            <!-- 自动识别的省市区（只读展示） -->
-            <el-form-item v-if="formData.province" label="所属地区">
-              <span class="region-text">
-                {{ formData.province }} {{ formData.city }} {{ formData.district }}
-              </span>
-            </el-form-item>
-
-            <!-- 风机坐标 -->
-            <el-form-item label="风机坐标" prop="fanCoordinateFile">
-              <OmniUploader
-                v-model="formData.fanCoordinateFile"
-                accept=".kml,.kmz"
-                biz-type="FAN_COORDINATE"
-                hint="支持 kml/kmz 格式，需先上传场区范围"
-                button-text="上传风机坐标数据"
-                :user-name="userName"
-                :show-progress="true"
-                :disabled="!formData.areaRangeFile"
-                @success="handleFanCoordinateUploadSuccess"
-                @error="handleUploadError"
-              />
-            </el-form-item>
-
-           <el-form-item label="项目状态" required>
-              <div class="status-time-row">
-                <el-form-item prop="status">
-                  <el-select
-                    v-model="formData.status"
-                    placeholder="请选择项目状态"
-                    style="width: 100%"
-                  >
-                    <el-option
-                      v-for="item in statusOptions"
-                      :key="item.value"
-                      :label="item.label"
-                      :value="item.value"
-                    />
-                  </el-select>
-                </el-form-item>
-                <el-form-item prop="projectDate">
-                  <el-date-picker
-                    v-model="formData.projectDate"
-                    type="date"
-                    placeholder="请选择时间"
-                    value-format="YYYY-MM-DD"
-                    style="width: 100%"
-                  />
-                </el-form-item>
-              </div>
-            </el-form-item>
-
-            <el-form-item label="项目简介" prop="description">
-              <el-input
-                v-model="formData.description"
-                type="textarea"
-                :rows="4"
-                placeholder="请输入项目简介"
-              />
-            </el-form-item>
-
-             <!-- 参建单位 -->
-             <el-form-item label="参建单位">
-               <div class="participating-unit-editor">
-                 <el-table
-                   :data="formData.participatingUnits"
-                   border
-                   class="participating-unit-table"
-                 >
-                   <el-table-column label="单位名称" min-width="150">
-                     <template #default="{ row }">
-                       <el-input
-                         v-model="row.unitName"
-                         placeholder="请输入单位名称"
-                         maxlength="100"
-                       />
-                     </template>
-                   </el-table-column>
-                   <el-table-column label="承担工作范围" min-width="180">
-                     <template #default="{ row }">
-                       <el-input
-                         v-model="row.workScope"
-                         placeholder="请输入承担工作范围"
-                         maxlength="200"
-                       />
-                     </template>
-                   </el-table-column>
-                   <el-table-column label="备注" min-width="140">
-                     <template #default="{ row }">
-                       <el-input
-                         v-model="row.remark"
-                         placeholder="请输入备注"
-                         maxlength="200"
-                       />
-                     </template>
-                   </el-table-column>
-                   <el-table-column width="52" align="center">
-                     <template #default="scope">
-                       <el-button
-                         v-if="scope.$index > 0"
-                         link
-                         class="remove-unit-btn"
-                         aria-label="删除参建单位"
-                         @click="removeParticipatingUnit(scope.$index)"
-                       >
-                         <span class="remove-unit-icon">−</span>
-                       </el-button>
-                     </template>
-                   </el-table-column>
-                 </el-table>
-
-                 <el-button
-                   link
-                   type="primary"
-                   class="add-unit-btn"
-                   @click="addParticipatingUnit"
-                 >
-                   <el-icon><Plus /></el-icon>
-                   添加行
-                 </el-button>
-               </div>
-             </el-form-item>
-
-            <div class="form-actions">
-              <el-button @click="handleCancel">取消</el-button>
-              <el-button type="primary" :loading="saving" @click="handleSave">
-                保存
-              </el-button>
+          <el-form-item label="项目负责人" required>
+            <div class="manager-row">
+              <el-form-item prop="managerName">
+                <el-input
+                  v-model="formData.managerName"
+                  placeholder="负责人姓名"
+                />
+              </el-form-item>
+              <el-form-item prop="managerPhone">
+                <el-input
+                  v-model="formData.managerPhone"
+                  placeholder="负责人手机号"
+                />
+              </el-form-item>
             </div>
-          </el-form>
-        </div>
-      </template>
+          </el-form-item>
+
+          <!-- 场区范围 -->
+          <el-form-item label="场区范围" prop="areaRangeFile">
+            <OmniUploader
+              v-model="formData.areaRangeFile"
+              accept=".kml,.kmz"
+              biz-type="AREA_RANGE"
+              hint="支持 kml/kmz 格式，上传后自动识别所属地区"
+              button-text="上传场区范围数据"
+              :user-name="userName"
+              :show-progress="true"
+              @success="handleAreaRangeUploadSuccess"
+              @remove="handleAreaRangeRemove"
+              @error="handleUploadError"
+            />
+          </el-form-item>
+
+          <!-- 自动识别的省市区（只读展示） -->
+          <el-form-item v-if="formData.province" label="所属地区">
+            <span class="region-text">
+              {{ formData.province }} {{ formData.city }} {{ formData.district }}
+            </span>
+          </el-form-item>
+
+          <!-- 风机坐标 -->
+          <el-form-item label="风机坐标" prop="fanCoordinateFile">
+            <OmniUploader
+              v-model="formData.fanCoordinateFile"
+              accept=".kml,.kmz"
+              biz-type="FAN_COORDINATE"
+              hint="支持 kml/kmz 格式，需先上传场区范围"
+              button-text="上传风机坐标数据"
+              :user-name="userName"
+              :show-progress="true"
+              :disabled="!formData.areaRangeFile"
+              @success="handleFanCoordinateUploadSuccess"
+              @error="handleUploadError"
+            />
+          </el-form-item>
+
+         <el-form-item label="项目状态" required>
+            <div class="status-time-row">
+              <el-form-item prop="status">
+                <el-select
+                  v-model="formData.status"
+                  placeholder="请选择项目状态"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="item in statusOptions"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item prop="projectDate">
+                <el-date-picker
+                  v-model="formData.projectDate"
+                  type="date"
+                  placeholder="请选择时间"
+                  value-format="YYYY-MM-DD"
+                  style="width: 100%"
+                />
+              </el-form-item>
+            </div>
+          </el-form-item>
+
+          <el-form-item label="项目简介" prop="description">
+            <el-input
+              v-model="formData.description"
+              type="textarea"
+              :rows="4"
+              placeholder="请输入项目简介"
+            />
+          </el-form-item>
+
+           <!-- 参建单位 -->
+           <el-form-item label="参建单位">
+             <div class="participating-unit-editor">
+               <el-table
+                 :data="formData.participatingUnits"
+                 border
+                 class="participating-unit-table"
+               >
+                 <el-table-column label="单位名称" min-width="150">
+                   <template #default="{ row }">
+                     <el-input
+                       v-model="row.unitName"
+                       placeholder="请输入单位名称"
+                       maxlength="100"
+                     />
+                   </template>
+                 </el-table-column>
+                 <el-table-column label="承担工作范围" min-width="180">
+                   <template #default="{ row }">
+                     <el-input
+                       v-model="row.workScope"
+                       placeholder="请输入承担工作范围"
+                       maxlength="200"
+                     />
+                   </template>
+                 </el-table-column>
+                 <el-table-column label="备注" min-width="140">
+                   <template #default="{ row }">
+                     <el-input
+                       v-model="row.remark"
+                       placeholder="请输入备注"
+                       maxlength="200"
+                     />
+                   </template>
+                 </el-table-column>
+                 <el-table-column width="52" align="center">
+                   <template #default="scope">
+                     <el-button
+                       v-if="scope.$index > 0"
+                       link
+                       class="remove-unit-btn"
+                       aria-label="删除参建单位"
+                       @click="removeParticipatingUnit(scope.$index)"
+                     >
+                       <span class="remove-unit-icon">−</span>
+                     </el-button>
+                   </template>
+                 </el-table-column>
+               </el-table>
+
+               <el-button
+                 link
+                 type="primary"
+                 class="add-unit-btn"
+                 @click="addParticipatingUnit"
+               >
+                 <el-icon><Plus /></el-icon>
+                 添加行
+               </el-button>
+             </div>
+           </el-form-item>
+
+          <div class="form-actions">
+            <el-button @click="goBack">取消</el-button>
+            <el-button type="primary" :loading="saving" @click="handleSave">
+              保存
+            </el-button>
+          </div>
+        </el-form>
+      </div>
     </div>
   </div>
 </template>
@@ -216,8 +208,9 @@
 import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
-import TdMap from '@/pages/tdMap/index.vue'
+import { Plus } from '@element-plus/icons-vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
 import * as uploadApi from '@/api/modules/upload'
@@ -229,6 +222,7 @@ defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const areaContent = ref(null)
 const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
@@ -244,6 +238,15 @@ const isEdit    = computed(() => Boolean(route.query.projectId))
 const pageTitle = computed(() =>
   isEdit.value ? (route.query.projectName || '项目详情') : '创建项目'
 )
+/** 允许返回的来源页，query.from 不在其中时回到项目管理 */
+const BACK_ROUTE_LABELS = {
+  '/projectOverview': '项目总览',
+  '/projectManage': '项目管理',
+}
+const backPath = computed(() =>
+  BACK_ROUTE_LABELS[route.query.from] ? route.query.from : '/projectManage'
+)
+const backLabel = computed(() => BACK_ROUTE_LABELS[backPath.value])
 
 // ─── 枚举 ─────────────────────────────────────────────────
 const statusOptions = [
@@ -348,9 +351,16 @@ const thinningCoordinate = (pointList) => {
 };
 
 // ─── 导航 ──────────────────────────────────────────────────
-const toggleCollapse  = () => { isCollapsed.value = !isCollapsed.value }
-const goProjectManage = () => router.push('/projectManage')
-const handleCancel    = () => router.push('/projectManage')
+const toggleCollapse  = () => {
+  isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
+}
+/**
+ * 返回进入本页前的来源页（项目总览或项目管理）。
+ *
+ * @returns {void}
+ */
+const goBack = () => router.push(backPath.value)
 
 const createParticipatingUnit = () => ({
   unitName: '',
@@ -501,7 +511,7 @@ const handleUploadError = (error, file) => {
   ElMessage.error(`文件 ${file.name} 上传失败: ${error.message}`)
 }
 
-// ─── 地图展示（TODO：接入 TdMap ref） ──────────────────────
+// ─── 地图展示（TODO：接入 CesiumMap 画场区/风机） ──────────
 const displayAreaRangeOnMap = (parsedData) => {
   console.log('展示场区范围:', parsedData)
   // mapRef.value?.addPolygons(parsedData.polygons)
@@ -717,7 +727,7 @@ const handleSave = async () => {
     }
     
     ElMessage.success(isEdit.value ? '项目保存成功' : '项目创建成功')
-    router.push('/projectManage')
+    goBack()
   } catch (e) {
     console.error('保存失败:', e)
     ElMessage.error(e?.message || '保存失败，请重试')
@@ -740,52 +750,30 @@ onMounted(async () => {
 .create-project-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: clip;
+  pointer-events: none;
+  background: transparent;
 }
 
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;
   z-index: 20;
-  width: 50%;
+  width: 750px;
   height: 100%;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 .form-panel.collapsed {
-  transform: translateX(calc(-100% + 0px));
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
+  transform: translateX(-100%);
+  box-shadow: none;
 }
 
 .breadcrumb {

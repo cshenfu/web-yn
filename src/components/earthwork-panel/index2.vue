@@ -1,10 +1,7 @@
 <template>
   <div v-if="visible" class="earthwork-overlay">
     <div class="earthwork-panel">
-      <div class="panel-header">
-        <span>{{ indicatorLabel || '质量检验报告' }}</span>
-        <button class="close-btn" @click="$emit('close')">×</button>
-      </div>
+      <IndicatorCardHeader :title="indicatorLabel || '土石方'" @close="$emit('close')" />
 
       <!-- 加载中 -->
       <div v-if="loading" class="loading-area">
@@ -23,28 +20,55 @@
         </thead>
         <tbody>
           <tr>
-            <td rowspan="5" class="sampling-cell">{{ roadName }}</td>
-            <td>土方开挖</td>
-            <td>{{ fmt(scanCut) }}</td>
+            <td rowspan="5" class="sampling-cell" :class="passed ? 'pass' : 'fail'">
+              {{ roadName }}
+            </td>
+            <td class="label-cell">土方开挖</td>
+            <td class="scan-cell">{{ fmt(scanCut) }}</td>
             <td>{{ fmt(designCut) }}</td>
           </tr>
           <tr>
-            <td>土方回填</td>
-            <td>{{ fmt(scanFill) }}</td>
+            <td class="label-cell">土方回填</td>
+            <td class="scan-cell">{{ fmt(scanFill) }}</td>
             <td>{{ fmt(designFill) }}</td>
           </tr>
           <tr>
-            <td>偏差率</td>
-            <td colspan="2" class="merged-cell">{{ deviationRateStr }}</td>
+            <td class="label-cell">偏差率</td>
+            <td colspan="2" class="merged-cell" :class="{ fail: !passed }">{{ deviationRateStr }}</td>
           </tr>
           <tr>
-            <td>合格值</td>
+            <td class="label-cell">合格值</td>
             <td colspan="2" class="merged-cell">±2%</td>
           </tr>
           <tr>
-            <td>校验结果</td>
+            <td class="label-cell">校验结果</td>
             <td colspan="2" :class="['merged-cell', 'result-cell', passed ? 'pass' : 'fail']">
-              {{ passed ? '通过' : '不通过' }}
+              <span class="result-wrap">
+                <span class="result-icon" aria-hidden="true">
+                  <svg v-if="!passed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                {{ passed ? '通过' : '不通过' }}
+              </span>
             </td>
           </tr>
         </tbody>
@@ -55,6 +79,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
 
 const props = defineProps({
   visible:        { type: Boolean, default: false },
@@ -113,106 +138,100 @@ const fmt = (val) => Number(val).toFixed(2)
 
 <style scoped>
 .earthwork-overlay {
+  --smp-title: #26292E;
+  --smp-text: #081422;
+  --smp-muted: #80868D;
+  --smp-fail: #EB4444;
+  --smp-pass: #16BB87;
+  --smp-brand: #1677FF;
+  --smp-line: rgba(8, 20, 34, 0.04);
   position: absolute;
   top: 150px;
   left: 15px;
-  width: 25%;
   z-index: 2000;
   pointer-events: none;
-  background-color: rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
 }
 
 .earthwork-panel {
   pointer-events: all;
-  background: #fff;
-  border: 1px solid #e4e7ed;
-  border-radius: 8px;
+  box-sizing: border-box;
+  width: 394px;
+  background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 6px;
   overflow: hidden;
-  min-width: 460px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 12px 16px;
-  background: #f5f7fa;
-  border-bottom: 1px solid #e4e7ed;
-  color: #303133;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #909399;
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0 4px;
-  transition: color 0.2s;
-}
-
-.close-btn:hover {
-  color: #303133;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .earthwork-table {
-  width: 100%;
+  box-sizing: border-box;
+  width: calc(100% - 32px);
+  margin: 16px;
   border-collapse: collapse;
-  color: #303133;
+  border-style: hidden;
+  table-layout: fixed;
+  color: var(--smp-text);
   font-size: 12px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .earthwork-table th,
 .earthwork-table td {
-  border: 1px solid #e4e7ed;
-  padding: 10px 16px;
-  text-align: center;
+  border: 1px solid var(--smp-line);
+  padding: 4px 16px;
+  text-align: left;
+  line-height: 20px;
 }
 
 .earthwork-table th {
-  background: #f5f7fa;
-  color: #606266;
-  font-weight: 600;
+  width: 25%;
+  height: 30px;
+  background: #F5F7FA;
+  color: var(--smp-title);
+  font-weight: 400;
   font-size: 12px;
-}
-
-.earthwork-table tbody tr:hover td {
-  background: #f5f7fa;
 }
 
 .sampling-cell {
   font-weight: 600;
-  color: #303133;
   vertical-align: middle;
-  text-align: center;
-  background: #f5f7fa;
+  text-align: center !important;
 }
+.sampling-cell.pass { color: var(--smp-pass); }
+.sampling-cell.fail,
+.merged-cell.fail { color: var(--smp-fail); }
+.scan-cell { color: var(--smp-brand); }
 
 .loading-area {
-  padding: 20px 24px;
+  padding: 20px 16px;
   min-height: 180px;
 }
 
-.merged-cell {
-  text-align: center;
-}
-
 .result-cell {
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12px;
 }
 
-.result-cell.pass {
-  color: #67c23a;
+.result-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.result-cell.fail {
-  color: #f56c6c;
+.result-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
 }
+
+.result-icon svg { display: block; }
+
+.result-cell.pass { color: var(--smp-pass); }
+
+.result-cell.fail { color: var(--smp-fail); }
 </style>
+

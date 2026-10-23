@@ -34,6 +34,9 @@
   * 可在调用时通过 colors 参数覆盖
   */
  const DEFAULT_COLORS = ['#FF0000', '#0000FF']
+
+ /** 长度指标对比配色：施工线（蓝）、设计线（绿） */
+ export const COMPARE_COLORS = ['#1F6BFF', '#0BFF41']
  
  /**
   * 构建道路中心线管道网格，添加到场景

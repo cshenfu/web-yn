@@ -1,66 +1,57 @@
 <template>
   <div class="design-data-page">
-    <TdMap class="page-map" map-type="satellite" height="100%" />
+    <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
-    <div class="form-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <div class="breadcrumb">
+        <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+        <span class="separator">/</span>
+        <span>{{ projectName }}</span>
+      </div>
 
-      <template v-if="!isCollapsed">
-        <div class="breadcrumb">
-          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
-          <span class="separator">/</span>
-          <span>{{ projectName }}</span>
+      <div class="form-wrapper">
+        <h2 class="form-title">设计数据</h2>
+
+        <div class="tab-buttons">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            class="tab-btn"
+            :class="{ active: activeTab === tab.key }"
+            @click="handleTabSwitch(tab.key)"
+          >
+            {{ tab.label }}
+          </button>
         </div>
 
-        <div class="form-wrapper">
-          <h2 class="form-title">设计数据</h2>
-
-          <div class="tab-buttons">
-            <button
-              v-for="tab in tabs"
-              :key="tab.key"
-              class="tab-btn"
-              :class="{ active: activeTab === tab.key }"
-              @click="handleTabSwitch(tab.key)"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-
-          <div class="tab-content">
-            <RoadTab
-              v-if="activeTab === 'road'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <FanBaseTab
-              v-else-if="activeTab === 'fanBase'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <LiftingTab
-              v-else-if="activeTab === 'liftingPlatform'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-            <SubstationTab
-              v-else-if="activeTab === 'substation'"
-              ref="tabRef"
-              :project-id="projectId"
-            />
-          </div>
-
-          <div class="form-actions">
-            <el-button @click="handleCancel">取消</el-button>
-            <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
-          </div>
+        <div class="tab-content">
+          <RoadTab
+            v-if="activeTab === 'road'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <FanBaseTab
+            v-else-if="activeTab === 'fanBase'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <LiftingTab
+            v-else-if="activeTab === 'liftingPlatform'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
+          <SubstationTab
+            v-else-if="activeTab === 'substation'"
+            ref="tabRef"
+            :project-id="projectId"
+          />
         </div>
-      </template>
+
+        <div class="form-actions">
+          <el-button @click="handleCancel">取消</el-button>
+          <el-button type="primary" @click="handleSave" :disabled="uploadDisabled">保存</el-button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -69,8 +60,8 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-import TdMap from '@/pages/tdMap/index.vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
 import LiftingTab from './tabs/LiftingTab.vue'
@@ -80,7 +71,7 @@ defineOptions({ name: 'designData' })
 
 const route = useRoute()
 const router = useRouter()
-
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
 const projectId = computed(() => route.query.projectId || '')
@@ -152,6 +143,7 @@ const handleCancel = () => {
 
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 
 const goProjectManage = () => {
@@ -163,28 +155,23 @@ const goProjectManage = () => {
 .design-data-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: clip;
+  pointer-events: none;
+  background: transparent;
 }
 
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;
   z-index: 20;
-  width: 50%;
+  width: 750px;
   height: 100%;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -192,22 +179,7 @@ const goProjectManage = () => {
 
 .form-panel.collapsed {
   transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
+  box-shadow: none;
 }
 
 .breadcrumb {

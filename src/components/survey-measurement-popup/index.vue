@@ -1,131 +1,234 @@
 <template>
-  <div v-if="visible" class="smp" :style="{ left: x + 'px', top: y + 'px' }">
+  <div
+    v-if="visible"
+    class="smp"
+    :class="{ 'smp--center': placement === 'center' }"
+    :style="anchorStyle"
+  >
+    <IndicatorCardHeader :title="cardTitle" @close="$emit('close')" />
 
-    <!-- 标题栏 -->
-    <div class="smp__header">
-      <span class="smp__title">{{ meta.title }}</span>
-      <button class="smp__close" @click="$emit('close')">×</button>
-    </div>
-
-    <!-- 统计区 -->
-    <div class="smp__stats" v-if="stats">
-      <div class="smp__stat-line smp__stat-line--total">
+    <div v-if="isSurveyPoint && stats" class="smp__stats">
+      <div class="smp__stat">
         <span class="smp__stat-label">总采样数：</span>
         <span class="smp__stat-num">{{ stats.totalSamples }}</span>
       </div>
-      <div class="smp__stat-line">
+      <div class="smp__stat">
         <span class="smp__stat-label">合格数：</span>
-        <span class="smp__stat-num smp--pass">{{ stats.qualifiedSamples }}</span>
-        <span class="smp__stat-sep"></span>
-        <span class="smp__stat-label">不合格数：</span>
-        <span class="smp__stat-num smp--fail">{{ stats.unqualifiedSamples }}</span>
-        <span class="smp__stat-sep"></span>
-        <span class="smp__stat-label">合格率：</span>
-        <span
-          class="smp__stat-num"
-          :style="{ color: stats.qualificationRate >= 100 ? '#27AE60' : '#E74C3C' }"
-        >{{ stats.qualificationRate }}%</span>
+        <span class="smp__stat-num">{{ stats.qualifiedSamples }}</span>
       </div>
-      <div class="smp__stat-line">
+      <div class="smp__stat">
+        <span class="smp__stat-label">不合格数：</span>
+        <span class="smp__stat-num">{{ stats.unqualifiedSamples }}</span>
+      </div>
+      <div class="smp__stat">
+        <span class="smp__stat-label">合格率：</span>
+        <span class="smp__stat-num">{{ stats.qualificationRate }}%</span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">最小值：</span>
         <span class="smp__stat-num">{{ stats.minValue }}{{ stats.unit }}</span>
-        <span class="smp__stat-sep"></span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">最大值：</span>
         <span class="smp__stat-num">{{ stats.maxValue }}{{ stats.unit }}</span>
-        <span class="smp__stat-sep"></span>
+      </div>
+      <div class="smp__stat">
         <span class="smp__stat-label">均值：</span>
         <span class="smp__stat-num">{{ stats.meanValue }}{{ stats.unit }}</span>
       </div>
     </div>
 
-    <!-- 采样点详情表格 -->
-    <table v-if="p" class="smp__table">
-      <thead>
-        <tr>
-          <th class="smp__th">采样</th>
-          <th class="smp__th">指标</th>
-          <th class="smp__th">扫描</th>
-          <th class="smp__th">设计</th>
-        </tr>
-      </thead>
-      <tbody>
-        <!-- 扫描值 / 设计值：各自一列 -->
-        <tr>
-          <td class="smp__td smp__td--point" rowspan="4">#{{ p.surveypointName }}</td>
-          <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
-          <td class="smp__td">{{ scanValue }}{{ meta.unit }}</td>
-          <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
-        </tr>
-        <!-- 偏差：扫描+设计合并 -->
-        <tr>
-          <td class="smp__td smp__td--label">偏差</td>
-          <td
-            class="smp__td"
-            colspan="2"
-            :style="{ color: Number(p.deviationValue) < 0 ? '#E74C3C' : '#27AE60' }"
-          >{{ p.deviationValue }}{{ meta.deviationUnit }}</td>
-        </tr>
-        <!-- 合格值：合并 -->
-        <tr>
-          <td class="smp__td smp__td--label">合格值</td>
-          <td class="smp__td smp__td--qualify" colspan="2">{{ qualifiedRange }}</td>
-        </tr>
-        <!-- 校验结果：合并 -->
-        <tr>
-          <td class="smp__td smp__td--label">校验结果</td>
-          <td
-            class="smp__td smp__td--result"
-            colspan="2"
-            :style="{ color: isPass ? '#27AE60' : '#E74C3C' }"
-          >{{ p.surveypointStatus }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div v-if="isSurveyPoint && p" class="smp__table-wrap">
+      <table class="smp__table">
+        <thead>
+          <tr>
+            <th class="smp__th">采样</th>
+            <th class="smp__th">指标</th>
+            <th class="smp__th">扫描</th>
+            <th class="smp__th">设计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td
+              class="smp__td smp__td--point"
+              :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
+              rowspan="4"
+            >#{{ p.surveypointName }}</td>
+            <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
+            <td
+              class="smp__td smp__td--scan"
+              :class="{ 'smp__td--alert': cardFailed }"
+            >{{ scanValue }}{{ meta.unit }}</td>
+            <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">偏差</td>
+            <td
+              class="smp__td"
+              colspan="2"
+              :class="{ 'smp__td--alert': cardFailed }"
+            >{{ p.deviationValue }}{{ meta.deviationUnit }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">合格值</td>
+            <td class="smp__td smp__td--qualify" colspan="2">{{ qualifiedRange }}</td>
+          </tr>
+          <tr>
+            <td class="smp__td smp__td--label">校验结果</td>
+            <td
+              class="smp__td smp__td--result"
+              colspan="2"
+              :class="cardFailed ? 'smp--fail' : 'smp--pass'"
+            >
+              <span class="smp__result">
+                <span class="smp__result-icon" aria-hidden="true">
+                  <svg v-if="cardFailed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span>{{ p.surveypointStatus }}</span>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
+    <div v-else-if="summaryModel" class="smp__table-wrap">
+      <table class="smp__table">
+        <thead>
+          <tr>
+            <th class="smp__th">采样</th>
+            <th class="smp__th">指标</th>
+            <th class="smp__th">扫描</th>
+            <th class="smp__th">设计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(row, idx) in summaryModel.rows" :key="row.label">
+            <td
+              v-if="idx === 0"
+              class="smp__td smp__td--point"
+              :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
+              :rowspan="summaryModel.rows.length"
+            >{{ summaryModel.sample }}</td>
+            <td class="smp__td smp__td--label">{{ row.label }}</td>
+            <td
+              class="smp__td"
+              :class="summaryCellClass(row)"
+              :colspan="row.merged ? 2 : 1"
+            >
+              <span v-if="row.label === '校验结果'" class="smp__result">
+                <span class="smp__result-icon" aria-hidden="true">
+                  <svg v-if="cardFailed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span>{{ row.scan }}</span>
+              </span>
+              <template v-else>{{ row.scan }}</template>
+            </td>
+            <td v-if="!row.merged" class="smp__td">{{ row.design }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
+
+const SURVEY_INDICATORS = new Set([
+  'road_width',
+  'road_thickness',
+  'longitudinal_elevation',
+])
 
 const props = defineProps({
-  visible:   { type: Boolean, default: false },
-  x:         { type: Number,  default: 0 },
-  y:         { type: Number,  default: 0 },
-  indicator: { type: String,  default: '' },
-  stats:     { type: Object,  default: null },
-  feature:   { type: Object,  default: null },
+  visible: { type: Boolean, default: false },
+  x: { type: Number, default: 0 },
+  y: { type: Number, default: 0 },
+  indicator: { type: String, default: '' },
+  stats: { type: Object, default: null },
+  feature: { type: Object, default: null },
+  placement: { type: String, default: 'anchor' },
+  sampleName: { type: String, default: '' },
 })
 
 defineEmits(['close'])
 
 const META_MAP = {
   road_width: {
-    title:         '宽度',
-    scanLabel:     '宽度',
-    scanField:     'surveypointWidth',
-    unit:          'mm',
+    title: '宽度',
+    scanLabel: '宽度',
+    scanField: 'surveypointWidth',
+    unit: 'mm',
     deviationUnit: 'mm',
   },
   road_thickness: {
-    title:         '厚度',
-    scanLabel:     '厚度',
-    scanField:     'surveypointThickness',
-    unit:          'mm',
+    title: '厚度',
+    scanLabel: '厚度',
+    scanField: 'surveypointThickness',
+    unit: 'mm',
     deviationUnit: 'mm',
   },
   longitudinal_elevation: {
-    title:         '纵断高程',
-    scanLabel:     '高程',
-    scanField:     'surveypointElevation',
-    unit:          'm',
+    title: '纵断高程',
+    scanLabel: '高程',
+    scanField: 'surveypointElevation',
+    unit: 'm',
     deviationUnit: 'mm',
   },
 }
 
-const meta = computed(() =>
-  META_MAP[props.indicator] ?? { title: props.indicator, scanLabel: '扫描值', scanField: '', unit: '', deviationUnit: '' }
-)
+const isSurveyPoint = computed(() => SURVEY_INDICATORS.has(props.indicator))
+
+const meta = computed(() => META_MAP[props.indicator] ?? {
+  title: props.indicator,
+  scanLabel: '扫描值',
+  scanField: '',
+  unit: '',
+  deviationUnit: '',
+})
 
 const p = computed(() => props.feature?.properties ?? props.feature ?? null)
 
@@ -135,8 +238,8 @@ const scanValue = computed(() => {
 })
 
 const isPass = computed(() => {
-  const s = p.value?.surveypointStatus
-  return s === '合格' || s === '通过'
+  const status = p.value?.surveypointStatus
+  return status === '合格' || status === '通过'
 })
 
 const qualifiedRange = computed(() => {
@@ -146,115 +249,341 @@ const qualifiedRange = computed(() => {
   if (lo != null && hi != null) return `${lo} ~ ${hi}mm`
   return '大于等于设计值'
 })
+
+const summaryModel = computed(() => {
+  if (isSurveyPoint.value) return null
+  if (props.indicator === 'earthwork') {
+    return buildEarthworkSummary(props.stats, props.sampleName)
+  }
+  if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall') {
+    const title = props.indicator === 'retaining_wall' ? '挡墙' : '长度'
+    return buildLengthSummary(props.stats, props.sampleName, title)
+  }
+  if (props.indicator === 'path_offset') {
+    return buildPathOffsetSummary(props.stats, props.sampleName)
+  }
+  if (props.indicator === 'building_area') {
+    return buildAreaSummary(props.stats, props.sampleName)
+  }
+  return null
+})
+
+const cardTitle = computed(() => {
+  if (isSurveyPoint.value) return meta.value.title
+  return summaryModel.value?.title || props.indicator
+})
+
+const cardFailed = computed(() => {
+  if (isSurveyPoint.value) return !isPass.value
+  const last = summaryModel.value?.rows?.at(-1)
+  return last?.tone === 'fail'
+})
+
+const anchorStyle = computed(() => {
+  if (props.placement === 'center') return {}
+  return { left: `${props.x}px`, top: `${props.y}px` }
+})
+
+/**
+ * 把数值格式化成定点小数，非法值显示为 -。
+ *
+ * @param {*} val - 原始值
+ * @param {number} digits - 小数位
+ * @returns {string} 展示文本
+ */
+function formatNumber(val, digits = 2) {
+  if (val == null || val === '') return '-'
+  const n = Number(val)
+  return Number.isFinite(n) ? n.toFixed(digits) : String(val)
+}
+
+/**
+ * 转成数字，非法时按 0。
+ *
+ * @param {*} val - 原始值
+ * @returns {number} 数字
+ */
+function toNumber(val) {
+  const n = Number(val)
+  return Number.isFinite(n) ? n : 0
+}
+
+/**
+ * 校验结果是否通过。
+ *
+ * @param {object|null} stats - 对比指标
+ * @returns {boolean} 通过时为 true
+ */
+function isStatusPass(stats) {
+  const status = stats?.surveypointStatus
+  return status === '合格' || status === '通过'
+}
+
+/**
+ * 组装土石方白卡行。
+ *
+ * @param {object|null} stats - 对比指标
+ * @param {string} sampleName - 采样列文案
+ * @returns {object} 白卡模型
+ */
+function buildEarthworkSummary(stats, sampleName) {
+  const scanCut = toNumber(stats?.excavationScanValue)
+  const designCut = toNumber(stats?.excavationDesignValue)
+  const scanFill = toNumber(stats?.backfillScanValue)
+  const designFill = toNumber(stats?.backfillDesignValue)
+  const deviation = (scanCut + scanFill) - (designCut + designFill)
+  const designTotal = designCut + designFill
+  const rate = designTotal === 0 ? 0 : deviation / designTotal
+  const passed = Math.abs(rate) <= 0.02
+  const sign = deviation >= 0 ? '+' : ''
+  return {
+    title: '土石方',
+    sample: sampleName || '-',
+    rows: [
+      { label: '土方开挖', scan: formatNumber(scanCut), design: formatNumber(designCut) },
+      { label: '土方回填', scan: formatNumber(scanFill), design: formatNumber(designFill) },
+      {
+        label: '偏差',
+        scan: `${sign}${formatNumber(deviation)}`,
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
+      { label: '合格值', scan: '±2%', merged: true },
+      {
+        label: '校验结果',
+        scan: passed ? '通过' : '不通过',
+        merged: true,
+        tone: passed ? 'pass' : 'fail',
+      },
+    ],
+  }
+}
+
+/**
+ * 组装长度 / 挡墙白卡行。
+ *
+ * @param {object|null} stats - 对比指标或要素属性
+ * @param {string} sampleName - 采样列文案
+ * @param {string} title - 卡片标题
+ * @returns {object} 白卡模型
+ */
+function buildLengthSummary(stats, sampleName, title) {
+  const passed = isStatusPass(stats)
+  return {
+    title,
+    sample: sampleName || '-',
+    rows: [
+      {
+        label: '长度',
+        scan: formatNumber(stats?.surveypointLength),
+        design: formatNumber(stats?.designValue),
+      },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
+      {
+        label: '校验结果',
+        scan: stats?.surveypointStatus ?? '-',
+        merged: true,
+        tone: passed ? 'pass' : 'fail',
+      },
+    ],
+  }
+}
+
+/**
+ * 组装路径偏移白卡行。
+ *
+ * @param {object|null} stats - 对比指标
+ * @param {string} sampleName - 采样列文案
+ * @returns {object} 白卡模型
+ */
+function buildPathOffsetSummary(stats, sampleName) {
+  const passed = isStatusPass(stats)
+  const offsetCount = stats?.offsetCount ?? stats?.offsetNumber ?? stats?.offsetNum
+  return {
+    title: '路径偏移',
+    sample: sampleName || '-',
+    rows: [
+      {
+        label: '面积',
+        scan: formatNumber(stats?.constructionArea ?? stats?.surveypointArea),
+        design: formatNumber(stats?.designArea ?? stats?.designValue),
+      },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
+      { label: '偏移处数', scan: offsetCount ?? '-', merged: true },
+      { label: '偏移总面积', scan: formatNumber(stats?.offsetArea), merged: true },
+      {
+        label: '校验结果',
+        scan: stats?.surveypointStatus ?? '-',
+        merged: true,
+        tone: passed ? 'pass' : 'fail',
+      },
+    ],
+  }
+}
+
+/**
+ * 组装建筑面积白卡行。
+ *
+ * @param {object|null} stats - 对比指标
+ * @param {string} sampleName - 采样列文案
+ * @returns {object} 白卡模型
+ */
+function buildAreaSummary(stats, sampleName) {
+  const passed = isStatusPass(stats)
+  return {
+    title: '建筑面积',
+    sample: sampleName || '-',
+    rows: [
+      {
+        label: '建筑面积',
+        scan: formatNumber(stats?.surveypointArea),
+        design: formatNumber(stats?.designValue),
+      },
+      {
+        label: '偏差',
+        scan: formatNumber(stats?.deviationValue),
+        merged: true,
+        tone: passed ? undefined : 'fail',
+      },
+      {
+        label: '校验结果',
+        scan: stats?.surveypointStatus ?? '-',
+        merged: true,
+        tone: passed ? 'pass' : 'fail',
+      },
+    ],
+  }
+}
+
+/**
+ * 通过 / 不通过 / 偏差单元格 class。
+ *
+ * @param {{ tone?: string, label?: string }} row - 行模型
+ * @returns {string} class 名
+ */
+function summaryCellClass(row) {
+  if (row.tone === 'pass') return 'smp--pass'
+  if (row.tone === 'fail') return 'smp--fail'
+  if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
+  return row.merged ? '' : 'smp__td--scan'
+}
 </script>
 
 <style scoped>
 .smp {
+  --smp-title: #26292E;
+  --smp-text: #081422;
+  --smp-muted: #80868D;
+  --smp-fail: #EB4444;
+  --smp-pass: #16BB87;
+  --smp-brand: #1677FF;
+  --smp-line: rgba(8, 20, 34, 0.04);
   position: fixed;
-  width: 400px;
-  background: #fff;
-  border: 1px solid #D1D5DB;
+  box-sizing: border-box;
+  width: 394px;
+  background: linear-gradient(
+    165.87deg,
+    rgba(242, 249, 255, 0.9) 6.82%,
+    rgba(242, 249, 255, 0.72) 93.59%
+  );
   border-radius: 6px;
-  color: #1F2937;
-  font-size: 13px;
-  z-index: 9999;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  color: var(--smp-text);
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  z-index: 2000;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
   overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, calc(-100% - 10px));
 }
-
-/* ── 标题栏 ── */
-.smp__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 12px;
-  background: #F3F4F6;
-  border-bottom: 1px solid #E5E7EB;
+.smp--center {
+  left: 12px;
+  top: calc(var(--vis-header-height, 56px) + 23px + 40px + 23px);
+  transform: none;
 }
-.smp__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #111827;
-}
-.smp__close {
-  background: none;
-  border: none;
-  color: #6B7280;
-  font-size: 18px;
-  cursor: pointer;
-  line-height: 1;
-  padding: 0 2px;
-}
-.smp__close:hover { color: #111827; }
-
-/* ── 统计区 ── */
 .smp__stats {
-  padding: 8px 12px 6px;
-  border-bottom: 1px solid #E5E7EB;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  padding: 16px 16px 0;
+  box-sizing: border-box;
 }
-.smp__stat-line {
+.smp__stat {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px;
+  align-items: baseline;
+  min-width: 0;
   font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
 }
-.smp__stat-line--total { font-size: 13px; }
-.smp__stat-label { color: #6B7280; }
-.smp__stat-num   { color: #111827; font-weight: 500; }
-.smp__stat-sep   { width: 12px; }
-.smp--pass { color: #27AE60 !important; }
-.smp--fail { color: #E74C3C !important; }
-
-/* ── 表格 ── */
+.smp__stat-label { color: var(--smp-muted); }
+.smp__stat-num { color: var(--smp-text); }
+.smp--pass { color: var(--smp-pass) !important; }
+.smp--fail { color: var(--smp-fail) !important; }
+.smp__table-wrap {
+  box-sizing: border-box;
+  margin: 16px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
+}
 .smp__table {
   width: 100%;
   border-collapse: collapse;
+  border-style: hidden;
   table-layout: fixed;
 }
 .smp__th {
-  background: #F9FAFB;
-  color: #6B7280;
+  width: 25%;
+  height: 30px;
+  background: #F5F7FA;
+  color: var(--smp-title);
   font-size: 12px;
-  font-weight: 500;
-  text-align: center;
-  padding: 5px 4px;
-  border: 1px solid #E5E7EB;
+  font-weight: 400;
+  text-align: left;
+  padding: 4px 16px;
+  border: 1px solid var(--smp-line);
 }
-.smp__th:nth-child(1) { width: 52px; }
-.smp__th:nth-child(2) { width: 68px; }
-.smp__th:nth-child(3) { width: 100px; }
-.smp__th:nth-child(4) { width: 100px; }
-
 .smp__td {
-  text-align: center;
-  padding: 5px 6px;
-  border: 1px solid #E5E7EB;
-  color: #1F2937;
+  text-align: left;
+  padding: 4px 16px;
+  border: 1px solid var(--smp-line);
+  color: var(--smp-text);
   font-size: 12px;
+  line-height: 20px;
   vertical-align: middle;
 }
 .smp__td--point {
+  text-align: center;
   font-weight: 600;
-  font-size: 13px;
-  color: #1F2937;
-  background: #F9FAFB;
+  color: var(--smp-text);
+  background: transparent;
 }
-.smp__td--label {
-  color: #374151;
-  text-align: left;
-  padding-left: 8px;
+.smp__td--scan { color: var(--smp-brand); }
+.smp__td--ok { color: var(--smp-pass); }
+.smp__td--result { font-weight: 600; }
+.smp__td--alert { color: var(--smp-fail); }
+.smp__result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
-.smp__td--qualify {
-  color: #374151;
-  font-size: 11px;
+.smp__result-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
-.smp__td--result {
-  font-weight: 600;
-}
+.smp__result-icon svg { display: block; }
 </style>

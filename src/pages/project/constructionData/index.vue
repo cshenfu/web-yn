@@ -1,111 +1,100 @@
 <template>
   <div class="construction-data-page">
-    <!-- 天地图打底 -->
-    <TdMap class="page-map" map-type="satellite" height="100%" />
+    <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
-    <!-- 左侧面板 -->
-    <div class="form-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <!-- 面包屑 -->
+      <div class="breadcrumb">
+        <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+        <span class="separator">/</span>
+        <span>{{ projectName }}</span>
+      </div>
 
-      <template v-if="!isCollapsed">
-        <!-- 面包屑 -->
-        <div class="breadcrumb">
-          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
-          <span class="separator">/</span>
-          <span>{{ projectName }}</span>
+      <div class="panel-body">
+        <h2 class="page-title">施工数据</h2>
+
+        <!-- 步骤色块 -->
+        <div class="step-tabs">
+          <div
+            v-for="tab in tabList"
+            :key="tab.key"
+            class="step-tab"
+            :class="{ active: activeTab === tab.key }"
+            @click="switchTab(tab.key)"
+          >
+            {{ tab.label }}
+          </div>
         </div>
 
-        <div class="panel-body">
-          <h2 class="page-title">施工数据</h2>
+        <!-- 说明 -->
+        <div class="tip-text">
+          说明：将数据存放至对应的文件目录中。扫描工序及文件格式说明，详见
+          <span class="tip-link" @click="handleViewRequirement">扫描数据要求</span>。
+        </div>
 
-          <!-- 步骤色块 -->
-          <div class="step-tabs">
+        <!-- 数据分组 -->
+        <div class="group-list">
+          <div v-for="group in currentGroups" :key="group.title" class="data-group">
+            <h3 class="group-title">{{ group.title }}</h3>
             <div
-              v-for="tab in tabList"
-              :key="tab.key"
-              class="step-tab"
-              :class="{ active: activeTab === tab.key }"
-              @click="switchTab(tab.key)"
+              v-for="item in group.items"
+              :key="item.key"
+              class="data-row"
+              :style="{ '--upload-progress': getState(item.key).progress + '%' }"
             >
-              {{ tab.label }}
-            </div>
-          </div>
-
-          <!-- 说明 -->
-          <div class="tip-text">
-            说明：将数据存放至对应的文件目录中。扫描工序及文件格式说明，详见
-            <span class="tip-link" @click="handleViewRequirement">扫描数据要求</span>。
-          </div>
-
-          <!-- 数据分组 -->
-          <div class="group-list">
-            <div v-for="group in currentGroups" :key="group.title" class="data-group">
-              <h3 class="group-title">{{ group.title }}</h3>
-              <div
-                v-for="item in group.items"
-                :key="item.key"
-                class="data-row"
-                :style="{ '--upload-progress': getState(item.key).progress + '%' }"
-              >
-                <!-- 名称 + 状态图标 -->
-                <span class="data-name">
-                  {{ item.label }}
-                  <el-icon class="status-icon" :class="{ active: getState(item.key).hasData }">
-                    <CircleCheckFilled />
-                  </el-icon>
-                </span>
-
-                <!-- 文件路径 -->
-                <span
-                  class="data-path"
-                  :class="{ clickable: getState(item.key).hasData }"
-                  :title="getState(item.key).path"
-                  @click="getState(item.key).hasData && openFileManager(item)"
-                >
-                  {{ getState(item.key).path || '—' }}
-                </span>
-
-                <!-- 状态信息 -->
-                <span
-                  class="data-info"
-                  :class="{ warn: !getState(item.key).hasData && !getState(item.key).loading }"
-                >
-                  <template v-if="getState(item.key).loading">加载中…</template>
-                  <template v-else-if="getState(item.key).hasData">
-                    共有 {{ getState(item.key).count }} 个数据
-                  </template>
-                  <template v-else>未检测到数据</template>
-                </span>
-
-                <!-- 上传按钮 -->
-                <button
-                v-if="item.key != 'progress.platform.pointCloud'"
-                  class="upload-btn"
-                  :class="{ uploading: getState(item.key).uploading }"
-                  :disabled="getState(item.key).uploading || getState(item.key).loading"
-                  @click="triggerUpload(item)"
-                >
-                  {{ getState(item.key).uploading ? `${getState(item.key).progress}%` : '上传' }}
-                </button>
-
-                <!-- 刷新图标 -->
-                <el-icon
-                  class="refresh-icon"
-                  :class="{ spinning: getState(item.key).loading }"
-                  @click="handleRefresh(item.key)"
-                >
-                  <Refresh />
+              <!-- 名称 + 状态图标 -->
+              <span class="data-name">
+                {{ item.label }}
+                <el-icon class="status-icon" :class="{ active: getState(item.key).hasData }">
+                  <CircleCheckFilled />
                 </el-icon>
-              </div>
+              </span>
+
+              <!-- 文件路径 -->
+              <span
+                class="data-path"
+                :class="{ clickable: getState(item.key).hasData }"
+                :title="getState(item.key).path"
+                @click="getState(item.key).hasData && openFileManager(item)"
+              >
+                {{ getState(item.key).path || '—' }}
+              </span>
+
+              <!-- 状态信息 -->
+              <span
+                class="data-info"
+                :class="{ warn: !getState(item.key).hasData && !getState(item.key).loading }"
+              >
+                <template v-if="getState(item.key).loading">加载中…</template>
+                <template v-else-if="getState(item.key).hasData">
+                  共有 {{ getState(item.key).count }} 个数据
+                </template>
+                <template v-else>未检测到数据</template>
+              </span>
+
+              <!-- 上传按钮 -->
+              <button
+              v-if="item.key != 'progress.platform.pointCloud'"
+                class="upload-btn"
+                :class="{ uploading: getState(item.key).uploading }"
+                :disabled="getState(item.key).uploading || getState(item.key).loading"
+                @click="triggerUpload(item)"
+              >
+                {{ getState(item.key).uploading ? `${getState(item.key).progress}%` : '上传' }}
+              </button>
+
+              <!-- 刷新图标 -->
+              <el-icon
+                class="refresh-icon"
+                :class="{ spinning: getState(item.key).loading }"
+                @click="handleRefresh(item.key)"
+              >
+                <Refresh />
+              </el-icon>
             </div>
           </div>
         </div>
-      </template>
+      </div>
     </div>
 
     <!-- 隐藏文件选择框（共用一个，按行切换） -->
@@ -134,15 +123,11 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import {
-  Refresh,
-  CircleCheckFilled,
-  ArrowLeft,
-  ArrowRight
-} from '@element-plus/icons-vue'
+import { Refresh, CircleCheckFilled } from '@element-plus/icons-vue'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
-import TdMap from '@/pages/tdMap/index.vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
@@ -155,12 +140,16 @@ defineOptions({ name: 'constructionData' })
 
 const route = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const projectId   = route.query.projectId
 const projectName = route.query.projectName || '项目'
 
 const isCollapsed = ref(false)
 const activeTab   = ref('raw')
-const toggleCollapse = () => { isCollapsed.value = !isCollapsed.value }
+const toggleCollapse = () => {
+  isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
+}
 
 const fileDialogVisible = ref(false)
 const fileDialogItem = ref(null)
@@ -511,56 +500,33 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
 </script>
 
 <style scoped>
-/* ============ 整体：地图打底 ============ */
 .construction-data-page {
   position: relative;
   width: 100%;
-  height: calc(100vh - 80px);
-  overflow: hidden;
-  background: #f5f7fb;
-}
-
-.page-map {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
   height: 100%;
+  overflow: clip;
+  pointer-events: none;
+  background: transparent;
 }
 
-/* ============ 左侧面板 ============ */
 .form-panel {
+  pointer-events: auto;
   position: absolute;
   left: 0;
   top: 0;
   z-index: 20;
-  width: 50%;
+  width: 750px;
   height: 100%;
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
-  transition: transform 0.25s ease;
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   overflow-y: auto;
 }
 
 .form-panel.collapsed {
   transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
+  box-shadow: none;
 }
 
 /* ============ 面包屑 ============ */
