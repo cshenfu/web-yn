@@ -4,6 +4,7 @@
     title="文件管理"
     width="1000px"
     top="8vh"
+    append-to-body
     class="file-manager-dialog"
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
