@@ -1,12 +1,7 @@
 <template>
   <div class="project-manage-page">
     <div class="list-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" type="button" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
       <ProjectListPanel
         :data-list="projectList"
@@ -35,8 +30,8 @@
 
 <script setup>
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import ProjectMapPopup from './components/ProjectMapPopup.vue'
 import * as api from '@/api/modules/project'
@@ -305,24 +300,5 @@ onActivated(() => {
 
 .list-panel.collapsed {
   transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #0052d9;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 </style>

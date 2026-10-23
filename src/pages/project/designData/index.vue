@@ -1,12 +1,7 @@
 <template>
   <div class="design-data-page">
     <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
       <template v-if="!isCollapsed">
         <div class="breadcrumb">
@@ -67,7 +62,7 @@
 import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
-import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
@@ -187,22 +182,6 @@ const goProjectManage = () => {
 
 .form-panel.collapsed {
   transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
 }
 
 .breadcrumb {

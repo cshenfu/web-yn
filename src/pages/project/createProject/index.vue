@@ -1,12 +1,7 @@
 <template>
   <div class="create-project-page">
     <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
       <template v-if="!isCollapsed">
         <div class="breadcrumb">
@@ -215,7 +210,8 @@
 import { computed, reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
+import { Plus } from '@element-plus/icons-vue'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
@@ -780,22 +776,6 @@ onMounted(async () => {
 }
 .form-panel.collapsed {
   transform: translateX(calc(-100% + 0px));
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
 }
 
 .breadcrumb {

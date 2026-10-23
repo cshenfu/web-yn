@@ -1,12 +1,7 @@
 <template>
   <div class="construction-data-page">
     <div class="form-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <button class="collapse-btn" @click="toggleCollapse">
-        <el-icon>
-          <ArrowLeft v-if="!isCollapsed" />
-          <ArrowRight v-else />
-        </el-icon>
-      </button>
+      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
 
       <template v-if="!isCollapsed">
         <!-- 面包屑 -->
@@ -130,15 +125,11 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import {
-  Refresh,
-  CircleCheckFilled,
-  ArrowLeft,
-  ArrowRight
-} from '@element-plus/icons-vue'
+import { Refresh, CircleCheckFilled } from '@element-plus/icons-vue'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
+import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
@@ -537,22 +528,6 @@ const handleViewRequirement = () => window.open('/yn/docs/scan-requirement.pdf',
 
 .form-panel.collapsed {
   transform: translateX(-100%);
-}
-
-.collapse-btn {
-  position: absolute;
-  right: -28px;
-  top: 50%;
-  z-index: 30;
-  width: 28px;
-  height: 56px;
-  border: none;
-  border-radius: 0 28px 28px 0;
-  background: #ffffff;
-  color: #409eff;
-  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
-  cursor: pointer;
-  transform: translateY(-50%);
 }
 
 /* ============ 面包屑 ============ */
