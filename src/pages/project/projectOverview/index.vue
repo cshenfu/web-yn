@@ -21,7 +21,7 @@
     </div>
 
     <ProjectMapPopup
-      :project="selectedProject"
+      :project="popupProject"
       :get-viewer="getMapViewer"
       @action="handleAction"
     />
@@ -54,6 +54,8 @@ const loadingMore = ref(false)
 const isCollapsed = ref(false)
 const isFirstActivate = ref(true)
 const selectedId = ref(null)
+/** 气泡窗项目 id，只有点击地图标记时才设置 */
+const popupProjectId = ref(null)
 const projectList = ref([])
 const statusOptions = ref([])
 const managerOptions = ref([])
@@ -74,9 +76,11 @@ const searchParams = ref({
   projectName: '',
 })
 
-const selectedProject = computed(() =>
-  projectList.value.find((item) => String(item.id) === String(selectedId.value)) || null
-)
+const popupProject = computed(() => {
+  if (popupProjectId.value == null) return null
+  const key = String(popupProjectId.value)
+  return projectList.value.find((item) => String(item.id) === key) || null
+})
 
 /**
  * 获取共享地图的 Cesium.Viewer。
@@ -210,11 +214,12 @@ const loadMore = () => {
 const handleSelect = (item) => {
   if (!item) return
   selectedId.value = item.id
+  popupProjectId.value = null
   focusProject(item)
 }
 
 /**
- * 点地图标记：选中对应项目并定位。
+ * 点地图标记：选中对应项目、定位并弹出气泡窗。
  *
  * @param {{type: string, data: object}} payload - 标记点击参数
  * @returns {void}
@@ -222,6 +227,7 @@ const handleSelect = (item) => {
 const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
   selectedId.value = data.id
+  popupProjectId.value = data.id
   focusProject(data)
 }
 
@@ -266,6 +272,7 @@ onActivated(() => {
     resizeMapViewSoon()
     return
   }
+  popupProjectId.value = null
   getProjectList()
 })
 </script>

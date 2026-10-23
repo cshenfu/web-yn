@@ -55,10 +55,10 @@ import { parseProjectLngLat } from '@/utils/cesiumProjectMarkerUtils'
 import { formatConstructionPeriod } from '../../projectManage/projectFormat'
 import { getStatusColor, getStatusText } from '../overviewFormat'
 
-/** 定位针宽 28、高 36，弹窗贴在针右侧并与针顶对齐 */
-const PIN_HALF_WIDTH = 14
+/** 定位针高 36；弹窗水平居中在针正上方，底部箭头高 9，箭头尖与针顶留 4 */
 const PIN_HEIGHT = 36
-const POPUP_GAP = 12
+const ARROW_HEIGHT = 9
+const POPUP_GAP = 4
 
 const props = defineProps({
   project: { type: Object, default: null },
@@ -102,19 +102,16 @@ const projectToHost = (viewer, lngLat, hostEl) => {
 }
 
 /**
- * 按项目点坐标摆放弹窗，右侧放不下时翻到针左侧，且不越过地图左边界（左侧面板）。
+ * 把弹窗水平居中放在定位针正上方，底部箭头对准项目点。
  *
  * @param {HTMLElement} el - 弹窗节点
- * @param {{x: number, y: number, left: number, right: number}} anchor - 项目点坐标
+ * @param {{x: number, y: number}} anchor - 项目点坐标
  * @returns {void}
  */
 const placePopup = (el, anchor) => {
-  const width = el.offsetWidth
-  let left = anchor.x + PIN_HALF_WIDTH + POPUP_GAP
-  if (left + width > anchor.right) {
-    left = Math.max(anchor.left, anchor.x - PIN_HALF_WIDTH - POPUP_GAP - width)
-  }
-  el.style.transform = `translate(${Math.round(left)}px, ${Math.round(anchor.y - PIN_HEIGHT)}px)`
+  const left = anchor.x - el.offsetWidth / 2
+  const top = anchor.y - PIN_HEIGHT - POPUP_GAP - ARROW_HEIGHT - el.offsetHeight
+  el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
   el.style.visibility = 'visible'
 }
 
@@ -183,7 +180,6 @@ onBeforeUnmount(stopSync)
   width: 410px;
   visibility: hidden;
   pointer-events: auto;
-  overflow: hidden;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.82);
   backdrop-filter: blur(3.5px);
@@ -192,7 +188,22 @@ onBeforeUnmount(stopSync)
   font-family: 'PingFang SC', sans-serif;
 }
 
+/* 用三角而非旋转方块，避免半透明背景与弹窗重叠处颜色加深 */
+.project-map-popup::after {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-top: 9px solid rgba(255, 255, 255, 0.82);
+  border-right: 8px solid transparent;
+  border-left: 8px solid transparent;
+  content: '';
+  transform: translateX(-50%);
+}
+
 .popup-header {
+  border-radius: 6px 6px 0 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
