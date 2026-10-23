@@ -127,6 +127,7 @@ import { Refresh, CircleCheckFilled } from '@element-plus/icons-vue'
 import { S3Client } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import FileManagerDialog from './components/FileManagerDialog.vue'
 import {
   getFileList,
@@ -139,6 +140,7 @@ defineOptions({ name: 'constructionData' })
 
 const route = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const projectId   = route.query.projectId
 const projectName = route.query.projectName || '项目'
 
@@ -146,6 +148,7 @@ const isCollapsed = ref(false)
 const activeTab   = ref('raw')
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 
 const fileDialogVisible = ref(false)

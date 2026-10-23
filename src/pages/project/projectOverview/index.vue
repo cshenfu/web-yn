@@ -232,6 +232,7 @@ const handleProjectMarkerClick = ({ data }) => {
  */
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 
 const { handleAction, handleCreateProject } = useProjectActions()

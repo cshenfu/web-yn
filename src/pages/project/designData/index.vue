@@ -61,6 +61,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ariaProps, ElMessageBox } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import RoadTab from './tabs/RoadTab.vue'
 import FanBaseTab from './tabs/FanBaseTab.vue'
 import LiftingTab from './tabs/LiftingTab.vue'
@@ -70,6 +71,7 @@ defineOptions({ name: 'designData' })
 
 const route = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const isCollapsed = ref(false)
 const projectName = computed(() => route.query.projectName || '项目详情')
 const projectId = computed(() => route.query.projectId || '')
@@ -141,6 +143,7 @@ const handleCancel = () => {
 
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 
 const goProjectManage = () => {

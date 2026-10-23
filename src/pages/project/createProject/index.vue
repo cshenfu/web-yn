@@ -210,6 +210,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as projectApi from '@/api/modules/project'
 import * as uploadApi from '@/api/modules/upload'
@@ -221,6 +222,7 @@ defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
+const { resizeMapViewSoon } = useSharedCesiumMap()
 const areaContent = ref(null)
 const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
@@ -351,6 +353,7 @@ const thinningCoordinate = (pointList) => {
 // ─── 导航 ──────────────────────────────────────────────────
 const toggleCollapse  = () => {
   isCollapsed.value = !isCollapsed.value
+  resizeMapViewSoon()
 }
 /**
  * 返回进入本页前的来源页（项目总览或项目管理）。
