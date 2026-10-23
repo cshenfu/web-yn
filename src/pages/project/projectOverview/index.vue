@@ -12,28 +12,33 @@
         :data-list="projectList"
         :status-options="statusOptions"
         :manager-options="managerOptions"
-        :area-code-options="areaCodeOptions"
         :search-params="searchParams"
-        :page-info="pageInfo"
         :selected-id="selectedId"
         :loading="loading"
+        :loading-more="loadingMore"
+        :has-more="hasMore"
         @search="handleSearch"
-        @reset="handleReset"
-        @page-change="handlePageChange"
+        @load-more="loadMore"
         @select="handleSelect"
-        @action="handleAction"
         @create-project="handleCreateProject"
+        @close="toggleCollapse"
       />
     </div>
+
+    <ProjectMapPopup
+      :project="selectedProject"
+      :get-viewer="getMapViewer"
+      @action="handleAction"
+    />
   </div>
 </template>
 
 <script setup>
-import { onActivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import ProjectListPanel from './components/ProjectListPanel.vue'
-import { getProvince } from '@/api/modules/base'
+import ProjectMapPopup from './components/ProjectMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
@@ -41,6 +46,7 @@ import { useProjectActions } from '@/composables/useProjectActions'
 defineOptions({ name: 'projectOverview' })
 
 const {
+  cesiumMapRef,
   mapDataList,
   mapSelectedId,
   markerClickHandler,
@@ -49,48 +55,40 @@ const {
 } = useSharedCesiumMap()
 
 const loading = ref(false)
+const loadingMore = ref(false)
 const isCollapsed = ref(false)
 const isFirstActivate = ref(true)
 const selectedId = ref(null)
 const projectList = ref([])
-const areaCodeOptions = ref([])
 const statusOptions = ref([])
 const managerOptions = ref([])
 
 const pageInfo = ref({
   pageNum: 1,
-  pageSize: 10,
+  pageSize: 20,
   total: 0,
 })
 
-const searchParams = ref(createEmptySearchParams())
+let requestSeq = 0
 
-/**
- * 生成空的筛选条件。
- *
- * @returns {object} 筛选表单初始值
- */
-function createEmptySearchParams() {
-  return {
-    status: '',
-    managerId: '',
-    areaCode: [],
-    createDate: [],
-    projectName: '',
-  }
-}
+const hasMore = computed(() => projectList.value.length < pageInfo.value.total)
 
-/**
- * 从 cascader 数组中分别提取省/市/区 code。
- *
- * @param {Array<string>} areaCode - 级联选中值
- * @returns {{province: string, city: string, district: string}} 省市区编码
- */
-const parseAreaCode = (areaCode = []) => ({
-  province: areaCode[0] || '',
-  city: areaCode[1] || '',
-  district: areaCode[2] || '',
+const searchParams = ref({
+  status: '',
+  managerId: '',
+  projectName: '',
 })
+
+const selectedProject = computed(() =>
+  projectList.value.find((item) => String(item.id) === String(selectedId.value)) || null
+)
+
+/**
+ * 获取共享地图的 Cesium.Viewer。
+ *
+ * @returns {object|null} Viewer，地图未就绪时为 null
+ */
+const getMapViewer = () => cesiumMapRef.value?.getViewer() ?? null
 
 /**
  * 组装项目分页查询参数，空值不传。
@@ -98,19 +96,13 @@ const parseAreaCode = (areaCode = []) => ({
  * @returns {object} 请求参数
  */
 const buildProjectQuery = () => {
-  const params = searchParams.value
-  const { province, city, district } = parseAreaCode(params.areaCode)
+  const { status, managerId, projectName } = searchParams.value
   const query = {
     pageNo: pageInfo.value.pageNum,
     pageSize: pageInfo.value.pageSize,
-    projectName: params.projectName || undefined,
-    status: params.status || undefined,
-    managerId: params.managerId || undefined,
-    province: province || undefined,
-    city: city || undefined,
-    district: district || undefined,
-    createTimeStart: params.createDate?.[0] || undefined,
-    createTimeEnd: params.createDate?.[1] || undefined,
+    projectName: projectName || undefined,
+    status: status || undefined,
+    managerId: managerId || undefined,
   }
   Object.keys(query).forEach((key) => {
     if (query[key] === undefined) delete query[key]
@@ -152,86 +144,66 @@ const getManageInfo = async () => {
 }
 
 /**
- * 拉取省市区级联数据。
- *
- * @returns {Promise<void>}
- */
-const getAreaData = async () => {
-  try {
-    const res = await getProvince()
-    if (res.code === 200) {
-      areaCodeOptions.value = res.data?.subList || []
-    }
-  } catch (err) {
-    console.error('获取区域数据失败:', err)
-  }
-}
-
-/**
- * 把分页结果写进列表，不改变地图相机。
+ * 把分页结果写进列表（首页覆盖、后续页追加），不改变地图相机。
  *
  * @param {object|null|undefined} data - 分页接口 data
+ * @param {boolean} append - 是否追加到已有列表
  * @returns {void}
  */
-const applyProjectListResult = (data) => {
-  projectList.value = data?.list || []
+const applyProjectListResult = (data, append) => {
+  const list = data?.list || []
+  projectList.value = append ? [...projectList.value, ...list] : list
   pageInfo.value.total = data?.total || 0
   syncSelectedProject(projectList.value)
 }
 
 /**
- * 按当前筛选和分页拉取项目列表。
+ * 按当前筛选拉取一页项目；筛选变化后旧请求的结果直接丢弃。
  *
+ * @param {boolean} [append=false] - true 时拉下一页并追加，false 时从第一页重载
  * @returns {Promise<void>}
  */
-const getProjectList = async () => {
-  loading.value = true
+const getProjectList = async (append = false) => {
+  const seq = ++requestSeq
+  const flag = append ? loadingMore : loading
+  pageInfo.value.pageNum = append ? pageInfo.value.pageNum + 1 : 1
+  flag.value = true
   try {
     const res = await api.getProjectPage(buildProjectQuery())
+    if (seq !== requestSeq) return
     if (res.code === 200) {
-      applyProjectListResult(res.data)
+      applyProjectListResult(res.data, append)
     } else {
+      if (append) pageInfo.value.pageNum -= 1
       ElMessage.error(res.msg || '获取列表失败')
     }
   } catch (err) {
+    if (seq !== requestSeq) return
+    if (append) pageInfo.value.pageNum -= 1
     console.error('获取项目列表失败:', err)
     ElMessage.error('获取列表失败，请重试')
   } finally {
-    loading.value = false
+    flag.value = false
   }
 }
 
 /**
- * 点搜索后查第一页。
+ * 筛选变化后从第一页重载。
  *
  * @returns {void}
  */
 const handleSearch = () => {
-  pageInfo.value.pageNum = 1
   getProjectList()
 }
 
 /**
- * 清空筛选后查第一页。
+ * 列表滚到底部时加载下一页。
  *
  * @returns {void}
  */
-const handleReset = () => {
-  searchParams.value = createEmptySearchParams()
-  pageInfo.value.pageNum = 1
-  getProjectList()
-}
-
-/**
- * 处理分页或每页条数变化。
- *
- * @param {{pageNum: number, pageSize: number}} payload - 分页参数
- * @returns {void}
- */
-const handlePageChange = ({ pageNum, pageSize }) => {
-  pageInfo.value.pageNum = pageNum
-  pageInfo.value.pageSize = pageSize
-  getProjectList()
+const loadMore = () => {
+  if (loading.value || loadingMore.value || !hasMore.value) return
+  getProjectList(true)
 }
 
 /**
@@ -268,23 +240,7 @@ const toggleCollapse = () => {
   resizeMapViewSoon()
 }
 
-/**
- * 当前页删空且不是第一页时，页码减 1。
- *
- * @returns {void}
- */
-const rewindPageIfLastItem = () => {
-  if (projectList.value.length === 1 && pageInfo.value.pageNum > 1) {
-    pageInfo.value.pageNum -= 1
-  }
-}
-
-const { handleAction, handleCreateProject } = useProjectActions({
-  onDeleted: () => {
-    rewindPageIfLastItem()
-    getProjectList()
-  },
-})
+const { handleAction, handleCreateProject } = useProjectActions()
 
 /**
  * 首次进入时拉选项和列表。
@@ -293,7 +249,6 @@ const { handleAction, handleCreateProject } = useProjectActions({
  */
 const initPage = async () => {
   await getManageInfo()
-  await getAreaData()
   await getProjectList()
 }
 
@@ -339,8 +294,9 @@ onActivated(() => {
   width: 750px;
   max-width: 100%;
   height: 100%;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 4px 0 18px rgba(0, 0, 0, 0.14);
+  background: #ffffff;
+  box-shadow: 1px 0 2px rgba(0, 0, 0, 0.03), 1px 0 6px -1px rgba(0, 0, 0, 0.02),
+    2px 0 4px rgba(0, 0, 0, 0.02);
   transition: transform 0.25s ease;
   box-sizing: border-box;
   display: flex;
@@ -361,7 +317,7 @@ onActivated(() => {
   border: none;
   border-radius: 0 28px 28px 0;
   background: #ffffff;
-  color: #409eff;
+  color: #0052d9;
   box-shadow: 4px 0 12px rgba(0, 0, 0, 0.14);
   cursor: pointer;
   transform: translateY(-50%);

@@ -15,6 +15,7 @@
         height="100%"
         :data-list="mapDataList"
         :selected-id="mapSelectedId"
+        :show-project-info-window="route.name !== 'projectOverview'"
         :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
       />

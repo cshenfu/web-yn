@@ -1,19 +1,22 @@
 <template>
   <div class="project-list-panel">
-    <div class="panel-inner">
-      <div class="list-header">
-        <div class="title">项目总览</div>
-        <el-button type="primary" @click="handleCreateProject">
-          <el-icon><Plus /></el-icon>
-          <span>新建项目</span>
-        </el-button>
-      </div>
+    <div class="panel-header">
+      <el-icon class="close-icon" @click="handleClose"><Close /></el-icon>
+      <span class="panel-title">我的项目</span>
+      <el-button type="primary" class="create-btn" @click="handleCreateProject">
+        <el-icon><FolderAdd /></el-icon>
+        <span>新建项目</span>
+      </el-button>
+    </div>
 
+    <div class="panel-body">
       <div class="filter-bar">
         <el-select
           v-model="searchParams.status"
-          placeholder="全部状态"
+          class="filter-item"
+          placeholder="状态"
           clearable
+          @change="handleSearch"
         >
           <el-option
             v-for="item in statusOptions"
@@ -25,8 +28,10 @@
 
         <el-select
           v-model="searchParams.managerId"
-          placeholder="全部负责人"
+          class="filter-item"
+          placeholder="负责人"
           clearable
+          @change="handleSearch"
         >
           <el-option
             v-for="item in managerOptions"
@@ -36,38 +41,15 @@
           />
         </el-select>
 
-        <el-cascader
-          v-model="searchParams.areaCode"
-          :options="areaCodeOptions"
-          :props="areaCascaderProps"
-          placeholder="请选择所属区域"
-          clearable
-          filterable
-          collapse-tags
-        />
-      </div>
-
-      <div class="filter-bar-2">
-        <el-date-picker
-          v-model="searchParams.createDate"
-          type="datetimerange"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          value-format="YYYY-MM-DD HH:mm:ss"
-        />
-
         <el-input
           v-model="searchParams.projectName"
-          placeholder="请输入项目名称"
+          class="filter-item filter-name"
+          placeholder="项目名称"
           clearable
+          :suffix-icon="Search"
           @keyup.enter="handleSearch"
+          @clear="handleSearch"
         />
-
-        <div class="filter-actions">
-          <el-button type="primary" @click="handleSearch">搜索</el-button>
-          <el-button @click="handleReset">重置</el-button>
-        </div>
       </div>
 
       <div
@@ -75,6 +57,7 @@
         ref="listBodyRef"
         v-loading="loading"
         class="list-body"
+        @scroll.passive="handleListScroll"
       >
         <div
           v-for="item in dataList"
@@ -86,100 +69,40 @@
         >
           <div class="card-top">
             <span class="project-name">{{ item.projectName }}</span>
-            <span class="project-status" :class="getStatusClass(item.status)">
-              {{ item.statusDesc || getStatusText(item.status) }}
+            <span class="project-status" :style="{ color: getStatusColor(item.status) }">
+              {{ getStatusText(item) }}
             </span>
-            <span class="status-pct">{{ getProgressPercent(item) }}%</span>
           </div>
 
-          <el-progress
-            :percentage="getProgressPercent(item)"
-            :color="getProgressColor(item.status)"
-            :show-text="false"
-            :stroke-width="5"
-            class="card-progress"
-          />
+          <div class="card-progress">
+            <div class="progress-track">
+              <div class="progress-fill" :style="getProgressFillStyle(item)"></div>
+            </div>
+            <span class="progress-pct">{{ getProgressPercent(item) }}%</span>
+          </div>
 
           <div class="card-meta">
-            <span class="meta-item meta-addr">{{ item.address || '-' }}</span>
             <span class="meta-item">
               <el-icon><User /></el-icon>
               {{ item.managerName || '-' }}
             </span>
             <span class="meta-item">
-              <el-icon><Timer /></el-icon>
-              {{ item.constructionPeriod || '-' }}
+              <el-icon><Clock /></el-icon>
+              {{ getCardTime(item) }}
             </span>
           </div>
+        </div>
 
-          <div class="card-actions">
-            <el-button
-              link
-              type="primary"
-              @click.stop="handleActionClick('setting', item)"
-            >
-              项目设置
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              @click.stop="handleActionClick('design', item)"
-            >
-              设计数据
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              @click.stop="handleActionClick('construction', item)"
-            >
-              施工数据
-            </el-button>
-            <el-button
-              v-if="canShowExtraActions(item.status)"
-              link
-              type="primary"
-              @click.stop="handleActionClick('view', item)"
-            >
-              可视化分析
-            </el-button>
-            <el-button
-              v-if="canShowExtraActions(item.status)"
-              link
-              type="primary"
-              @click.stop="handleActionClick('track', item)"
-            >
-              计算追踪
-            </el-button>
-            <el-button
-              link
-              type="danger"
-              class="delete-action"
-              :class="{ 'is-alone': !canShowExtraActions(item.status) }"
-              @click.stop="handleActionClick('delete', item)"
-            >
-              删除项目
-            </el-button>
-          </div>
+        <div v-if="hasList && !loading" class="list-footer">
+          {{ loadingMore ? '加载中...' : hasMore ? '' : '没有更多了' }}
         </div>
       </div>
 
       <div v-else class="empty-box">
         <div class="empty-text">您暂时还没有项目</div>
-        <el-button type="primary" @click="handleCreateProject">
+        <el-button type="primary" class="create-btn" @click="handleCreateProject">
           新建项目
         </el-button>
-      </div>
-
-      <div class="pagination-wrapper">
-        <el-pagination
-          :current-page="pageInfo.pageNum"
-          :page-size="pageInfo.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pageInfo.total"
-          layout="total, sizes, prev, pager, next"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
       </div>
     </div>
   </div>
@@ -187,62 +110,37 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { Plus, Timer, User } from '@element-plus/icons-vue'
-import { canShowExtraActions } from '@/composables/useProjectActions'
-
-const STATUS_TEXT_MAP = {
-  PENDING: '待启动',
-  IN_PROGRESS: '施工中',
-  SUSPENDED: '暂停中',
-  COMPLETED: '已完工',
-}
-
-const STATUS_CLASS_MAP = {
-  PENDING: 'status-pending',
-  IN_PROGRESS: 'status-progress',
-  SUSPENDED: 'status-warning',
-  COMPLETED: 'status-done',
-}
-
-const STATUS_COLOR_MAP = {
-  PENDING: '#909399',
-  IN_PROGRESS: '#409EFF',
-  SUSPENDED: '#E6A23C',
-  COMPLETED: '#67C23A',
-}
+import { Clock, Close, FolderAdd, Search, User } from '@element-plus/icons-vue'
+import {
+  formatDateTime,
+  getProgressPercent,
+  getStatusColor,
+  getStatusText,
+} from '../overviewFormat'
 
 const props = defineProps({
   dataList: { type: Array, default: () => [] },
   statusOptions: { type: Array, default: () => [] },
   managerOptions: { type: Array, default: () => [] },
-  areaCodeOptions: { type: Array, default: () => [] },
   searchParams: { type: Object, required: true },
-  pageInfo: {
-    type: Object,
-    default: () => ({ pageNum: 1, pageSize: 10, total: 0 }),
-  },
   selectedId: { type: [Number, String], default: null },
   loading: { type: Boolean, default: false },
+  loadingMore: { type: Boolean, default: false },
+  hasMore: { type: Boolean, default: false },
 })
+
+/** 距列表底部小于该像素时触发加载下一页 */
+const LOAD_MORE_THRESHOLD = 80
 
 const emit = defineEmits([
   'search',
-  'reset',
-  'page-change',
+  'load-more',
   'select',
-  'action',
   'create-project',
+  'close',
 ])
 
 const listBodyRef = ref(null)
-
-const areaCascaderProps = {
-  label: 'regionName',
-  value: 'regionCode',
-  children: 'subList',
-  checkStrictly: true,
-  emitPath: true,
-}
 
 const hasList = computed(() => (props.dataList || []).length > 0)
 
@@ -258,40 +156,24 @@ const isSelected = (item) => {
 }
 
 /**
- * 将状态码转成中文文案。
- *
- * @param {string} status - 项目状态
- * @returns {string} 状态文案
- */
-const getStatusText = (status) => STATUS_TEXT_MAP[status] || '-'
-
-/**
- * 将状态码转成样式类名。
- *
- * @param {string} status - 项目状态
- * @returns {string} 样式类名
- */
-const getStatusClass = (status) => STATUS_CLASS_MAP[status] || ''
-
-/**
- * 按状态返回进度条颜色。
- *
- * @param {string} status - 项目状态
- * @returns {string} 十六进制颜色
- */
-const getProgressColor = (status) => STATUS_COLOR_MAP[status] || '#909399'
-
-/**
- * 读取进度百分比，缺省或非法值按 0 处理。
+ * 生成进度条填充样式：宽度跟随进度，颜色跟随状态。
  *
  * @param {object} item - 项目数据
- * @returns {number} 0–100 的整数进度
+ * @returns {{width: string, background: string}} 内联样式
  */
-const getProgressPercent = (item) => {
-  const value = Number(item?.progress)
-  if (!Number.isFinite(value) || value < 0) return 0
-  return Math.min(100, Math.round(value))
-}
+const getProgressFillStyle = (item) => ({
+  width: `${getProgressPercent(item)}%`,
+  background: getStatusColor(item.status),
+})
+
+/**
+ * 卡片底部时间，优先创建时间，缺省时回退到施工周期。
+ *
+ * @param {object} item - 项目数据
+ * @returns {string} 时间文案
+ */
+const getCardTime = (item) =>
+  formatDateTime(item?.createTime) || item?.constructionPeriod || '-'
 
 /**
  * 将选中卡片滚到列表可视区域。
@@ -307,7 +189,16 @@ const scrollSelectedCardIntoView = () => {
 }
 
 /**
- * 点击标题或空态上的新建项目。
+ * 点击标题右侧关闭图标，由父页收起面板。
+ *
+ * @returns {void}
+ */
+const handleClose = () => {
+  emit('close')
+}
+
+/**
+ * 点击新建项目。
  *
  * @returns {void}
  */
@@ -316,45 +207,38 @@ const handleCreateProject = () => {
 }
 
 /**
- * 点击搜索，由父页按当前筛选查第一页。
+ * 筛选变化，列表回到顶部，由父页按当前条件重载第一页。
  *
  * @returns {void}
  */
 const handleSearch = () => {
+  if (listBodyRef.value) listBodyRef.value.scrollTop = 0
   emit('search')
 }
 
 /**
- * 点击重置，由父页清空条件后查第一页。
+ * 列表接近底部（或内容不足一屏）且还有数据时，通知父页加载下一页。
  *
  * @returns {void}
  */
-const handleReset = () => {
-  emit('reset')
+const requestMoreIfNearBottom = () => {
+  const el = listBodyRef.value
+  if (!el || !props.hasMore || props.loading || props.loadingMore) return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight > LOAD_MORE_THRESHOLD) return
+  emit('load-more')
 }
 
 /**
- * 切换每页条数后回到第一页。
+ * 列表滚动时检查是否需要加载下一页。
  *
- * @param {number} size - 每页条数
  * @returns {void}
  */
-const handleSizeChange = (size) => {
-  emit('page-change', { pageNum: 1, pageSize: size })
+const handleListScroll = () => {
+  requestMoreIfNearBottom()
 }
 
 /**
- * 切换页码。
- *
- * @param {number} page - 目标页码
- * @returns {void}
- */
-const handleCurrentChange = (page) => {
-  emit('page-change', { pageNum: page, pageSize: props.pageInfo.pageSize })
-}
-
-/**
- * 点击卡片空白处，仅选中不跳页。
+ * 点击卡片选中项目。
  *
  * @param {object} item - 项目数据
  * @returns {void}
@@ -363,22 +247,19 @@ const handleCardClick = (item) => {
   emit('select', item)
 }
 
-/**
- * 点击卡片操作，阻止冒泡以免触发选中。
- *
- * @param {string} type - 操作类型
- * @param {object} item - 项目数据
- * @returns {void}
- */
-const handleActionClick = (type, item) => {
-  emit('action', { type, row: item })
-}
-
 watch(
   () => props.selectedId,
   async () => {
     await nextTick()
     scrollSelectedCardIntoView()
+  }
+)
+
+watch(
+  () => [props.dataList, props.loading, props.loadingMore],
+  async () => {
+    await nextTick()
+    requestMoreIfNearBottom()
   }
 )
 </script>
@@ -391,61 +272,88 @@ watch(
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
+  font-family: 'PingFang SC', sans-serif;
 }
 
-.panel-inner {
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 64px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #f0f0f0;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.close-icon {
+  font-size: 20px;
+  color: rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.close-icon:hover {
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.panel-title {
+  flex: 1;
+  font-size: 14px;
+  line-height: 22px;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.create-btn {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 3px;
+  --el-button-bg-color: #0052d9;
+  --el-button-border-color: #0052d9;
+}
+
+.create-btn :deep(.el-icon) {
+  margin-right: 8px;
+}
+
+.panel-body {
   flex: 1;
   min-height: 0;
-  height: 100%;
-  padding: 28px 24px 16px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  gap: 16px;
   box-sizing: border-box;
 }
 
-.list-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  flex-shrink: 0;
-}
-
-.title {
-  font-size: 18px;
-  font-weight: 600;
-  color: #303133;
-}
-
 .filter-bar {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.2fr;
-  gap: 8px;
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.filter-bar-2 {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr auto;
-  gap: 8px;
-  margin-bottom: 14px;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-.filter-bar :deep(.el-select),
-.filter-bar :deep(.el-cascader),
-.filter-bar-2 :deep(.el-date-editor),
-.filter-bar-2 :deep(.el-input) {
-  width: 100%;
-}
-
-.filter-actions {
   display: flex;
-  gap: 8px;
-  white-space: nowrap;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.filter-item {
+  width: 135px;
+}
+
+.filter-name {
+  width: 231px;
+}
+
+.filter-bar :deep(.el-select__wrapper),
+.filter-bar :deep(.el-input__wrapper) {
+  min-height: 32px;
+  padding: 0 8px 0 12px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #dadcde inset;
+}
+
+.filter-bar :deep(.el-input__inner) {
+  height: 30px;
+}
+
+.filter-bar :deep(.el-select__placeholder.is-transparent),
+.filter-bar :deep(.el-input__inner::placeholder) {
+  color: #9ca1a7;
 }
 
 .list-body {
@@ -454,115 +362,99 @@ watch(
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
 }
 
 .project-card {
-  padding: 12px 14px 10px;
-  background: #ffffff;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: #f8f9fb;
+  border: 2px solid transparent;
+  border-radius: 4px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color 0.2s;
   flex-shrink: 0;
 }
 
 .project-card:hover {
-  border-color: #409eff;
-  box-shadow: 0 4px 14px rgba(64, 158, 255, 0.16);
+  border-color: rgba(0, 82, 217, 0.35);
 }
 
 .project-card.selected {
-  border-color: #409eff;
-  background: #f5f9ff;
+  border-color: #0052d9;
 }
 
 .card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 16px;
 }
 
 .project-name {
   flex: 1;
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: #303133;
+  font-size: 16px;
+  line-height: 22px;
+  color: #39434e;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .project-status {
-  margin-left: 8px;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 20px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.status-pct {
-  margin-left: 8px;
-  font-size: 12px;
-  color: #606266;
-  flex-shrink: 0;
+.card-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
 }
 
-.status-pending { color: #909399; }
-.status-progress { color: #409eff; }
-.status-warning { color: #e6a23c; }
-.status-done { color: #67c23a; }
+.progress-track {
+  flex: 1;
+  height: 12px;
+  border-radius: 17px;
+  background: #f0f4fe;
+  overflow: hidden;
+}
 
-.card-progress {
-  margin-bottom: 8px;
+.progress-fill {
+  height: 100%;
+  border-radius: 17px;
+  opacity: 0.6;
+  transition: width 0.3s;
+}
+
+.progress-pct {
+  min-width: 30px;
+  font-family: 'Poppins', sans-serif;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 18px;
+  color: #80868d;
+  text-align: right;
 }
 
 .card-meta {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  color: #909399;
-  line-height: 18px;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 14px;
+  color: #80868d;
 }
 
 .meta-item {
   display: flex;
   align-items: center;
-  gap: 4px;
-}
-
-.meta-addr {
-  width: 100%;
-}
-
-.card-actions {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  column-gap: 8px;
-  row-gap: 2px;
-  border-top: 1px solid #f2f3f5;
-  padding-top: 6px;
-}
-
-.card-actions :deep(.el-button) {
-  width: 100%;
-  height: 26px;
-  margin-left: 0;
-  padding-left: 0;
-  padding-right: 0;
-  justify-content: flex-start;
-  font-size: 13px;
-}
-
-.card-actions :deep(.el-button + .el-button) {
-  margin-left: 0;
-}
-
-.delete-action.is-alone {
-  grid-column: 3;
+  gap: 8px;
 }
 
 .empty-box {
@@ -576,17 +468,15 @@ watch(
 .empty-text {
   margin-bottom: 16px;
   font-size: 14px;
-  color: #909399;
+  color: #9ca1a7;
 }
 
-.pagination-wrapper {
+.list-footer {
   flex-shrink: 0;
-  margin-top: 12px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-:deep(.el-button .el-icon) {
-  margin-right: 4px;
+  min-height: 20px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #9ca1a7;
+  text-align: center;
 }
 </style>
