@@ -279,6 +279,8 @@ const handleLogout = async () => {
 
 .system-name {
   color: transparent;
+  position: relative;
+  top: 4px; /* 下移 4px，上移用负值 */
   font-family: Alimama, 'Alimama ShuHeiTi', 'PingFang SC', sans-serif !important;
   font-size: 18px;
   font-weight: 400;
