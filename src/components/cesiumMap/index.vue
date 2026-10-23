@@ -315,23 +315,52 @@ const stopRotate = () => {
 }
 
 /**
+ * 项目中心点转到地球背面时隐藏，避免图标穿透地球始终可见。
+ *
+ * @param {object} position 中心点世界坐标 Cartesian3
+ * @returns {object} Cesium.CallbackProperty，位于地球正面时为 true
+ */
+const createMarkerHorizonShow = (position) => {
+  return new Cesium.CallbackProperty(() => isAboveHorizon(position), false)
+}
+
+/**
+ * 项目名称仅在选中、且中心点位于地球正面时显示。
+ *
+ * @param {object} item 项目数据
+ * @param {object} position 中心点世界坐标 Cartesian3
+ * @returns {object} Cesium.CallbackProperty，应显示时为 true
+ */
+const createMarkerLabelShow = (item, position) => {
+  return new Cesium.CallbackProperty(() => {
+    if (!props.showProjectInfoWindow) return false
+    if (String(item.id) !== String(props.selectedId)) return false
+    return isAboveHorizon(position)
+  }, false)
+}
+
+/**
  * 构建单个项目标记 Entity 配置。
+ * 针尖锚定在项目中心经纬度；深度测试保持关闭以免被地表裁切，
+ * 背面显隐交给地平线判断。
  *
  * @param {object} item 项目数据
  * @param {{longitude: number, latitude: number}} lngLat 经纬度
  * @returns {object} Entity 配置
  */
 const buildProjectEntityOptions = (item, lngLat) => {
-  const selected = String(item.id) === String(props.selectedId)
   const status = resolveProjectStatus(item)
+  const position = Cesium.Cartesian3.fromDegrees(lngLat.longitude, lngLat.latitude)
   return {
-    position: Cesium.Cartesian3.fromDegrees(lngLat.longitude, lngLat.latitude),
+    position,
     billboard: {
       image: getProjectPinIconUrl(status),
       width: 28,
       height: 36,
+      horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      show: createMarkerHorizonShow(position),
     },
     label: {
       text: item.projectName || '',
@@ -345,7 +374,7 @@ const buildProjectEntityOptions = (item, lngLat) => {
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
       showBackground: true,
       backgroundColor: new Cesium.Color(0, 0, 0, 0.55),
-      show: Boolean(props.showProjectInfoWindow && selected),
+      show: createMarkerLabelShow(item, position),
     },
   }
 }
@@ -701,18 +730,11 @@ const renderProjectMarkers = async () => {
 }
 
 /**
- * 按 selectedId 更新名称 Label 显隐。
+ * 选中项变化后请求重绘。名称显隐由 CallbackProperty 读取 selectedId 与地平线。
  *
  * @returns {void}
  */
 const updateSelectedLabels = () => {
-  const ds = layerRegistry.get(PROJECT_LAYER_ID)
-  if (!ds) return
-  ds.entities.values.forEach((entity) => {
-    if (!entity.label) return
-    const selected = String(entity._customData?.id) === String(props.selectedId)
-    entity.label.show = Boolean(props.showProjectInfoWindow && selected)
-  })
   viewer.value?.scene.requestRender()
 }
 
