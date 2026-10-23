@@ -43,7 +43,11 @@ import TaskMapPopup from './components/TaskMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
-import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
+import {
+  collectRoadCenterLinesForProjects,
+  fetchAllProjectsForOverview,
+} from '@/utils/overviewRoadCenterLines'
+import { collectFacilitiesForProjects } from '@/utils/overviewFacilities'
 import { useOverviewTaskPopup } from './useOverviewTaskPopup'
 
 defineOptions({ name: 'projectOverview' })
@@ -55,18 +59,23 @@ const {
   markerClickHandler,
   roadLineClickHandler,
   fanClickHandler,
+  facilityClickHandler,
   focusProject,
   resizeMapViewSoon,
   setMapRoadCenterLines,
   clearMapRoadCenterLines,
+  setMapFacilities,
+  clearMapFacilities,
   focusRoadLine,
   focusFanPoint,
+  focusFacility,
 } = useSharedCesiumMap()
 
 const {
   taskPopup,
   openRoadPopup,
   openFanPopup,
+  openFacilityPopup,
   closeTaskPopup,
   resetTaskCache,
   openTaskCompare,
@@ -152,23 +161,25 @@ const buildRoadLoadQuery = () => {
 }
 
 /**
- * 加载当前筛选下全部项目的道路中心线到地图。
+ * 加载当前筛选下全部项目的道路中心线、吊装平台与升压站到地图。
  *
  * @returns {Promise<void>}
  */
-const syncOverviewRoadCenterLines = async () => {
+const syncOverviewMapFeatures = async () => {
   const seq = ++roadLoadSeq
   try {
-    const lines = await loadOverviewRoadCenterLines({
-      getProjectPage: api.getProjectPage,
-      getRoadDetail: api.getRoadDetail,
-      baseQuery: buildRoadLoadQuery(),
-    })
+    const projects = await fetchAllProjectsForOverview(api.getProjectPage, buildRoadLoadQuery())
+    if (seq !== roadLoadSeq) return
+    const [lines, facilities] = await Promise.all([
+      collectRoadCenterLinesForProjects(projects, api.getRoadDetail),
+      collectFacilitiesForProjects(projects, api),
+    ])
     if (seq !== roadLoadSeq) return
     setMapRoadCenterLines(lines)
+    setMapFacilities(facilities)
   } catch (err) {
     if (seq !== roadLoadSeq) return
-    console.error('加载项目总览道路中心线失败:', err)
+    console.error('加载项目总览地图要素失败:', err)
   }
 }
 
@@ -235,7 +246,7 @@ const getProjectList = async (append = false) => {
     if (seq !== requestSeq) return
     if (res.code === 200) {
       applyProjectListResult(res.data, append)
-      if (!append) syncOverviewRoadCenterLines()
+      if (!append) syncOverviewMapFeatures()
     } else {
       if (append) pageInfo.value.pageNum -= 1
       ElMessage.error(res.msg || '获取列表失败')
@@ -325,6 +336,19 @@ const handleFanClick = (payload) => {
 }
 
 /**
+ * 点地图吊装平台 / 升压站：关闭项目气泡窗，弹出设施气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该设施。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleFacilityClick = (payload) => {
+  popupProjectId.value = null
+  openFacilityPopup(payload)
+  focusFacility(payload?.data)
+}
+
+/**
  * 展开或收起左侧面板。
  *
  * @returns {void}
@@ -362,6 +386,7 @@ onMounted(() => {
 onActivated(() => {
   roadLineClickHandler.value = handleRoadLineClick
   fanClickHandler.value = handleFanClick
+  facilityClickHandler.value = handleFacilityClick
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     resizeMapViewSoon()
@@ -371,15 +396,16 @@ onActivated(() => {
   closeTaskPopup()
   resetTaskCache()
   getProjectList()
-  syncOverviewRoadCenterLines()
 })
 
 onDeactivated(() => {
   roadLoadSeq += 1
   roadLineClickHandler.value = null
   fanClickHandler.value = null
+  facilityClickHandler.value = null
   closeTaskPopup()
   clearMapRoadCenterLines()
+  clearMapFacilities()
 })
 </script>
 

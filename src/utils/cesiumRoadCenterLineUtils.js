@@ -65,7 +65,8 @@ export function parseRoadCenterLineFeatures(roadCenterLine) {
       return []
     }
   }
-  return Array.isArray(raw) ? raw : []
+  if (Array.isArray(raw)) return raw
+  return raw && typeof raw === 'object' ? [raw] : []
 }
 
 /**

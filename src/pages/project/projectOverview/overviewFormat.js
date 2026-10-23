@@ -34,7 +34,7 @@ export function getStatusText(item) {
 }
 
 /**
- * 道路 / 风机状态：有施工工序记录为施工中，否则为未开工；加载中不显示。
+ * 道路 / 风机 / 吊装平台 / 升压站状态：有施工工序记录为施工中，否则为未开工；加载中不显示。
  *
  * @param {{currentProcess?: string, loading?: boolean}|null|undefined} task - 气泡窗数据
  * @returns {{text: string, color: string}} 状态文案与颜色

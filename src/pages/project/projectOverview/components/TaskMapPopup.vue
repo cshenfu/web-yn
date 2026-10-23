@@ -31,7 +31,7 @@ import MapAnchoredPopup from './MapAnchoredPopup.vue'
 
 const props = defineProps({
   /**
-   * 道路 / 风机气泡窗数据，为 null 时隐藏：
+   * 道路 / 风机 / 吊装平台 / 升压站气泡窗数据，为 null 时隐藏：
    * { kind, projectId, projectName, targetName, roadType, lngLat, anchorOffset,
    *   currentProcess, startDate, endDate, loading }
    */

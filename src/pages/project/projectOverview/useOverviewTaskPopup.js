@@ -11,15 +11,25 @@ const FAN_ICON_MAX_SCALE = 1.4
 const TASK_LIST_KEYS = {
   road: 'roadList',
   fan: 'deviceList',
+  hoist: 'hoistPlatformList',
+  substation: 'substationList',
+}
+
+/** 气泡窗类型 → 点云页 pageType；道路走点云页默认的道路模块 */
+const COMPARE_PAGE_TYPES = {
+  fan: 'foundation',
+  hoist: 'lifting',
+  substation: 'booster',
 }
 
 /**
- * 项目总览道路 / 风机气泡窗：点击道路中心线或风机图标后展示施工信息，并可跳转指标对比。
+ * 项目总览道路 / 风机 / 吊装平台 / 升压站气泡窗：点击地图要素后展示施工信息，并可跳转指标对比。
  *
  * @returns {{
  *   taskPopup: import('vue').Ref<object|null>,
  *   openRoadPopup: Function,
  *   openFanPopup: Function,
+ *   openFacilityPopup: Function,
  *   closeTaskPopup: Function,
  *   resetTaskCache: Function,
  *   openTaskCompare: Function,
@@ -66,9 +76,9 @@ export function useOverviewTaskPopup() {
   /**
    * 生成气泡窗初始数据。
    *
-   * @param {'road'|'fan'} kind - 气泡窗类型
+   * @param {'road'|'fan'|'hoist'|'substation'} kind - 气泡窗类型
    * @param {{projectId: *, projectName: string, name: string, roadType?: *}} target
-   *   道路折线或风机点位
+   *   道路折线、风机点位或吊装平台 / 升压站
    * @param {{longitude: number, latitude: number}} lngLat - 锚点经纬度
    * @returns {object} 气泡窗数据
    */
@@ -91,12 +101,12 @@ export function useOverviewTaskPopup() {
   /**
    * 打开气泡窗并补全当前工序。
    *
-   * @param {'road'|'fan'} kind - 气泡窗类型
+   * @param {'road'|'fan'|'hoist'|'substation'} kind - 气泡窗类型
    * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
    * @returns {Promise<void>}
    */
   async function openTaskPopup(kind, { data, lngLat }) {
-    if (!data || data.projectId == null || !lngLat) return
+    if (!TASK_LIST_KEYS[kind] || !data || data.projectId == null || !lngLat) return
     const seq = ++openSeq
     taskPopup.value = buildTaskPopupState(kind, data, lngLat)
     const existTaskData = await loadExistTaskData(data.projectId)
@@ -131,6 +141,17 @@ export function useOverviewTaskPopup() {
   }
 
   /**
+   * 打开吊装平台 / 升压站气泡窗，类型取设施的 kind。
+   *
+   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
+   *   设施（含 kind、projectId、projectName、name）及气泡窗锚点经纬度
+   * @returns {Promise<void>}
+   */
+  function openFacilityPopup(payload) {
+    return openTaskPopup(payload?.data?.kind, payload)
+  }
+
+  /**
    * 关闭气泡窗，丢弃未返回的请求结果。
    *
    * @returns {void}
@@ -150,15 +171,17 @@ export function useOverviewTaskPopup() {
   }
 
   /**
-   * 组装跳转点云页的路由参数：道路进道路工程并预选路段，风机进风机基础并预选风机。
+   * 组装跳转点云页的路由参数：道路进道路工程并预选路段，
+   * 风机 / 吊装平台 / 升压站进对应模块并按 targetName 预选。
    *
    * @param {object} task - 气泡窗数据
    * @returns {object} 路由 query
    */
   function buildCompareQuery(task) {
     const query = { projectId: task.projectId, projectName: task.projectName }
-    if (task.kind === 'fan') {
-      return { ...query, pageType: 'foundation', targetName: task.targetName }
+    const pageType = COMPARE_PAGE_TYPES[task.kind]
+    if (pageType) {
+      return { ...query, pageType, targetName: task.targetName }
     }
     query.roadName = task.targetName
     if (task.roadType != null) query.roadType = task.roadType
@@ -180,6 +203,7 @@ export function useOverviewTaskPopup() {
     taskPopup,
     openRoadPopup,
     openFanPopup,
+    openFacilityPopup,
     closeTaskPopup,
     resetTaskCache,
     openTaskCompare,

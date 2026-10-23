@@ -54,6 +54,8 @@ export function provideSharedCesiumMap() {
   const markerClickHandler = ref(null)
   const roadLineClickHandler = ref(null)
   const fanClickHandler = ref(null)
+  const mapFacilities = ref([])
+  const facilityClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
 
   /**
@@ -105,6 +107,46 @@ export function provideSharedCesiumMap() {
    */
   function onProjectFanClick(payload) {
     fanClickHandler.value?.(payload)
+  }
+
+  /**
+   * 转发地图吊装平台 / 升压站点击。
+   *
+   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
+   *   设施数据（含 kind、name、projectId、projectName）及气泡窗锚点经纬度
+   * @returns {void}
+   */
+  function onProjectFacilityClick(payload) {
+    facilityClickHandler.value?.(payload)
+  }
+
+  /**
+   * 设置地图吊装平台 / 升压站数据。
+   *
+   * @param {Array<object>} facilities 设施列表
+   * @returns {void}
+   */
+  function setMapFacilities(facilities) {
+    mapFacilities.value = Array.isArray(facilities) ? facilities : []
+  }
+
+  /**
+   * 清空地图吊装平台 / 升压站。
+   *
+   * @returns {void}
+   */
+  function clearMapFacilities() {
+    mapFacilities.value = []
+  }
+
+  /**
+   * 相机飞到单个吊装平台 / 升压站。
+   *
+   * @param {object} facility 设施数据（含 positions）
+   * @returns {boolean} 已发起飞行时为 true
+   */
+  function focusFacility(facility) {
+    return Boolean(cesiumMapRef.value?.focusFacility(facility))
   }
 
   /**
@@ -204,10 +246,16 @@ export function provideSharedCesiumMap() {
     markerClickHandler,
     roadLineClickHandler,
     fanClickHandler,
+    mapFacilities,
+    facilityClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
     onRoadCenterLineClick,
     onProjectFanClick,
+    onProjectFacilityClick,
+    setMapFacilities,
+    clearMapFacilities,
+    focusFacility,
     focusProject,
     fitToProjectMarkers,
     setMapRoadCenterLines,
