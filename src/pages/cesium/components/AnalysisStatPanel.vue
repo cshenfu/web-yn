@@ -37,8 +37,17 @@ defineProps({
   min-height: 0;
   padding: 8px 16px 16px;
   gap: 12px;
-  background: #FFFFFF;
-  box-shadow: 40px 40px 100px rgba(10, 20, 57, 0.4);
+  background: linear-gradient(
+    180deg,
+    rgba(225, 239, 255, 0.85) 0%,
+    rgba(159, 202, 253, 0.92) 100%
+  );
+  border: 1px solid rgba(70, 140, 230, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(118, 184, 253, 0.4),
+    0 12px 32px rgba(18, 70, 150, 0.16);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
   border-radius: 18px;
   color: #081422;
   font-family: var(--asp-font);
@@ -74,7 +83,7 @@ defineProps({
   right: 0;
   bottom: 0;
   height: 1px;
-  background: #E6E7E8;
+  background: rgba(0, 82, 217, 0.16);
 }
 
 .analysis-panel__mark {

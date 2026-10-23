@@ -161,7 +161,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex: 1;
-  color: #9CA1A7;
+  color: #4A5563;
   font-size: 12px;
   line-height: 14px;
 }

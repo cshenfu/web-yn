@@ -17,7 +17,7 @@ export const ANALYSIS_TOOLTIP = {
 }
 
 export const ANALYSIS_AXIS_LABEL = {
-  color: '#9CA1A7',
+  color: '#4A5563',
   fontSize: 12,
   fontFamily: ANALYSIS_FONT,
 }

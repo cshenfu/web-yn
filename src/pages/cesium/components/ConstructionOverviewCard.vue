@@ -125,7 +125,7 @@ function formatDecimal(value, digits = 2) {
   gap: 2px;
   width: 98px;
   flex-shrink: 0;
-  background: #F0F4FE;
+  background: rgba(255, 255, 255, 0.46);
   border-radius: 6px 0 0 6px;
 }
 
@@ -137,7 +137,7 @@ function formatDecimal(value, digits = 2) {
 }
 
 .domain-name {
-  color: #525A64;
+  color: #2E3844;
   font-size: 12px;
   font-weight: 400;
   line-height: 14px;
@@ -152,7 +152,7 @@ function formatDecimal(value, digits = 2) {
   flex: 1;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid #F0F4FE;
+  border: 1px solid rgba(255, 255, 255, 0.5);
   border-left: none;
   border-radius: 0 6px 6px 0;
 }
@@ -181,7 +181,7 @@ function formatDecimal(value, digits = 2) {
 }
 
 .stat-lbl {
-  color: #80868D;
+  color: #3A4553;
   font-size: 12px;
   font-weight: 400;
   line-height: 14px;
@@ -189,7 +189,7 @@ function formatDecimal(value, digits = 2) {
 }
 
 .stat-col--done .stat-val { color: #16BB87; }
-.stat-col--doing .stat-val { color: #70A6FD; }
+.stat-col--doing .stat-val { color: #1A56C4; }
 .stat-col--progress .stat-val { color: #FA9F07; }
 
 .empty {
@@ -197,7 +197,7 @@ function formatDecimal(value, digits = 2) {
   align-items: center;
   justify-content: center;
   flex: 1;
-  color: #9CA1A7;
+  color: #4A5563;
   font-size: 12px;
   line-height: 14px;
 }

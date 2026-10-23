@@ -52,7 +52,7 @@ function absDev(left, right) {
  * @returns {string} 颜色值
  */
 function rateColor(value) {
-  if (value == null) return '#9CA1A7'
+  if (value == null) return '#4A5563'
   return value >= 80 ? '#16BB87' : '#EB4444'
 }
 
@@ -63,7 +63,7 @@ function rateColor(value) {
  * @returns {string} 颜色值
  */
 function devColor(value) {
-  if (value == null) return '#9CA1A7'
+  if (value == null) return '#4A5563'
   return Math.abs(value) <= 10 ? '#16BB87' : '#EB4444'
 }
 

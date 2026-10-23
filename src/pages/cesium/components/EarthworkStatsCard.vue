@@ -334,7 +334,7 @@ onUnmounted(() => {
 .summary-divider {
   width: 1px;
   height: 36px;
-  background: #E6E7E8;
+  background: rgba(0, 82, 217, 0.16);
   flex-shrink: 0;
 }
 
@@ -355,7 +355,7 @@ onUnmounted(() => {
 }
 
 .stat-desc {
-  color: #80868D;
+  color: #3A4553;
   font-size: 12px;
   font-weight: 400;
   line-height: 14px;
@@ -373,7 +373,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex: 1;
-  color: #9CA1A7;
+  color: #4A5563;
   font-size: 12px;
   line-height: 14px;
 }

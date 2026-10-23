@@ -62,7 +62,7 @@
 }
 
 .asp-info {
-  color: #9CA1A7;
+  color: #4A5563;
   font-size: 12px;
   line-height: 1;
   cursor: default;
@@ -111,7 +111,7 @@
 
 .asp-lbl {
   max-width: 100%;
-  color: #9CA1A7;
+  color: #4A5563;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   font-size: 10px;
   font-weight: 400;
@@ -148,7 +148,7 @@
   align-items: center;
   justify-content: center;
   flex: 1;
-  color: #9CA1A7;
+  color: #4A5563;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   font-size: 12px;
   line-height: 14px;

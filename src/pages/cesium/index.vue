@@ -35,16 +35,6 @@ const layerVisible = reactive({
 
 const projectId = computed(() => String(route.query.projectId || ''))
 
-const dataAsOfTime = computed(() => {
-  const monthly = overviewData.value?.earthworkStats?.monthlyData
-  return monthly?.length ? monthly[monthly.length - 1].yearMonth : '-'
-})
-
-const latestStatsTime = computed(() => {
-  const monthly = overviewData.value?.progressTrend?.monthlyData
-  return monthly?.length ? monthly[monthly.length - 1].yearMonth : '-'
-})
-
 const progressTableRows = computed(() => buildProgressRows(overviewData.value))
 
 /**
@@ -118,13 +108,6 @@ onMounted(() => {
           :class="['tab-btn', activeTab === 'summary' ? 'tab-btn--active' : '']"
           @click="activeTab = 'summary'"
         >数据概要</button>
-      </div>
-
-      <div class="top-right">
-        <div class="time-info">
-          <span>计算数据截至时间：{{ dataAsOfTime }}</span>
-          <span>最新统计数据时间：{{ latestStatsTime }}</span>
-        </div>
       </div>
     </div>
 
@@ -204,6 +187,8 @@ onMounted(() => {
 
 <style scoped>
 .data-overview {
+  --overview-side: clamp(16px, 4.8vw, 93px);
+  --overview-band: 44px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -211,22 +196,35 @@ onMounted(() => {
 
 .top-bar {
   position: fixed;
-  top: calc(var(--vis-header-height, 56px) + 12px);
+  top: calc(var(--vis-header-height, 56px) + 6px);
   left: 0;
   right: 0;
-  height: 32px;
   z-index: 600;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 var(--overview-side);
   pointer-events: none;
 }
 
 .main-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 3px;
+  border-radius: 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(225, 239, 255, 0.85) 0%,
+    rgba(159, 202, 253, 0.92) 100%
+  );
+  border: 1px solid rgba(70, 140, 230, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(118, 184, 253, 0.4),
+    0 8px 20px rgba(18, 70, 150, 0.14);
+  backdrop-filter: blur(2.5px);
+  -webkit-backdrop-filter: blur(2.5px);
   pointer-events: auto;
 }
 
@@ -234,13 +232,12 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 78px;
-  height: 32px;
-  padding: 0;
-  border: 1px solid #E6E8EE;
-  border-radius: 3px;
-  background: #fff;
-  color: #1D1D1D;
+  height: 26px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: #3A4553;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
@@ -248,30 +245,20 @@ onMounted(() => {
   box-sizing: border-box;
 }
 
-.tab-btn:hover { color: #0052D9; }
-.tab-btn--active { color: #0052D9; }
+.tab-btn:hover { color: #1A56C4; }
 
-.top-right {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  pointer-events: auto;
-}
-
-.time-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 11px;
-  color: #1a2035;
-  line-height: 1.4;
+.tab-btn--active {
+  background: linear-gradient(180deg, #5aa4ff 0%, #2f78f2 100%);
+  color: #fff;
   font-weight: 500;
-  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.8);
+  box-shadow: inset 0 1px 0 rgba(150, 205, 252, 0.55);
 }
+
+.tab-btn--active:hover { color: #fff; }
 
 .hud-loading {
   position: fixed;
-  inset: calc(var(--vis-header-height, 56px) + 52px) 0 0 0;
+  inset: calc(var(--vis-header-height, 56px) + var(--overview-band)) 0 0 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -304,11 +291,11 @@ onMounted(() => {
 
 .summary-overlay {
   position: fixed;
-  top: calc(var(--vis-header-height, 56px) + 52px);
+  top: calc(var(--vis-header-height, 56px) + var(--overview-band));
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 8px clamp(16px, 4.8vw, 93px) 24px;
+  padding: 0 var(--overview-side) var(--overview-band);
   box-sizing: border-box;
   pointer-events: none;
   z-index: 500;
@@ -325,7 +312,7 @@ onMounted(() => {
 
 .progress-overlay {
   position: fixed;
-  top: calc(var(--vis-header-height, 56px) + 52px);
+  top: calc(var(--vis-header-height, 56px) + var(--overview-band));
   left: 0;
   right: 0;
   bottom: 0;
