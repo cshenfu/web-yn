@@ -70,7 +70,12 @@ const props = defineProps({
   active: { type: Boolean, default: true },
 })
 
-const emit = defineEmits(['map-ready', 'project-marker-click', 'marker-click'])
+const emit = defineEmits([
+  'map-ready',
+  'project-marker-click',
+  'road-center-line-click',
+  'marker-click',
+])
 
 const viewerContainer = ref(null)
 const viewer = shallowRef(null)
@@ -152,16 +157,71 @@ const placeInitialCamera = (instance) => {
 }
 
 /**
+ * 从点击命中的道路中取一条；多个项目的道路重叠时优先当前选中项目。
+ *
+ * @param {object[]} entities 命中的 Entity 列表
+ * @returns {object|undefined} 道路 Entity
+ */
+const pickRoadCenterLineEntity = (entities) => {
+  const roads = entities.filter((entity) => entity._layerType === 'roadCenterLine')
+  const selectedKey = String(props.selectedId)
+  return roads.find((entity) => String(entity._customData.projectId) === selectedKey)
+    || roads[0]
+}
+
+/**
+ * 在点击处叠放的实体中按优先级取一个：项目点优先，其次道路；场区面不响应点击。
+ *
+ * @param {object} instance Viewer
+ * @param {object} position Cesium.Cartesian2 屏幕坐标
+ * @returns {object|null} 命中的 Entity，没有可响应的实体时为 null
+ */
+const pickClickableEntity = (instance, position) => {
+  const entities = instance.scene.drillPick(position)
+    .map((picked) => picked?.id)
+    .filter((entity) => entity?._customData && entity._layerType !== 'projectArea')
+  return entities.find((entity) => entity._layerType === 'projectMarker')
+    || pickRoadCenterLineEntity(entities)
+    || entities[0]
+    || null
+}
+
+/**
+ * 将屏幕点击位置换算为地表经纬度。
+ *
+ * @param {object} instance Viewer
+ * @param {object} position Cesium.Cartesian2 屏幕坐标
+ * @returns {{longitude: number, latitude: number}|null} 经纬度（度），未落在地球上时为 null
+ */
+const pickClickLngLat = (instance, position) => {
+  const { scene } = instance
+  const cartesian = (scene.pickPositionSupported && scene.pickPosition(position))
+    || instance.camera.pickEllipsoid(position, scene.globe.ellipsoid)
+  if (!cartesian) return null
+  const carto = Cesium.Cartographic.fromCartesian(cartesian)
+  return {
+    longitude: Cesium.Math.toDegrees(carto.longitude),
+    latitude: Cesium.Math.toDegrees(carto.latitude),
+  }
+}
+
+/**
  * 处理拾取到的实体点击。
  *
+ * @param {object} instance Viewer
  * @param {object} entity Cesium Entity
+ * @param {object} position Cesium.Cartesian2 屏幕坐标
  * @returns {void}
  */
-const handlePickedEntity = (entity) => {
+const handlePickedEntity = (instance, entity, position) => {
   const raw = entity._customData
-  if (!raw) return
-  if (entity._layerType === 'projectMarker' || entity._layerType === 'projectArea') {
+  if (entity._layerType === 'projectMarker') {
     emit('project-marker-click', { type: 'click', data: raw })
+    return
+  }
+  if (entity._layerType === 'roadCenterLine') {
+    const lngLat = pickClickLngLat(instance, position)
+    if (lngLat) emit('road-center-line-click', { data: raw, lngLat })
     return
   }
   emit('marker-click', { type: entity._layerType, data: raw })
@@ -176,9 +236,9 @@ const handlePickedEntity = (entity) => {
 const setupClickHandler = (instance) => {
   eventHandler = new Cesium.ScreenSpaceEventHandler(instance.scene.canvas)
   eventHandler.setInputAction((movement) => {
-    const picked = instance.scene.pick(movement.position)
-    if (!Cesium.defined(picked) || !picked.id) return
-    handlePickedEntity(picked.id)
+    const entity = pickClickableEntity(instance, movement.position)
+    if (!entity) return
+    handlePickedEntity(instance, entity, movement.position)
     instance.scene.requestRender()
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
 }

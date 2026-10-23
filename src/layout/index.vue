@@ -19,6 +19,7 @@
         :show-project-info-window="route.name !== 'projectOverview'"
         :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
+        @road-center-line-click="onRoadCenterLineClick"
       />
       <div
         ref="overlayRef"
@@ -61,6 +62,7 @@ const {
   mapSelectedId,
   ensureMapMounted,
   onProjectMarkerClick,
+  onRoadCenterLineClick,
   resizeMapViewSoon,
   setMapSafeLeftSync,
 } = provideSharedCesiumMap()

@@ -24,6 +24,12 @@
       :get-viewer="getMapViewer"
       @action="handleAction"
     />
+
+    <RoadMapPopup
+      :road="roadPopup"
+      :get-viewer="getMapViewer"
+      @compare="openRoadCompare"
+    />
   </div>
 </template>
 
@@ -33,10 +39,12 @@ import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import ProjectMapPopup from './components/ProjectMapPopup.vue'
+import RoadMapPopup from './components/RoadMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
 import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
+import { useOverviewRoadPopup } from './useOverviewRoadPopup'
 
 defineOptions({ name: 'projectOverview' })
 
@@ -45,11 +53,20 @@ const {
   mapDataList,
   mapSelectedId,
   markerClickHandler,
+  roadLineClickHandler,
   focusProject,
   resizeMapViewSoon,
   setMapRoadCenterLines,
   clearMapRoadCenterLines,
 } = useSharedCesiumMap()
+
+const {
+  roadPopup,
+  openRoadPopup,
+  closeRoadPopup,
+  resetRoadProcessCache,
+  openRoadCompare,
+} = useOverviewRoadPopup()
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -235,6 +252,7 @@ const getProjectList = async (append = false) => {
  * @returns {void}
  */
 const handleSearch = () => {
+  closeRoadPopup()
   getProjectList()
 }
 
@@ -258,11 +276,12 @@ const handleSelect = (item) => {
   if (!item) return
   selectedId.value = item.id
   popupProjectId.value = null
+  closeRoadPopup()
   focusProject(item)
 }
 
 /**
- * 点地图标记：选中对应项目、定位并弹出气泡窗。
+ * 点地图项目中心点图标：选中对应项目、定位并弹出项目气泡窗。
  *
  * @param {{type: string, data: object}} payload - 标记点击参数
  * @returns {void}
@@ -271,7 +290,19 @@ const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
   selectedId.value = data.id
   popupProjectId.value = data.id
+  closeRoadPopup()
   focusProject(data)
+}
+
+/**
+ * 点地图道路中心线：关闭项目气泡窗，在点击处弹出道路气泡窗。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleRoadLineClick = (payload) => {
+  popupProjectId.value = null
+  openRoadPopup(payload)
 }
 
 /**
@@ -310,18 +341,23 @@ onMounted(() => {
 })
 
 onActivated(() => {
+  roadLineClickHandler.value = handleRoadLineClick
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     resizeMapViewSoon()
     return
   }
   popupProjectId.value = null
+  closeRoadPopup()
+  resetRoadProcessCache()
   getProjectList()
   syncOverviewRoadCenterLines()
 })
 
 onDeactivated(() => {
   roadLoadSeq += 1
+  roadLineClickHandler.value = null
+  closeRoadPopup()
   clearMapRoadCenterLines()
 })
 </script>

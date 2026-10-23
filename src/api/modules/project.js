@@ -76,6 +76,18 @@ export async function getRoadDetail(id) {
   return await publicService2.get(`/admin-api/det/design-road/get-by-project?projectId=${id}`);
 }
 
+/**
+ * 查询项目下各路段已有施工任务的工序列表。
+ *
+ * @param {number|string} projectId - 项目 ID
+ * @returns {Promise<object>} data 为 [{ roadName, roadProcessEnums: [{ name, code }] }]
+ */
+export async function getExistRoadTaskData(projectId) {
+  return await publicService2.post(
+    `/admin-api/det/show/road/getExistRoadTaskData?projectId=${projectId}`,
+  );
+}
+
 
 // ***************************创建风机基础*****************************************
 export async function createTurbineProject(data) {

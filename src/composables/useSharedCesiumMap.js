@@ -52,6 +52,7 @@ export function provideSharedCesiumMap() {
   const mapRoadCenterLines = ref([])
   const mapSelectedId = ref(null)
   const markerClickHandler = ref(null)
+  const roadLineClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
 
   /**
@@ -81,6 +82,17 @@ export function provideSharedCesiumMap() {
    */
   function onProjectMarkerClick(payload) {
     markerClickHandler.value?.(payload)
+  }
+
+  /**
+   * 转发地图道路中心线点击。
+   *
+   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
+   *   点击的折线数据及点击处经纬度
+   * @returns {void}
+   */
+  function onRoadCenterLineClick(payload) {
+    roadLineClickHandler.value?.(payload)
   }
 
   /**
@@ -158,8 +170,10 @@ export function provideSharedCesiumMap() {
     mapRoadCenterLines,
     mapSelectedId,
     markerClickHandler,
+    roadLineClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
+    onRoadCenterLineClick,
     focusProject,
     fitToProjectMarkers,
     setMapRoadCenterLines,

@@ -20,6 +20,8 @@
  * @property {() => (void|Promise<void>)} [preload] - 套用默认选择前的预加载
  * @property {import('vue').Ref<boolean>} [loadingRef] - 进入模块时的 loading 开关
  * @property {string[]} [processSequence] - 工序先后顺序，用于上一工序回溯
+ * @property {(options: Array<{value: *}>) => ({value: *}|null|undefined)} [findPreferredPath]
+ *   进入模块时优先选中的路径（如外部跳转指定路段），找不到时回退第一项
  */
 
 /**
@@ -55,6 +57,17 @@ export function getSelectOptionLabel(options, value) {
  */
 export function getFirstSelectOption(options) {
   return resolveSelectOptions(options)[0] ?? null
+}
+
+/**
+ * 进入模块时的路径默认项：优先 findPreferredPath 命中项，否则取第一项。
+ *
+ * @param {ModuleSelectionContext} ctx - 模块选择上下文
+ * @returns {{value: *}|null} 默认路径选项，没有则 null
+ */
+function resolveInitialPathOption(ctx) {
+  const options = resolveSelectOptions(ctx.pathOptions)
+  return ctx.findPreferredPath?.(options) || options[0] || null
 }
 
 /**
@@ -194,7 +207,7 @@ function resetProcessViewMode(ctx) {
 }
 
 /**
- * 进入模块：第一实体 → 第一工序，并加载该工序（含点云）。
+ * 进入模块：指定实体（缺省第一实体）→ 第一工序，并加载该工序（含点云）。
  *
  * @param {ModuleSelectionContext} ctx - 模块选择上下文
  * @returns {Promise<boolean>} 是否成功套用默认路径和工序
@@ -205,15 +218,15 @@ export async function applyDefaultPathProcess(ctx) {
   resetProcessViewMode(ctx)
   ctx.resetCamera?.()
 
-  const firstPath = getFirstSelectOption(ctx.pathOptions)
-  if (!firstPath) {
+  const initialPath = resolveInitialPathOption(ctx)
+  if (!initialPath) {
     ctx.pathRef.value = null
     ctx.processRef.value = null
     ctx.onClearPath?.()
     return false
   }
 
-  ctx.pathRef.value = firstPath.value
+  ctx.pathRef.value = initialPath.value
   const defaultProcess = getDefaultProcessOption(ctx.processOptions)
   if (!defaultProcess) {
     ctx.processRef.value = null
