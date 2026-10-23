@@ -37,11 +37,15 @@ defineProps({
   min-height: 0;
   padding: 8px 16px 16px;
   gap: 12px;
+
+  /* 6个统计分析面板颜色渐变+透明度 */
   background: linear-gradient(
     180deg,
     rgba(225, 239, 255, 0.85) 0%,
     rgba(159, 202, 253, 0.92) 100%
   );
+
+  /* background: rgba(192, 221, 254, 0.89); */
   border: 1px solid rgba(70, 140, 230, 0.28);
   box-shadow:
     inset 0 1px 0 rgba(118, 184, 253, 0.4),
