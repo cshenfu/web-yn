@@ -1,148 +1,25 @@
 <template>
   <div class="report-generate-page">
-    <SearchBar
-      v-model="searchParams"
-      @search="handleSearch"
-      @reset="handleReset"
-    >
-      <template #default="{ form }">
-        <el-form-item>
-          <el-select
-            v-model="form.manager"
-            placeholder="请选择负责人"
-            clearable
-            style="width: 160px"
-          >
-            <el-option
-              v-for="item in managerOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
+    <div class="report-card">
+      <ReportFilterBar
+        v-model:use-default-price-library="useDefaultPriceLibrary"
+        :search-params="searchParams"
+        :manager-options="managerOptions"
+        :area-code-options="areaCodeOptions"
+        @search="handleSearch"
+        @update:use-default-price-library="handleSearch"
+      />
 
-        <el-form-item>
-          <el-cascader
-            v-model="form.areaCode"
-            :options="areaCodeOptions"
-            :props="areaCascaderProps"
-            placeholder="请选择所属区域"
-            clearable
-            filterable
-            collapse-tags
-            style="width: 220px"
-          />
-        </el-form-item>
-
-        <el-form-item>
-          <el-input
-            v-model="form.projectName"
-            placeholder="请输入项目名称"
-            clearable
-            style="width: 200px"
-            @keyup.enter="handleSearch"
-          />
-        </el-form-item>
-      </template>
-    </SearchBar>
-
-    <div class="table-card">
-      <el-table
-        :data="reportList"
-        v-loading="loading"
-        style="width: 100%"
-      >
-        <el-table-column
-          v-for="column in reportTableColumns"
-          :key="column.prop || column.label"
-          :prop="column.prop"
-          :label="column.label"
-          :width="column.width"
-          :min-width="column.minWidth"
-          :fixed="column.fixed"
-          align="center"
-        >
-          <template #default="{ row }">
-            <template v-if="column.slot === 'priceLibrary'">
-              <span
-                :class="row.priceSetFlag ? 'price-set' : 'price-not-set'"
-              >
-                {{ row.priceSetFlag ? '已设置' : '未设置' }}
-              </span>
-            </template>
-
-            <template v-else-if="column.slot === 'settlementReport'">
-              <el-button
-                link
-                :class="{ 'report-download-btn': hasSettlementReport(row) }"
-                :disabled="!hasSettlementReport(row)"
-                @click="handleDownloadSettlement(row)"
-              >
-                <el-icon>
-                  <Download v-if="hasSettlementReport(row)" />
-                </el-icon>
-                <span>
-                  {{ hasSettlementReport(row) ? '下载报告' : '待生成' }}
-                </span>
-              </el-button>
-            </template>
-
-            <template v-else-if="column.slot === 'acceptanceReport'">
-              <el-button
-                link
-                :class="{ 'report-download-btn': hasAcceptanceReport(row) }"
-                :disabled="!hasAcceptanceReport(row)"
-                @click="handleDownloadAcceptance(row)"
-              >
-                <el-icon>
-                  <Download v-if="hasAcceptanceReport(row)" />
-                </el-icon>
-                <span>
-                  {{ hasAcceptanceReport(row) ? '下载报告' : '待生成' }}
-                </span>
-              </el-button>
-            </template>
-
-            <template v-else-if="column.slot === 'action'">
-              <div class="action-buttons">
-                <el-button
-                  link
-                  type="primary"
-                  @click="handlePriceLibrary(row)"
-                >
-                  价格设置
-                </el-button>
-                <el-button
-                  link
-                  type="primary"
-                  @click="handleGenerateReport(row)"
-                >
-                  {{ hasGeneratedReport(row) ? '重新生成' : '一键生成' }}
-                </el-button>
-              </div>
-            </template>
-
-            <template v-else>
-              {{ column.prop === 'manager' ? (row.managerName || '-') :
-                 column.prop === 'finishDate' ? formatDate(row.endDate) :
-                 row[column.prop] || '-' }}
-            </template>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <div class="pagination-wrapper">
-        <el-pagination
-          v-model:current-page="pageInfo.pageNum"
-          v-model:page-size="pageInfo.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="pageInfo.total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
+      <ReportTable
+        :data-list="reportList"
+        :area-code-options="areaCodeOptions"
+        :page-info="pageInfo"
+        :loading="loading"
+        @page-change="handlePageChange"
+        @price-setting="handlePriceLibrary"
+        @download="handleDownload"
+        @generate="handleGenerateReport"
+      />
     </div>
 
     <PriceLibraryDialog
@@ -156,25 +33,33 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { Download } from '@element-plus/icons-vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import SearchBar from '@/components/searchBar/index.vue'
 import PriceLibraryDialog from '@/components/report/PriceLibraryDialog.vue'
+import ReportFilterBar from './components/ReportFilterBar.vue'
+import ReportTable from './components/ReportTable.vue'
+import { getProvince } from '@/api/modules/base'
+import { getProjectQueryOptions } from '@/api/modules/project'
 import * as api from '@/api/modules/report'
-import { reportTableColumns } from './reportList'
 
-defineOptions({
-  name: 'reportGenerate',
-})
+defineOptions({ name: 'reportGenerate' })
 
+const REPORT_LABEL_MAP = {
+  settlement: '工程结算报告',
+  acceptance: '工程验收报告',
+}
+
+const userName = sessionStorage.getItem('userName') || ''
+const loading = ref(false)
+const reportList = ref([])
+const managerOptions = ref([])
+const areaCodeOptions = ref([])
 const useDefaultPriceLibrary = ref(true)
 const priceDialogVisible = ref(false)
 const currentPriceRow = ref(null)
-const userName = sessionStorage.getItem('userName') || ''
 
 const searchParams = ref({
-  manager: '',
+  managerId: '',
   areaCode: [],
   projectName: '',
 })
@@ -185,100 +70,66 @@ const pageInfo = ref({
   total: 0,
 })
 
-const managerOptions = ref([
-  { label: '张三', value: '张三' },
-  { label: '李四', value: '李四' },
-  { label: '王五', value: '王五' },
-])
-
-const areaCascaderProps = {
-  label: 'regionName',
-  value: 'regionCode',
-  children: 'subList',
-  checkStrictly: true,
-  emitPath: true,
-}
-
-const areaCodeOptions = ref([
-  {
-    regionName: '湖北省',
-    regionCode: '420000',
-    subList: [
-      {
-        regionName: '武汉市',
-        regionCode: '420100',
-        subList: [
-          {
-            regionName: '武昌区',
-            regionCode: '420106',
-          },
-          {
-            regionName: '洪山区',
-            regionCode: '420111',
-          },
-        ],
-      },
-    ],
-  },
-  {
-    regionName: '内蒙古自治区',
-    regionCode: '150000',
-    subList: [
-      {
-        regionName: '包头市',
-        regionCode: '150200',
-      },
-    ],
-  },
-  {
-    regionName: '甘肃省',
-    regionCode: '620000',
-    subList: [
-      {
-        regionName: '酒泉市',
-        regionCode: '620900',
-      },
-    ],
-  },
-])
-
-const reportList = ref([])
-const loading = ref(false)
-
-const getSelectedAreaCode = () => {
-  const areaCode = searchParams.value.areaCode || []
-  return areaCode.length ? areaCode[areaCode.length - 1] : ''
-}
-
-const formatDate = (dateValue) => {
-  if (Array.isArray(dateValue)) {
-    const [year, month, day] = dateValue
-    if (!year || !month || !day) return '-'
-    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-  }
-  return dateValue || '-'
-}
-
-const hasSettlementReport = (row) => Boolean(row.projectBudgetReportPath)
-const hasAcceptanceReport = (row) => Boolean(row.projectCheckReportPath)
-const hasGeneratedReport = (row) =>
-  hasSettlementReport(row) || hasAcceptanceReport(row)
-
-const getReportList = async () => {
+/**
+ * 组装报告分页查询参数，空值不传。
+ *
+ * @returns {object} 请求参数
+ */
+const buildReportQuery = () => {
   const params = searchParams.value
-
+  const [province, city, district] = params.areaCode || []
   const query = {
-    manager: params.manager,
-    areaCode: getSelectedAreaCode(),
-    projectName: params.projectName,
-    useDefaultPriceLibrary: useDefaultPriceLibrary.value,
     pageNo: pageInfo.value.pageNum,
     pageSize: pageInfo.value.pageSize,
+    projectName: params.projectName?.trim(),
+    managerId: params.managerId,
+    province,
+    city,
+    district,
+    useDefaultPriceLibrary: useDefaultPriceLibrary.value,
   }
+  return Object.fromEntries(
+    Object.entries(query).filter(([, value]) => value !== undefined && value !== '')
+  )
+}
 
+/**
+ * 拉取负责人下拉选项。
+ *
+ * @returns {Promise<void>}
+ */
+const getManagerOptions = async () => {
+  try {
+    const res = await getProjectQueryOptions({ needManagerList: true })
+    if (res.code === 200) managerOptions.value = res.data?.managerList || []
+  } catch (err) {
+    console.error('获取负责人选项失败:', err)
+  }
+}
+
+/**
+ * 拉取省市区级联数据，同时用于位置列的名称翻译。
+ *
+ * @returns {Promise<void>}
+ */
+const getAreaData = async () => {
+  try {
+    const res = await getProvince()
+    if (res.code === 200) areaCodeOptions.value = res.data?.subList || []
+  } catch (err) {
+    console.error('获取区域数据失败:', err)
+  }
+}
+
+/**
+ * 按当前筛选和分页拉取报告列表。
+ *
+ * @returns {Promise<void>}
+ */
+const getReportList = async () => {
   loading.value = true
   try {
-    const res = await api.getReportList(query)
+    const res = await api.getReportList(buildReportQuery())
     if (res.code === 200) {
       reportList.value = res.data?.list || []
       pageInfo.value.total = Number(res.data?.total || 0)
@@ -287,107 +138,111 @@ const getReportList = async () => {
       pageInfo.value.total = 0
       ElMessage.error(res.msg || '获取报告列表失败')
     }
-  } catch (error) {
+  } catch (err) {
     reportList.value = []
     pageInfo.value.total = 0
-    ElMessage.error(error?.message || '获取报告列表失败')
-    console.error('获取报告列表失败：', error)
+    console.error('获取报告列表失败:', err)
+    ElMessage.error(err?.message || '获取报告列表失败')
   } finally {
     loading.value = false
   }
 }
 
+/**
+ * 按当前条件查询第一页。
+ *
+ * @returns {void}
+ */
 const handleSearch = () => {
   pageInfo.value.pageNum = 1
   getReportList()
 }
 
-const handleReset = () => {
-  pageInfo.value.pageNum = 1
+/**
+ * 处理分页或每页条数变化。
+ *
+ * @param {{pageNum: number, pageSize: number}} payload - 分页参数
+ * @returns {void}
+ */
+const handlePageChange = ({ pageNum, pageSize }) => {
+  pageInfo.value.pageNum = pageNum
+  pageInfo.value.pageSize = pageSize
   getReportList()
 }
 
-const handleSizeChange = (size) => {
-  pageInfo.value.pageSize = size
-  pageInfo.value.pageNum = 1
-  getReportList()
-}
-
-const handleCurrentChange = (page) => {
-  pageInfo.value.pageNum = page
-  getReportList()
-}
-
+/**
+ * 打开单价库设置弹窗。
+ *
+ * @param {object} row - 报告行数据
+ * @returns {void}
+ */
 const handlePriceLibrary = (row) => {
   currentPriceRow.value = row
   priceDialogVisible.value = true
 }
 
+/**
+ * 单价库设置完成后刷新列表。
+ *
+ * @param {{row: object}} payload - 弹窗回传的行数据
+ * @returns {Promise<void>}
+ */
 const handlePriceConfirm = async ({ row }) => {
   row.priceSetFlag = true
   await getReportList()
 }
 
-const handleDownloadSettlement = (row) => {
-  if (!hasSettlementReport(row)) return
-  ElMessage.success(`下载工程结算报告：${row.projectName}`)
+/**
+ * 下载结算或验收报告。
+ *
+ * @param {{type: string, row: object}} payload - 报告类型与行数据
+ * @returns {void}
+ */
+const handleDownload = ({ type, row }) => {
+  ElMessage.success(`下载${REPORT_LABEL_MAP[type]}：${row.projectName}`)
 }
 
-const handleDownloadAcceptance = (row) => {
-  if (!hasAcceptanceReport(row)) return
-  ElMessage.success(`下载工程验收报告：${row.projectName}`)
-}
-
+/**
+ * 一键生成或重新生成报告。
+ *
+ * @param {object} row - 报告行数据
+ * @returns {void}
+ */
 const handleGenerateReport = (row) => {
-  if (hasGeneratedReport(row)) {
-    ElMessage.info(`重新生成报告：${row.projectName}`)
-  } else {
-    ElMessage.info(`一键生成报告：${row.projectName}`)
-  }
+  const generated = row.projectBudgetReportPath || row.projectCheckReportPath
+  ElMessage.info(`${generated ? '重新生成' : '一键生成'}报告：${row.projectName}`)
 }
 
 onMounted(() => {
+  getManagerOptions()
+  getAreaData()
   getReportList()
 })
 </script>
 
 <style scoped>
 .report-generate-page {
-  min-height: calc(100vh - 80px);
-  padding: 20px;
-  background: #f5f7fb;
+  --el-color-primary: #0052d9;
+  --el-color-primary-light-3: #4d86e4;
+  --el-color-primary-dark-2: #0042ae;
+  --el-border-color: #dadcde;
+  --el-border-radius-base: 4px;
+  --el-text-color-placeholder: #9ca1a7;
   box-sizing: border-box;
+  height: calc(100vh - var(--app-header-height, 72px));
+  padding: 20px;
+  background: #f6f6f6;
 }
 
-.pagination-wrapper {
-  margin-top: 20px;
+.report-card {
+  box-sizing: border-box;
+  height: 100%;
   display: flex;
-  justify-content: flex-end;
-}
-
-.price-set {
-  color: #67c23a;
-}
-
-.price-not-set {
-  color: #e6a23c;
-}
-
-.report-download-btn {
-  color: #409eff;
-}
-
-.action-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-}
-
-:deep(.el-button .el-icon) {
-  margin-right: 4px;
-}
-
-:deep(.el-button.is-disabled) {
-  color: #c0c4cc;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  background: #ffffff;
+  border: 1px solid #dadcde;
+  border-radius: 4px;
 }
 </style>
