@@ -1,4 +1,6 @@
 <script setup>
+import panelMarkIcon from './icons/analysis-panel-mark.svg'
+
 /**
  * 数据总览分析统计窗体。
  * 六个面板共用窗口、标题和字体，标题与内部内容由调用方填入。
@@ -11,11 +13,7 @@ defineProps({
 <template>
   <section class="analysis-panel">
     <header class="analysis-panel__head">
-      <span class="analysis-panel__mark" aria-hidden="true">
-        <i></i>
-        <i></i>
-        <i></i>
-      </span>
+      <img class="analysis-panel__mark" :src="panelMarkIcon" alt="" />
       <h3 class="analysis-panel__title">{{ title }}</h3>
     </header>
     <div class="analysis-panel__body">
@@ -80,27 +78,11 @@ defineProps({
 }
 
 .analysis-panel__mark {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  width: 16px;
-  height: 16px;
+  display: block;
+  width: 33px;
+  height: 31px;
   flex-shrink: 0;
 }
-
-.analysis-panel__mark i {
-  display: block;
-  width: 14px;
-  height: 2px;
-  border-radius: 1px;
-  background: #1677FF;
-  box-shadow: 0 0 7px rgba(185, 232, 255, 0.33);
-}
-
-.analysis-panel__mark i:nth-child(1) { opacity: 0.8; }
-.analysis-panel__mark i:nth-child(2) { opacity: 0.6; }
-.analysis-panel__mark i:nth-child(3) { opacity: 0.4; }
 
 .analysis-panel__title {
   margin: 0;
