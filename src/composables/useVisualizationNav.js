@@ -92,12 +92,13 @@ function resolveVisualizationMenuKey(route) {
  * 取出页面间需要保留的项目 query。
  *
  * @param {object} route - 当前路由
- * @returns {object} 含 projectId、projectName 的查询参数
+ * @returns {object} 含 projectId、projectName、from 的查询参数
  */
 function readSharedProjectQuery(route) {
-  const { projectId, projectName } = route.query
+  const { projectId, projectName, from } = route.query
   const query = {}
   if (projectId) query.projectId = projectId
   if (projectName) query.projectName = projectName
+  if (from) query.from = from
   return query
 }

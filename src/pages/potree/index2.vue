@@ -596,10 +596,11 @@ const indicatorOptions = computed(() => {
  * @returns {void}
  */
 const backToProject = () => {
-  const { projectId, projectName } = route.query
+  const { projectId, projectName, from } = route.query
   const query = {}
   if (projectId) query.projectId = projectId
   if (projectName) query.projectName = projectName
+  if (from) query.from = from
   router.push({ path: '/cesium', query })
 }
 

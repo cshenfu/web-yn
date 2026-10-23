@@ -93,12 +93,14 @@ function buildProgressRow(key, label, color, percent) {
 }
 
 /**
- * 离开数据总览，回到项目总览。
+ * 按进入来源返回。项目总览进来回项目总览，项目管理进来回项目管理。
  *
  * @returns {void}
  */
-function backToProjectOverview() {
-  router.push({ path: '/projectOverview' })
+function goBack() {
+  const from = String(route.query.from || '')
+  const path = from === '/projectManage' ? '/projectManage' : '/projectOverview'
+  router.push({ path })
 }
 
 onMounted(() => {
@@ -110,9 +112,7 @@ onMounted(() => {
   <div class="data-overview">
     <div class="top-bar">
       <div class="main-tabs">
-        <button type="button" class="tab-btn" @click="backToProjectOverview">
-          返回项目总览
-        </button>
+        <button type="button" class="tab-btn" @click="goBack">返回</button>
         <button
           :class="['tab-btn', activeTab === 'progress' ? 'tab-btn--active' : '']"
           @click="activeTab = 'progress'"
