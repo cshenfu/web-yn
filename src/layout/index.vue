@@ -1,5 +1,5 @@
 <template>
-  <div class="layout-page">
+  <div class="layout-page" :class="{ 'is-data-overview': isDataOverview }">
     <Head
       :theme="isDataOverview ? 'dark' : 'light'"
       :mode="isDataOverview ? 'custom' : 'route'"
@@ -196,6 +196,24 @@ onBeforeUnmount(() => {
   height: auto;
   pointer-events: auto;
   transition: left 0.25s ease;
+}
+
+/* 数据总览顶栏是半透明的，地图铺满视口并垫在顶栏后面，才能透出地图 */
+.layout-page.is-data-overview {
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.layout-page.is-data-overview :deep(.page-head) {
+  z-index: 1000;
+}
+
+.layout-main.is-map-route.is-data-overview {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
 }
 
 .layout-main.is-data-overview .layout-map {
