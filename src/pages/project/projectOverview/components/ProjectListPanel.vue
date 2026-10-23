@@ -1,20 +1,11 @@
 <template>
   <div class="project-list-panel">
-    <div class="panel-header">
-      <el-icon class="close-icon" @click="handleClose"><Close /></el-icon>
-      <span class="panel-title">我的项目</span>
-      <el-button type="primary" class="create-btn" @click="handleCreateProject">
-        <el-icon><FolderAdd /></el-icon>
-        <span>新建项目</span>
-      </el-button>
-    </div>
-
     <div class="panel-body">
       <div class="filter-bar">
         <el-select
           v-model="searchParams.status"
           class="filter-item"
-          placeholder="状态"
+          placeholder="项目状态"
           clearable
           @change="handleSearch"
         >
@@ -50,6 +41,11 @@
           @keyup.enter="handleSearch"
           @clear="handleSearch"
         />
+
+        <el-button type="primary" class="create-btn filter-create" @click="handleCreateProject">
+          <el-icon><FolderAdd /></el-icon>
+          <span>新建项目</span>
+        </el-button>
       </div>
 
       <div
@@ -110,7 +106,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { Clock, Close, FolderAdd, Search, User } from '@element-plus/icons-vue'
+import { Clock, FolderAdd, Search, User } from '@element-plus/icons-vue'
 import {
   formatDateTime,
   getProgressPercent,
@@ -137,7 +133,6 @@ const emit = defineEmits([
   'load-more',
   'select',
   'create-project',
-  'close',
 ])
 
 const listBodyRef = ref(null)
@@ -186,15 +181,6 @@ const scrollSelectedCardIntoView = () => {
   const selector = `[data-project-id="${CSS.escape(String(id))}"]`
   const card = listBodyRef.value.querySelector(selector)
   card?.scrollIntoView({ block: 'nearest' })
-}
-
-/**
- * 点击标题右侧关闭图标，由父页收起面板。
- *
- * @returns {void}
- */
-const handleClose = () => {
-  emit('close')
 }
 
 /**
@@ -266,6 +252,12 @@ watch(
 
 <style scoped>
 .project-list-panel {
+  --el-color-primary: #0052d9;
+  --el-color-primary-light-3: #4d86e4;
+  --el-color-primary-dark-2: #0042ae;
+  --el-border-color: #dadcde;
+  --el-border-radius-base: 4px;
+  --el-text-color-placeholder: #9ca1a7;
   width: 100%;
   height: 100%;
   display: flex;
@@ -275,50 +267,21 @@ watch(
   font-family: 'PingFang SC', sans-serif;
 }
 
-.panel-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 64px;
-  padding: 16px 24px;
-  border-bottom: 1px solid #f0f0f0;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.close-icon {
-  font-size: 20px;
-  color: rgba(0, 0, 0, 0.45);
-  cursor: pointer;
-}
-
-.close-icon:hover {
-  color: rgba(0, 0, 0, 0.88);
-}
-
-.panel-title {
-  flex: 1;
-  font-size: 14px;
-  line-height: 22px;
-  color: rgba(0, 0, 0, 0.88);
-}
-
 .create-btn {
-  height: 32px;
-  padding: 0 16px;
+  flex-shrink: 0;
+  padding: 8px 16px;
   border-radius: 3px;
-  --el-button-bg-color: #0052d9;
-  --el-button-border-color: #0052d9;
 }
 
-.create-btn :deep(.el-icon) {
+.create-btn .el-icon {
   margin-right: 8px;
+  font-size: 16px;
 }
 
 .panel-body {
   flex: 1;
   min-height: 0;
-  padding: 24px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -327,8 +290,13 @@ watch(
 
 .filter-bar {
   display: flex;
+  align-items: center;
   gap: 16px;
   flex-shrink: 0;
+}
+
+.filter-create {
+  margin-left: auto;
 }
 
 .filter-item {
@@ -337,23 +305,6 @@ watch(
 
 .filter-name {
   width: 231px;
-}
-
-.filter-bar :deep(.el-select__wrapper),
-.filter-bar :deep(.el-input__wrapper) {
-  min-height: 32px;
-  padding: 0 8px 0 12px;
-  border-radius: 4px;
-  box-shadow: 0 0 0 1px #dadcde inset;
-}
-
-.filter-bar :deep(.el-input__inner) {
-  height: 30px;
-}
-
-.filter-bar :deep(.el-select__placeholder.is-transparent),
-.filter-bar :deep(.el-input__inner::placeholder) {
-  color: #9ca1a7;
 }
 
 .list-body {

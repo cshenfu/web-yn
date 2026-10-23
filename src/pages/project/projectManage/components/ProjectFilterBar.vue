@@ -31,16 +31,14 @@
         />
       </el-select>
 
-      <el-cascader
-        v-model="searchParams.areaCode"
-        class="filter-item w-135"
-        :options="areaCodeOptions"
-        :props="areaCascaderProps"
-        placeholder="项目位置"
-        :show-all-levels="false"
+      <el-input
+        v-model="searchParams.projectName"
+        class="filter-item w-231"
+        placeholder="项目名称"
         clearable
-        filterable
-        @change="handleSearch"
+        :suffix-icon="Search"
+        @keyup.enter="handleSearch"
+        @clear="handleSearch"
       />
 
       <el-date-picker
@@ -55,14 +53,16 @@
       />
 
       <div class="search-group">
-        <el-input
-          v-model="searchParams.projectName"
-          class="filter-item w-231"
-          placeholder="项目名称"
+        <el-cascader
+          v-model="searchParams.areaCode"
+          class="filter-item w-135"
+          :options="areaCodeOptions"
+          :props="areaCascaderProps"
+          placeholder="项目位置"
+          :show-all-levels="false"
           clearable
-          :suffix-icon="Search"
-          @keyup.enter="handleSearch"
-          @clear="handleSearch"
+          filterable
+          @change="handleSearch"
         />
         <el-button type="primary" class="search-btn" @click="handleSearch">
           搜索

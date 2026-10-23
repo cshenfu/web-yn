@@ -49,6 +49,7 @@ export function provideSharedCesiumMap() {
   const cesiumMapRef = ref(null)
   const mapMounted = ref(false)
   const mapDataList = ref([])
+  const mapRoadCenterLines = ref([])
   const mapSelectedId = ref(null)
   const markerClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
@@ -102,6 +103,34 @@ export function provideSharedCesiumMap() {
   }
 
   /**
+   * 设置地图道路中心线折线数据。
+   *
+   * @param {Array<object>} lines 折线列表
+   * @returns {void}
+   */
+  function setMapRoadCenterLines(lines) {
+    mapRoadCenterLines.value = Array.isArray(lines) ? lines : []
+  }
+
+  /**
+   * 清空地图道路中心线。
+   *
+   * @returns {void}
+   */
+  function clearMapRoadCenterLines() {
+    mapRoadCenterLines.value = []
+  }
+
+  /**
+   * 相机飞到当前道路中心线范围。
+   *
+   * @returns {boolean} 已发起飞行时为 true
+   */
+  function flyToRoadCenterLines() {
+    return Boolean(cesiumMapRef.value?.flyToRoadCenterLines())
+  }
+
+  /**
    * 通知地图容器尺寸变化后重绘。
    *
    * @returns {void}
@@ -126,12 +155,16 @@ export function provideSharedCesiumMap() {
     cesiumMapRef,
     mapMounted,
     mapDataList,
+    mapRoadCenterLines,
     mapSelectedId,
     markerClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
     focusProject,
     fitToProjectMarkers,
+    setMapRoadCenterLines,
+    clearMapRoadCenterLines,
+    flyToRoadCenterLines,
     resizeMapView,
     resizeMapViewSoon,
     setMapSafeLeftSync,

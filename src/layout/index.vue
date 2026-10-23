@@ -14,6 +14,7 @@
         class="layout-map"
         height="100%"
         :data-list="mapDataList"
+        :road-center-lines="mapRoadCenterLines"
         :selected-id="mapSelectedId"
         :show-project-info-window="route.name !== 'projectOverview'"
         :active="showSharedMap"
@@ -56,6 +57,7 @@ const {
   cesiumMapRef,
   mapMounted,
   mapDataList,
+  mapRoadCenterLines,
   mapSelectedId,
   ensureMapMounted,
   onProjectMarkerClick,

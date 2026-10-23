@@ -16,7 +16,6 @@
         @load-more="loadMore"
         @select="handleSelect"
         @create-project="handleCreateProject"
-        @close="toggleCollapse"
       />
     </div>
 
@@ -29,7 +28,7 @@
 </template>
 
 <script setup>
-import { computed, onActivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
@@ -37,6 +36,7 @@ import ProjectMapPopup from './components/ProjectMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
 
 defineOptions({ name: 'projectOverview' })
 
@@ -47,6 +47,8 @@ const {
   markerClickHandler,
   focusProject,
   resizeMapViewSoon,
+  setMapRoadCenterLines,
+  clearMapRoadCenterLines,
 } = useSharedCesiumMap()
 
 const loading = ref(false)
@@ -67,6 +69,7 @@ const pageInfo = ref({
 })
 
 let requestSeq = 0
+let roadLoadSeq = 0
 
 const hasMore = computed(() => projectList.value.length < pageInfo.value.total)
 
@@ -107,6 +110,45 @@ const buildProjectQuery = () => {
     if (query[key] === undefined) delete query[key]
   })
   return query
+}
+
+/**
+ * 组装道路加载用的筛选参数（不含分页字段）。
+ *
+ * @returns {object} 筛选参数
+ */
+const buildRoadLoadQuery = () => {
+  const { status, managerId, projectName } = searchParams.value
+  const query = {
+    projectName: projectName || undefined,
+    status: status || undefined,
+    managerId: managerId || undefined,
+  }
+  Object.keys(query).forEach((key) => {
+    if (query[key] === undefined) delete query[key]
+  })
+  return query
+}
+
+/**
+ * 加载当前筛选下全部项目的道路中心线到地图。
+ *
+ * @returns {Promise<void>}
+ */
+const syncOverviewRoadCenterLines = async () => {
+  const seq = ++roadLoadSeq
+  try {
+    const lines = await loadOverviewRoadCenterLines({
+      getProjectPage: api.getProjectPage,
+      getRoadDetail: api.getRoadDetail,
+      baseQuery: buildRoadLoadQuery(),
+    })
+    if (seq !== roadLoadSeq) return
+    setMapRoadCenterLines(lines)
+  } catch (err) {
+    if (seq !== roadLoadSeq) return
+    console.error('加载项目总览道路中心线失败:', err)
+  }
 }
 
 /**
@@ -172,6 +214,7 @@ const getProjectList = async (append = false) => {
     if (seq !== requestSeq) return
     if (res.code === 200) {
       applyProjectListResult(res.data, append)
+      if (!append) syncOverviewRoadCenterLines()
     } else {
       if (append) pageInfo.value.pageNum -= 1
       ElMessage.error(res.msg || '获取列表失败')
@@ -274,6 +317,12 @@ onActivated(() => {
   }
   popupProjectId.value = null
   getProjectList()
+  syncOverviewRoadCenterLines()
+})
+
+onDeactivated(() => {
+  roadLoadSeq += 1
+  clearMapRoadCenterLines()
 })
 </script>
 
@@ -296,13 +345,21 @@ onActivated(() => {
   width: 750px;
   max-width: 100%;
   height: 100%;
-  background: #ffffff;
+  padding: 20px 0 0 20px;
+  background: #f6f6f6;
   box-shadow: 1px 0 2px rgba(0, 0, 0, 0.03), 1px 0 6px -1px rgba(0, 0, 0, 0.02),
     2px 0 4px rgba(0, 0, 0, 0.02);
   transition: transform 0.25s ease, box-shadow 0.25s ease;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+}
+
+.list-panel :deep(.project-list-panel) {
+  background: #ffffff;
+  border-top: 1px solid #dadcde;
+  border-left: 1px solid #dadcde;
+  border-top-left-radius: 4px;
 }
 
 .list-panel.collapsed {

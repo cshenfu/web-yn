@@ -255,7 +255,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, onMounted, nextTick } from 'vue'
+import { ref, reactive, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Close } from '@element-plus/icons-vue'
 import * as XLSX from 'xlsx'
@@ -264,10 +264,21 @@ import * as api from '@/api/modules/project'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
 import { useRoute, useRouter } from 'vue-router'
 import { resolveElevationResponse } from '@/utils/coordinateTransform'
+import {
+  extractPolylinesFromCenterLine,
+  extractPolylinesFromRoadDetail,
+} from '@/utils/cesiumRoadCenterLineUtils'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 
 const props = defineProps({
   projectId: { type: [String, Number], default: '' }
 })
+
+const {
+  setMapRoadCenterLines,
+  clearMapRoadCenterLines,
+  flyToRoadCenterLines,
+} = useSharedCesiumMap()
 
 // 上传状态标记
 const isUploading = ref(false)
@@ -473,6 +484,32 @@ const _parseCulvert = async (roadType, file) => {
   }
 }
 
+/**
+ * 将当前表单中的道路中心线同步到共享地图（优先本地解析结果）。
+ *
+ * @param {object|null} [roadDetail] getRoadDetail 的 data，用于无本地解析时回退
+ * @param {boolean} [fly=false] 是否飞到道路范围
+ * @returns {void}
+ */
+const syncRoadCenterLinesToMap = (roadDetail = null, fly = false) => {
+  const lines = []
+  for (const typeName of keyDataForm.roadTypeChecked) {
+    const roadTypeCode = ROAD_TYPE_MAP[typeName]
+    const parsed = roadFileDtos[typeName]?.parsedCenterLine
+    if (parsed) {
+      lines.push(...extractPolylinesFromCenterLine(parsed, {
+        roadType: roadTypeCode,
+        roadTypeDesc: typeName,
+      }))
+    }
+  }
+  const merged = lines.length
+    ? lines
+    : extractPolylinesFromRoadDetail(roadDetail)
+  setMapRoadCenterLines(merged)
+  if (fly && merged.length) flyToRoadCenterLines()
+}
+
 // ─── 数据回显 ────────────────────────────────────────────────────
 const getRoadInfo = async () => {
   try {
@@ -574,6 +611,7 @@ const getRoadInfo = async () => {
 
     await nextTick()
     isDirty.value = false
+    syncRoadCenterLinesToMap(data, true)
   } catch (err) {
     console.log(err)
   }
@@ -643,6 +681,7 @@ const _parseCenterLine = async (roadType, file) => {
     }
     // 只有校验通过（或无需校验）才持久化解析结果
     roadFileDtos[roadType].parsedCenterLine = featuresJson
+    syncRoadCenterLinesToMap(null, true)
   } catch (err) {
     ElMessage.warning(`道路中心线解析失败：${err.message}`)
     roadFileDtos[roadType].parsedCenterLine = null
@@ -720,6 +759,7 @@ const roadHandlers = Object.fromEntries(
         roadFileDtos[type].centerLineDto    = null
         roadFileDtos[type].parsedCenterLine = null
         mismatchErrors[`${type}__centerLine`] = ''
+        syncRoadCenterLinesToMap()
       },
       elevationRemove: () => {
         roadFileDtos[type].elevationDto    = null
@@ -970,9 +1010,18 @@ const loadProcessCodes = async () => {
   }
 }
 
+watch(
+  () => keyDataForm.roadTypeChecked.slice(),
+  () => syncRoadCenterLinesToMap(),
+)
+
 onMounted(async () => {
   await loadProcessCodes()
   await getRoadInfo()
+})
+
+onBeforeUnmount(() => {
+  clearMapRoadCenterLines()
 })
 
 defineExpose({ isDirty, save, reset, isUploading })

@@ -30,18 +30,28 @@ import {
   startGlobeRotateLoop,
 } from '@/utils/cesiumGlobeRotate'
 import {
+  getProjectAreaRing,
+  PROJECT_AREA_FILL_ALPHA,
+  PROJECT_AREA_FILL_COLOR,
+  PROJECT_AREA_OUTLINE_COLOR,
+  PROJECT_AREA_OUTLINE_WIDTH,
+  projectAreaRingToCoordPairs,
+} from '@/utils/cesiumProjectAreaUtils'
+import { flyToProjectFitView, flyToProjectItemView } from '@/utils/cesiumProjectFitCamera'
+import {
+  flyToRoadPolylines,
+  ROAD_CENTER_LINE_STYLE,
+} from '@/utils/cesiumRoadCenterLineUtils'
+import {
   getProjectPinIconUrl,
   parseProjectLngLat,
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
-import { flyToProjectFitView } from '@/utils/cesiumProjectFitCamera'
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
-  CITY_VIEW_ZOOM,
   DEFAULT_CAMERA_HEIGHT,
   applyOpaqueGlobeScene,
   createManageViewerOptions,
-  zoomToHeight,
 } from '@/utils/cesiumViewerScene'
 import { createCesiumOverlayApi } from './overlayApi'
 
@@ -51,6 +61,7 @@ const props = defineProps({
   mapType: { type: String, default: 'hd' },
   center: { type: Array, default: () => [104.40769, 37.19945] },
   dataList: { type: Array, default: () => [] },
+  roadCenterLines: { type: Array, default: () => [] },
   selectedId: { type: [Number, String], default: null },
   showProjectInfoWindow: { type: Boolean, default: true },
   autoRotate: { type: Boolean, default: true },
@@ -64,6 +75,8 @@ const emit = defineEmits(['map-ready', 'project-marker-click', 'marker-click'])
 const viewerContainer = ref(null)
 const viewer = shallowRef(null)
 const layerRegistry = new Map()
+const PROJECT_AREA_LAYER_ID = '__project_areas__'
+const ROAD_CENTER_LAYER_ID = '__road_center_lines__'
 const PROJECT_LAYER_ID = '__project_markers__'
 const tdKey = tdKeyList[Math.floor(Math.random() * tdKeyList.length)]
 
@@ -147,7 +160,7 @@ const placeInitialCamera = (instance) => {
 const handlePickedEntity = (entity) => {
   const raw = entity._customData
   if (!raw) return
-  if (entity._layerType === 'projectMarker') {
+  if (entity._layerType === 'projectMarker' || entity._layerType === 'projectArea') {
     emit('project-marker-click', { type: 'click', data: raw })
     return
   }
@@ -258,6 +271,218 @@ const addProjectMarkerEntity = (ds, item) => {
 }
 
 /**
+ * 构建贴地场区边线坐标（闭合）。
+ *
+ * @param {Array<[number, number]>} pairs 经纬度对
+ * @returns {object[]} Cartesian3 数组
+ */
+const buildGroundAreaOutlinePositions = (pairs) => {
+  const positions = pairs.map(([lng, lat]) => {
+    return Cesium.Cartesian3.fromDegrees(lng, lat)
+  })
+  if (positions.length < 2) return positions
+  positions.push(Cesium.Cartesian3.clone(positions[0]))
+  return positions
+}
+
+/**
+ * 构建场区多边形 Entity 配置（填充 + 贴地边线，对齐 wh-tl-web fw 图层）。
+ *
+ * @param {Array<{lng: number, lat: number}>} ring 外环顶点
+ * @returns {object} Entity 配置
+ */
+const buildProjectAreaEntityOptions = (ring) => {
+  const pairs = projectAreaRingToCoordPairs(ring)
+  const hierarchy = new Cesium.PolygonHierarchy(
+    pairs.map(([lng, lat]) => Cesium.Cartesian3.fromDegrees(lng, lat)),
+  )
+  const fill = Cesium.Color.fromCssColorString(PROJECT_AREA_FILL_COLOR)
+    .withAlpha(PROJECT_AREA_FILL_ALPHA)
+  const outline = Cesium.Color.fromCssColorString(PROJECT_AREA_OUTLINE_COLOR)
+  return {
+    polygon: {
+      hierarchy,
+      material: new Cesium.ColorMaterialProperty(fill),
+      outline: false,
+      classificationType: Cesium.ClassificationType.TERRAIN,
+    },
+    polyline: {
+      positions: buildGroundAreaOutlinePositions(pairs),
+      width: PROJECT_AREA_OUTLINE_WIDTH,
+      material: new Cesium.ColorMaterialProperty(outline),
+      clampToGround: true,
+      arcType: Cesium.ArcType.GEODESIC,
+    },
+  }
+}
+
+/**
+ * 当前选中项目是否应展示场区（对齐 wh-tl-web：进入项目视角后再显示场区 KML）。
+ *
+ * @param {object} item 项目数据
+ * @returns {boolean} 是否绘制场区
+ */
+const shouldRenderProjectArea = (item) => {
+  if (props.selectedId == null || props.selectedId === '') return false
+  return String(item.id) === String(props.selectedId)
+}
+
+/**
+ * 向场区图层添加一个多边形。
+ *
+ * @param {object} ds CustomDataSource
+ * @param {object} item 项目数据
+ * @returns {void}
+ */
+const addProjectAreaEntity = (ds, item) => {
+  if (!shouldRenderProjectArea(item)) return
+  const ring = getProjectAreaRing(item)
+  if (!ring) return
+  const entity = ds.entities.add(buildProjectAreaEntityOptions(ring))
+  entity._customData = item
+  entity._layerType = 'projectArea'
+}
+
+/**
+ * 按当前页列表重绘场区范围，不改变相机。
+ *
+ * @returns {Promise<void>}
+ */
+const renderProjectAreas = async () => {
+  if (!viewer.value) return
+  const ds = await ensureLayer(PROJECT_AREA_LAYER_ID)
+  ds.entities.removeAll()
+  if (!props.dataList?.length) return
+  props.dataList.forEach((item) => {
+    try {
+      addProjectAreaEntity(ds, item)
+    } catch (error) {
+      console.warn('项目场区添加失败：', item, error)
+    }
+  })
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 按当前页列表重绘场区与项目标记，不改变相机。
+ *
+ * @returns {Promise<void>}
+ */
+const renderProjectOverlays = async () => {
+  await renderProjectAreas()
+  await renderProjectMarkers()
+}
+
+/**
+ * 为道路折线实体挂名称标签（折线中点锚点）。
+ *
+ * @param {object} entity Cesium Entity
+ * @param {string} name 路段名称
+ * @param {object[]} positions Cartesian3 数组
+ * @returns {void}
+ */
+const attachRoadCenterLineLabel = (entity, name, positions) => {
+  const text = String(name || '').trim()
+  if (!text || positions.length < 2) return
+  const anchor = positions[Math.floor(positions.length / 2)]
+  entity.position = anchor
+  entity.label = {
+    text,
+    font: '13px "Microsoft YaHei", sans-serif',
+    fillColor: Cesium.Color.fromCssColorString(ROAD_CENTER_LINE_STYLE.labelColor),
+    outlineColor: Cesium.Color.fromCssColorString(
+      ROAD_CENTER_LINE_STYLE.labelOutlineColor,
+    ),
+    outlineWidth: 3,
+    style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+    horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+    verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+    pixelOffset: new Cesium.Cartesian2(0, -6),
+    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    scaleByDistance: new Cesium.NearFarScalar(600, 1.1, 9000, 0.55),
+    translucencyByDistance: new Cesium.NearFarScalar(9000, 1.0, 14000, 0.0),
+  }
+}
+
+/**
+ * 构建道路中心线 Entity 配置。
+ *
+ * @param {object} line 折线数据
+ * @returns {object|null} Entity 配置，无效时为 null
+ */
+const buildRoadCenterLineEntityOptions = (line) => {
+  const positions = (line.positions || []).map((p) => {
+    return Cesium.Cartesian3.fromDegrees(p.lng, p.lat, p.alt || 0)
+  })
+  if (positions.length < 2) return null
+  const color = Cesium.Color.fromCssColorString(ROAD_CENTER_LINE_STYLE.lineColor)
+    .withAlpha(ROAD_CENTER_LINE_STYLE.lineAlpha)
+  const options = {
+    name: line.name,
+    polyline: {
+      positions,
+      width: ROAD_CENTER_LINE_STYLE.lineWidth,
+      material: new Cesium.ColorMaterialProperty(color),
+      clampToGround: true,
+      arcType: Cesium.ArcType.GEODESIC,
+    },
+  }
+  return { options, positions }
+}
+
+/**
+ * 按 roadCenterLines 重绘道路中心线图层。
+ *
+ * @returns {Promise<void>}
+ */
+const renderRoadCenterLines = async () => {
+  if (!viewer.value) return
+  const ds = await ensureLayer(ROAD_CENTER_LAYER_ID)
+  ds.entities.removeAll()
+  const lines = props.roadCenterLines || []
+  lines.forEach((line) => {
+    try {
+      const built = buildRoadCenterLineEntityOptions(line)
+      if (!built) return
+      const entity = ds.entities.add(built.options)
+      attachRoadCenterLineLabel(entity, line.name, built.positions)
+      entity._customData = line
+      entity._layerType = 'roadCenterLine'
+    } catch (error) {
+      console.warn('道路中心线添加失败：', line, error)
+    }
+  })
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 清空道路中心线图层。
+ *
+ * @returns {Promise<void>}
+ */
+const clearRoadCenterLines = async () => {
+  if (!viewer.value) return
+  const ds = layerRegistry.get(ROAD_CENTER_LAYER_ID)
+  if (!ds) return
+  ds.entities.removeAll()
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 飞到当前道路中心线范围。
+ *
+ * @returns {boolean} 已发起飞行时为 true
+ */
+const flyToRoadCenterLines = () => {
+  if (!viewer.value || !props.roadCenterLines?.length) return false
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  return flyToRoadPolylines(viewer.value, Cesium, props.roadCenterLines, {
+    complete: markRotateIdle,
+  })
+}
+
+/**
  * 按当前页列表重绘项目标记，不改变相机。
  *
  * @returns {Promise<void>}
@@ -303,25 +528,6 @@ const markRotateIdle = () => {
 }
 
 /**
- * 飞到单个项目的市级高度。
- *
- * @param {number} longitude 经度
- * @param {number} latitude 纬度
- * @returns {void}
- */
-const flyToCityView = (longitude, latitude) => {
-  viewer.value.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(
-      longitude,
-      latitude,
-      zoomToHeight(CITY_VIEW_ZOOM),
-    ),
-    duration: 1.5,
-    complete: markRotateIdle,
-  })
-}
-
-/**
  * 将相机飞到指定项目并停止自转。
  *
  * @param {object} item 项目数据，需含 id
@@ -333,11 +539,14 @@ const focusProject = (item) => {
     pendingFocusItem = item
     return
   }
-  const lngLat = parseProjectLngLat(item)
-  if (!lngLat) return
   isProjectFocused = true
   rotateState.lastInteractAt = Date.now()
-  flyToCityView(lngLat.longitude, lngLat.latitude)
+  flyToProjectItemView(viewer.value, Cesium, item, {
+    complete: () => {
+      markRotateIdle()
+      renderProjectAreas()
+    },
+  })
 }
 
 /**
@@ -398,12 +607,14 @@ const initViewer = async () => {
   applyLeftPanRightRotate(instance, Cesium)
   applyBaseImageryLayers()
   placeInitialCamera(instance)
+  await ensureLayer(PROJECT_AREA_LAYER_ID)
+  await ensureLayer(ROAD_CENTER_LAYER_ID)
   await ensureLayer(PROJECT_LAYER_ID)
   setupClickHandler(instance)
   startRotate(instance)
   bindResizeObserver()
   emit('map-ready', instance)
-  if (props.dataList?.length) await renderProjectMarkers()
+  if (props.dataList?.length) await renderProjectOverlays()
   flushPendingCamera()
 }
 
@@ -438,9 +649,15 @@ const getViewer = () => viewer.value
 
 watch(() => props.mapType, () => applyBaseImageryLayers())
 watch(() => props.dataList, () => {
-  if (viewer.value) renderProjectMarkers()
+  if (viewer.value) renderProjectOverlays()
 }, { deep: true, flush: 'sync' })
-watch(() => props.selectedId, () => updateSelectedLabels())
+watch(() => props.selectedId, () => {
+  updateSelectedLabels()
+  if (viewer.value) renderProjectAreas()
+})
+watch(() => props.roadCenterLines, () => {
+  if (viewer.value) renderRoadCenterLines()
+}, { deep: true, flush: 'sync' })
 
 onMounted(() => {
   initViewer()
@@ -464,8 +681,13 @@ onBeforeUnmount(() => {
 defineExpose({
   ...overlayApi,
   renderProjectMarkers,
+  renderProjectAreas,
+  renderProjectOverlays,
   fitToProjectMarkers,
   focusProject,
+  renderRoadCenterLines,
+  clearRoadCenterLines,
+  flyToRoadCenterLines,
   resizeMapView,
   getViewer,
 })
