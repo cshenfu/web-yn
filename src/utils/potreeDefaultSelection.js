@@ -1,6 +1,6 @@
 /**
  * 可视化模块进入时的默认路径 / 工序 / 指标选择。
- * 道路工程、风机基础、吊装平台等共用，避免每个模块各写一遍。
+ * 道路工程、风机基础、吊装平台、升压站共用，名称 / 工序均来自 getExistTaskData。
  */
 
 /**
@@ -81,118 +81,62 @@ export function getDefaultProcessOption(options) {
 }
 
 /**
- * 从方案 A 路段值中拆出道路类型和路段名。
+ * 下拉值是否已选。工序 code 可能为 0（原始地貌），不能用真假判断。
  *
- * @param {string|null|undefined} value - 形如 `1::X01` 的选项值
- * @returns {{roadType: string|null, roadName: string|null}} 拆分结果
+ * @param {*} value - 下拉值
+ * @returns {boolean} 非 null / undefined / 空串时为 true
  */
-export function parseRoadEntityValue(value) {
-  if (value == null || value === '') return { roadType: null, roadName: null }
-  const text = String(value)
-  const sep = text.indexOf('::')
-  if (sep < 0) return { roadType: null, roadName: text }
-  return {
-    roadType: text.slice(0, sep),
-    roadName: text.slice(sep + 2),
-  }
+export function hasSelectValue(value) {
+  return value != null && value !== ''
+}
+
+/** 页面类型 → getExistTaskData 返回中的列表字段 */
+const EXIST_TASK_LIST_KEYS = {
+  road: 'roadList',
+  foundation: 'deviceList',
+  lifting: 'hoistPlatformList',
+  booster: 'substationList',
 }
 
 /**
- * 方案 A：把各类型下的路段合成一个可搜索列表。
- * 内部值带上路类型（如 `1::X01`），界面只显示路段名。
- * 同名路段分属不同类型时显示为 `X01（新建场内道路）`。
+ * 取当前模块在 getExistTaskData 中的任务列表。
  *
- * @param {object|null|undefined} roadDetail - getRoadDetail 返回的 data
- * @returns {Array<{label: string, value: string, roadType: *, roadName: string}>}
+ * @param {object|null|undefined} existTaskData - getExistTaskData 返回的 data
+ * @param {string} pageType - 页面类型 road | foundation | lifting | booster
+ * @returns {Array<{targetName: string, processList: Array<{name: string, code: *}>}>} 任务列表
  */
-export function buildRoadEntityOptions(roadDetail) {
-  const types = roadDetail?.roadTypes ?? []
-  const raw = []
-  const nameCount = new Map()
-  for (const type of types) {
-    for (const name of type.roadNameList ?? []) {
-      if (!name) continue
-      nameCount.set(name, (nameCount.get(name) ?? 0) + 1)
-      raw.push({
-        name,
-        roadType: type.roadType,
-        roadTypeDesc: type.roadTypeDesc ?? '',
-      })
-    }
-  }
-  return raw.map((item) => ({
-    label: nameCount.get(item.name) > 1
-      ? `${item.name}（${item.roadTypeDesc}）`
-      : item.name,
-    value: `${item.roadType}::${item.name}`,
-    roadType: item.roadType,
-    roadName: item.name,
-  }))
+function getExistTaskList(existTaskData, pageType) {
+  const list = existTaskData?.[EXIST_TASK_LIST_KEYS[pageType]]
+  return Array.isArray(list) ? list : []
 }
 
 /**
- * 取当前路段所属道路类型的工序列表。
+ * 名称下拉：取当前模块各任务的 targetName。
  *
- * @param {object|null|undefined} roadDetail - getRoadDetail 返回的 data
- * @param {string|null|undefined} entityValue - 方案 A 路段值
+ * @param {object|null|undefined} existTaskData - getExistTaskData 返回的 data
+ * @param {string} pageType - 页面类型
+ * @returns {Array<{label: string, value: string}>} 名称选项
+ */
+export function buildTaskEntityOptions(existTaskData, pageType) {
+  return getExistTaskList(existTaskData, pageType)
+    .filter((item) => item?.targetName)
+    .map((item) => ({ label: item.targetName, value: item.targetName }))
+}
+
+/**
+ * 工序下拉：取当前名称对应任务的 processList。
+ *
+ * @param {object|null|undefined} existTaskData - getExistTaskData 返回的 data
+ * @param {string} pageType - 页面类型
+ * @param {string|null|undefined} entityValue - 当前选中的名称
  * @returns {Array<{label: string, value: *}>} 工序选项
  */
-export function buildRoadProcessOptions(roadDetail, entityValue) {
-  const { roadType } = parseRoadEntityValue(entityValue)
-  if (roadType == null) return []
-  const type = (roadDetail?.roadTypes ?? []).find(
-    (item) => String(item.roadType) === String(roadType),
-  )
-  return (type?.constructionSequence ?? [])
-    .map((step) => ({ label: step.step, value: step.roadProcessCode }))
-    .filter((item) => item.value != null && item.label)
-}
-
-/**
- * 取出风机基础方案列表。
- *
- * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
- * @returns {Array<object>} turbineFoundationTypes
- */
-function getTurbineFoundationTypes(detail) {
-  const data = detail?.data ?? detail ?? {}
-  return data.turbineFoundationTypes ?? []
-}
-
-/**
- * 风机实体列表：各方案 earthworkVolumeStr[].name 去重保序。
- * 没有数据时 mock 一项 P01，保证进模块能跑通。
- *
- * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
- * @returns {Array<{label: string, value: string}>} 风机编号选项
- */
-export function buildFoundationEntityOptions(detail) {
-  const names = getTurbineFoundationTypes(detail)
-    .flatMap((item) => item.earthworkVolumeStr ?? [])
-    .map((item) => item?.name)
-    .filter(Boolean)
-  const unique = [...new Set(names)]
-  if (!unique.length) return [{ label: 'P01', value: 'P01' }]
-  return unique.map((name) => ({ label: name, value: name }))
-}
-
-/**
- * 风机工序列表：取包含当前机位的方案，否则取第一套 constructionSequence。
- *
- * @param {object|null|undefined} detail - getTurbineDetail 返回的 data
- * @param {string|null|undefined} entityValue - 风机编号
- * @returns {Array<{label: string, value: *}>} 工序选项
- */
-export function buildFoundationProcessOptions(detail, entityValue) {
-  const types = getTurbineFoundationTypes(detail)
-  const matched = types.find((item) =>
-    (item.earthworkVolumeStr ?? []).some((row) => row?.name === entityValue),
-  ) ?? types[0]
-  const options = (matched?.constructionSequence ?? [])
-    .map((step) => ({ label: step.step, value: step.roadProcessCode }))
-    .filter((item) => item.value != null && item.label)
-  if (options.length) return options
-  return [{ label: '土石方', value: 'earthwork' }]
+export function buildTaskProcessOptions(existTaskData, pageType, entityValue) {
+  const task = getExistTaskList(existTaskData, pageType)
+    .find((item) => item?.targetName === entityValue)
+  return (task?.processList ?? [])
+    .map((step) => ({ label: step.name, value: step.code }))
+    .filter((item) => hasSelectValue(item.value) && item.label)
 }
 
 /**
@@ -338,7 +282,7 @@ export function getPreviousProcessValue(ctx) {
  * @returns {boolean} 已选工序或处于上一工序视图时为 true
  */
 export function isProcessViewTabsVisible(ctx) {
-  return !!(ctx?.processRef?.value || ctx?.savedProcessRef?.value)
+  return hasSelectValue(ctx?.processRef?.value) || hasSelectValue(ctx?.savedProcessRef?.value)
 }
 
 /**
@@ -350,7 +294,9 @@ export function isProcessViewTabsVisible(ctx) {
  */
 function canSwitchProcessView(ctx, mode) {
   if (!ctx?.processRef || !ctx.processViewModeRef || !ctx.savedProcessRef) return false
-  if (!ctx.processRef.value && ctx.processViewModeRef.value !== 'previous') return false
+  if (!hasSelectValue(ctx.processRef.value) && ctx.processViewModeRef.value !== 'previous') {
+    return false
+  }
   if (mode === ctx.processViewModeRef.value) return false
   return mode === 'current' || mode === 'previous'
 }
@@ -363,7 +309,7 @@ function canSwitchProcessView(ctx, mode) {
  */
 async function switchToPreviousProcess(ctx) {
   const prev = getPreviousProcessValue(ctx)
-  if (!prev) return false
+  if (!hasSelectValue(prev)) return false
   ctx.savedProcessRef.value = ctx.processRef.value
   ctx.processViewModeRef.value = 'previous'
   ctx.processRef.value = prev
@@ -378,7 +324,7 @@ async function switchToPreviousProcess(ctx) {
  * @returns {Promise<boolean>} 是否切换成功
  */
 async function switchToCurrentProcess(ctx) {
-  if (!ctx.savedProcessRef.value) return false
+  if (!hasSelectValue(ctx.savedProcessRef.value)) return false
   ctx.processViewModeRef.value = 'current'
   ctx.processRef.value = ctx.savedProcessRef.value
   ctx.savedProcessRef.value = null

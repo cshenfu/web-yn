@@ -11,7 +11,7 @@
       :process-disabled="!selectedEntity"
       :indicator-value="selectedIndicator"
       :indicator-options="indicatorOptions"
-      :indicator-disabled="!selectedProcess || !indicatorOptions.length"
+      :indicator-disabled="!hasSelectValue(selectedProcess) || !indicatorOptions.length"
       :process-view-mode="processViewMode"
       :previous-disabled="previousProcessDisabled"
       @back="backToProject"
@@ -148,24 +148,14 @@ import {
   applyDefaultProcessOnPathChange,
   applyDefaultIndicator,
   applyProcessViewTab,
-  buildFoundationEntityOptions,
-  buildFoundationProcessOptions,
-  buildRoadEntityOptions,
-  buildRoadProcessOptions,
+  buildTaskEntityOptions,
+  buildTaskProcessOptions,
   getPreviousProcessValue,
   getSelectOptionLabel,
+  hasSelectValue,
 } from '@/utils/potreeDefaultSelection.js'
-import {
-  getLiftingEntityOptions,
-  getLiftingProcessData,
-  getLiftingProcessOptions,
-} from './liftingMockData.js'
-import {
-  getBoosterEntityOptions,
-  getBoosterProcessData,
-  getBoosterProcessOptions,
-  isBoosterStationRoad,
-} from './boosterMockData.js'
+import { getLiftingProcessData } from './liftingMockData.js'
+import { getBoosterProcessData } from './boosterMockData.js'
 
 import { useRoute, useRouter } from 'vue-router'
 
@@ -417,8 +407,6 @@ const getCurrentEntityKey = () => {
 const pointCloudName = ref('pointcloud')
 let sceneGroundZ = 0
 
-const roadLoading = ref(false)
-const foundationLoading = ref(false)
 const cloudLoading = ref(false)
 const cloudEmptyHint = ref('')
 const selectedEntity = ref(null)
@@ -426,8 +414,9 @@ const selectedProcess = ref(null)
 const selectedIndicator = ref(null)
 const processViewMode = ref('current')
 const savedCurrentProcess = ref(null)
-const foundationDetailData = ref(null)
-const roadDetailData = ref(null)
+const existTaskData = ref(null)
+/** 路段名 → roadType，getExistTaskData 不返回道路类型，道路工序成果接口仍需要 */
+const roadTypeMap = ref(new Map())
 const foundationData = ref(null)
 
 // ── 宽度线段 ──────────────────────────────────────────────────
@@ -584,27 +573,13 @@ let _rebarDownHandler = null
 let _rebarDownX = 0
 let _rebarDownY = 0
 
-const entityOptions = computed(() => {
-  const page = currentPageType.value
-  if (page === 'road') return buildRoadEntityOptions(roadDetailData.value)
-  if (page === 'foundation') return buildFoundationEntityOptions(foundationDetailData.value)
-  if (page === 'lifting') return getLiftingEntityOptions()
-  if (page === 'booster') return getBoosterEntityOptions()
-  return []
-})
+const entityOptions = computed(() =>
+  buildTaskEntityOptions(existTaskData.value, currentPageType.value),
+)
 
 const processOptions = computed(() => {
   if (!selectedEntity.value) return []
-  const page = currentPageType.value
-  if (page === 'road') {
-    return buildRoadProcessOptions(roadDetailData.value, selectedEntity.value)
-  }
-  if (page === 'foundation') {
-    return buildFoundationProcessOptions(foundationDetailData.value, selectedEntity.value)
-  }
-  if (page === 'lifting') return getLiftingProcessOptions(selectedEntity.value)
-  if (page === 'booster') return getBoosterProcessOptions(selectedEntity.value)
-  return []
+  return buildTaskProcessOptions(existTaskData.value, currentPageType.value, selectedEntity.value)
 })
 
 // ④ 对比指标选项：从聚合数据的 code 列表动态派生，potree 不出现
@@ -759,29 +734,26 @@ const resolveLegendData = (indicator) => {
 }
 
 /**
- * 道路请求参数：从方案 A 选项上取出藏着的 roadType。
+ * 道路请求参数：路段名取当前选中值，roadType 从设计数据映射中查。
  *
  * @returns {{roadType: *, roadSectionName: string|null}} 接口入参
  */
 const getRoadRequestParams = () => {
-  const opt = entityOptions.value.find(
-    (item) => String(item.value) === String(selectedEntity.value),
-  )
+  const roadName = selectedEntity.value ?? null
+  const queryRoadType = route.query.roadName === roadName ? route.query.roadType : null
   return {
-    roadType: opt?.roadType ?? null,
-    roadSectionName: opt?.roadName ?? null,
+    roadType: roadTypeMap.value.get(roadName) ?? queryRoadType ?? null,
+    roadSectionName: roadName,
   }
 }
 
 /**
- * 点云兜底地址。道路不兜底；升压站内道路不兜底。
+ * 点云兜底地址。道路不兜底。
  *
  * @returns {string|null} metadata.json 地址
  */
 const getFallbackPotreeUrl = () => {
-  const page = currentPageType.value
-  if (page === 'road') return null
-  if (page === 'booster' && isBoosterStationRoad(selectedEntity.value)) return null
+  if (currentPageType.value === 'road') return null
   return FOUNDATION_POINT_CLOUD_URL
 }
 
@@ -790,12 +762,7 @@ const getFallbackPotreeUrl = () => {
  *
  * @returns {string} 提示
  */
-const getEmptyCloudHint = () => {
-  if (currentPageType.value === 'booster' && isBoosterStationRoad(selectedEntity.value)) {
-    return '暂无站内道路数据'
-  }
-  return '当前工序暂无点云'
-}
+const getEmptyCloudHint = () => '当前工序暂无点云'
 
 /**
  * 请求道路工序成果。
@@ -888,7 +855,7 @@ const applyModuleProcess = async (processCode) => {
   clearAllLayers()
   closeMeasurePopup()
   cloudEmptyHint.value = ''
-  if (!processCode || !selectedEntity.value) {
+  if (!hasSelectValue(processCode) || !selectedEntity.value) {
     unloadPointCloud()
     ROAD_DATA = {}
     currentGroupedData.value = null
@@ -1074,18 +1041,15 @@ const onIndicatorChange = (val) => {
 }
 
 /**
- * 道路模块按路由 roadName / roadType 预选路段（项目总览道路气泡窗跳转）。
+ * 道路模块按路由 roadName 预选路段（项目总览道路气泡窗跳转）。
  *
- * @param {Array<{roadName?: string, roadType?: *}>} options - 路段选项
+ * @param {Array<{value: string}>} options - 路段选项
  * @returns {object|null} 命中的路段选项，未指定或找不到时为 null
  */
 const findQueryRoadOption = (options) => {
-  const { roadName, roadType } = route.query
+  const { roadName } = route.query
   if (currentPageType.value !== 'road' || !roadName) return null
-  const sameName = options.filter((item) => item.roadName === roadName)
-  return sameName.find((item) => String(item.roadType) === String(roadType))
-    ?? sameName[0]
-    ?? null
+  return options.find((item) => item.value === roadName) ?? null
 }
 
 const moduleSelection = computed(() => ({
@@ -1136,13 +1100,14 @@ const resetModuleView = () => {
 }
 
 /**
- * 拉取当前模块实体字典。
+ * 拉取当前模块名称 / 工序字典；道路额外拉取路段类型映射。
  *
  * @returns {Promise<void>}
  */
 const loadModuleMeta = async () => {
-  if (currentPageType.value === 'road') await getMountedData()
-  else if (currentPageType.value === 'foundation') await getFoundationMountedData()
+  const tasks = [loadExistTaskData()]
+  if (currentPageType.value === 'road') tasks.push(loadRoadTypeMap())
+  await Promise.all(tasks)
 }
 
 /**
@@ -1156,6 +1121,9 @@ const enterCurrentModule = async () => {
   await loadModuleMeta()
   if (seq !== _moduleEnterSeq) return
   await applyDefaultPathProcess(moduleSelection.value)
+  if (seq === _moduleEnterSeq && !entityOptions.value.length) {
+    cloudEmptyHint.value = '暂无施工数据'
+  }
 }
 
 const loadFoundationRebarLines = (entry) => {
@@ -1206,32 +1174,51 @@ const loadFoundationRebarLines = (entry) => {
   gl.addEventListener('click', _rebarClickHandler)
 }
 
-const getMountedData = async () => {
-  roadLoading.value = true
+/**
+ * 拉取四个模块已有施工任务的名称与工序。
+ *
+ * @returns {Promise<void>}
+ */
+const loadExistTaskData = async () => {
   try {
-    const res = await projectApi.getRoadDetail(route.query.projectId)
-    roadDetailData.value = res?.data ?? null
+    const res = await projectApi.getExistTaskData(route.query.projectId)
+    if (res?.code !== 200) throw new Error(res?.msg || '获取施工任务失败')
+    existTaskData.value = res.data ?? null
   } catch (err) {
-    console.error('[getMountedData]', err)
-    roadDetailData.value = null
-  } finally {
-    roadLoading.value = false
+    console.error('[loadExistTaskData]', err)
+    existTaskData.value = null
+    ElMessage.error('获取名称与工序失败')
   }
 }
 
-// 获取风机基础数据
-const getFoundationMountedData = async () => {
-  foundationLoading.value = true
+/**
+ * 由道路设计数据生成「路段名 → roadType」映射。
+ *
+ * @param {object|null|undefined} roadDetail - getRoadDetail 返回的 data
+ * @returns {Map<string, *>} 路段名到道路类型的映射，同名路段取第一个类型
+ */
+const buildRoadTypeMap = (roadDetail) => {
+  const map = new Map()
+  for (const type of roadDetail?.roadTypes ?? []) {
+    for (const name of type.roadNameList ?? []) {
+      if (name && !map.has(name)) map.set(name, type.roadType)
+    }
+  }
+  return map
+}
 
+/**
+ * 拉取道路设计数据，仅用于道路工序成果接口的 roadType 入参。
+ *
+ * @returns {Promise<void>}
+ */
+const loadRoadTypeMap = async () => {
   try {
-    const res = await projectApi.getTurbineDetail(route.query.projectId)
-    foundationDetailData.value = res?.data ?? null
+    const res = await projectApi.getRoadDetail(route.query.projectId)
+    roadTypeMap.value = buildRoadTypeMap(res?.data)
   } catch (err) {
-    console.error('[getFoundationMountedData]', err)
-    foundationDetailData.value = null
-    ElMessage.error('获取风机基础信息失败')
-  } finally {
-    foundationLoading.value = false
+    console.error('[loadRoadTypeMap]', err)
+    roadTypeMap.value = new Map()
   }
 }
 

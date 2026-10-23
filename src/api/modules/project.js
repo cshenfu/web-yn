@@ -88,6 +88,19 @@ export async function getExistRoadTaskData(projectId) {
   );
 }
 
+/**
+ * 查询项目下道路、风机基础、吊装平台、升压站已有施工任务的名称与工序。
+ *
+ * @param {number|string} projectId - 项目 ID
+ * @returns {Promise<object>} data 为 { roadList, deviceList, hoistPlatformList, substationList }，
+ *   每项结构 { targetName, processList: [{ name, code }] }
+ */
+export async function getExistTaskData(projectId) {
+  return await publicService2.post(
+    `/admin-api/det/show/getExistTaskData?projectId=${projectId}`,
+  );
+}
+
 
 // ***************************创建风机基础*****************************************
 export async function createTurbineProject(data) {
