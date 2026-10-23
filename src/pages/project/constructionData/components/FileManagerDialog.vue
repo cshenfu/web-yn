@@ -2,62 +2,90 @@
   <el-dialog
     :model-value="modelValue"
     title="文件管理"
-    width="82%"
-    top="12vh"
+    width="1000px"
+    top="8vh"
+    class="file-manager-dialog"
     destroy-on-close
     @update:model-value="emit('update:modelValue', $event)"
+    @opened="handleDialogOpened"
   >
-    <div class="file-dialog-toolbar">
-      <div class="file-summary">
-        <span class="folder-path" :title="folderPath">
-          {{ folderPath || '—' }}
-        </span>
-        <span>共{{ fileList.length }}个文件</span>
-        <span>总大小{{ totalSize }}</span>
-        <el-icon
-          class="dialog-refresh-icon"
-          :class="{ spinning: loading }"
-          title="刷新"
-          @click="loadFiles"
+    <div class="file-dialog">
+      <!-- 顶部工具栏 -->
+      <div class="file-dialog-toolbar">
+        <div class="file-summary">
+          <span class="folder-path" :title="folderPath">
+            {{ folderPath || '—' }}
+          </span>
+          <span>共{{ fileList.length }}个文件</span>
+          <span>总大小{{ totalSize }}</span>
+          <el-icon
+            class="dialog-refresh-icon"
+            :class="{ spinning: loading }"
+            title="刷新"
+            @click="loadFiles"
+          >
+            <Refresh />
+          </el-icon>
+        </div>
+
+        <button
+          class="dialog-upload-btn"
+          :disabled="loading || uploading"
+          @click="emit('upload', item)"
         >
-          <Refresh />
-        </el-icon>
+          {{ uploading ? `${uploadProgress}%` : '上传数据' }}
+        </button>
       </div>
 
-      <button
-        class="dialog-upload-btn"
-        :disabled="loading || uploading"
-        @click="emit('upload', item)"
-      >
-        {{ uploading ? `${uploadProgress}%` : '上传数据' }}
-      </button>
-    </div>
+      <!-- 表格区：唯一滚动区域 -->
+      <div class="file-dialog-table">
+        <el-table
+          ref="tableRef"
+          v-loading="loading"
+          :data="pagedFileList"
+          border
+          height="100%"
+          class="file-manager-table"
+        >
+          <el-table-column label="文件名称" prop="fileName" min-width="260" show-overflow-tooltip />
+          <el-table-column label="创建时间" min-width="180">
+            <template #default="{ row }">
+              {{ formatFileDate(row.createTime) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="文件大小" min-width="140">
+            <template #default="{ row }">
+              {{ formatFileSize(row.fileSize ?? row.size) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="120" align="center">
+            <template #default="{ row }">
+              <el-button
+                link
+                type="danger"
+                :loading="deletingFileId === row.id"
+                @click="handleDelete(row)"
+              >
+                删除
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
 
-    <el-table v-loading="loading" :data="fileList" border class="file-manager-table">
-      <el-table-column label="文件名称" prop="fileName" min-width="260" />
-      <el-table-column label="创建时间" min-width="180">
-        <template #default="{ row }">
-          {{ formatFileDate(row.createTime) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="文件大小" min-width="140">
-        <template #default="{ row }">
-          {{ formatFileSize(row.fileSize ?? row.size) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="120" align="center">
-        <template #default="{ row }">
-          <el-button
-            link
-            type="danger"
-            :loading="deletingFileId === row.id"
-            @click="handleDelete(row)"
-          >
-            删除
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+      <!-- 分页：固定在弹窗底部 -->
+      <div class="file-dialog-pagination">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :total="fileList.length"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          size="small"
+        />
+      </div>
+    </div>
   </el-dialog>
 </template>
 
@@ -75,12 +103,37 @@ const props = defineProps({
   uploadProgress: { type: Number, default: 0 }
 })
 
-const emit = defineEmits(['update:modelValue', 'upload'])
+const emit = defineEmits(['update:modelValue', 'upload', 'refresh'])
 
 const loading = ref(false)
 const fileList = ref([])
 const deletingFileId = ref(null)
+const tableRef = ref(null)
 
+/* ---------------- 分页 ---------------- */
+const currentPage = ref(1)
+const pageSize = ref(10)
+
+const pagedFileList = computed(() => {
+  const start = (currentPage.value - 1) * pageSize.value
+  return fileList.value.slice(start, start + pageSize.value)
+})
+
+// 每页条数变化回到第一页
+watch(pageSize, () => {
+  currentPage.value = 1
+})
+
+// 数据变少时修正页码（如删除当前页最后一条）
+watch(
+  () => fileList.value.length,
+  (len) => {
+    const maxPage = Math.max(1, Math.ceil(len / pageSize.value))
+    if (currentPage.value > maxPage) currentPage.value = maxPage
+  }
+)
+
+/* ---------------- 汇总信息（基于全量） ---------------- */
 const folderPath = computed(() => {
   const filePath = fileList.value[0]?.filePath || ''
   const index = filePath.lastIndexOf('/')
@@ -113,6 +166,7 @@ const totalSize = computed(() => {
   return total ? formatFileSize(total) : '暂无数据'
 })
 
+/* ---------------- 数据加载 ---------------- */
 const loadFiles = async () => {
   if (!props.item || loading.value) return
   loading.value = true
@@ -133,6 +187,7 @@ const loadFiles = async () => {
   }
 }
 
+/* ---------------- 删除 ---------------- */
 const handleDelete = async (file) => {
   try {
     await ElMessageBox.confirm(
@@ -161,10 +216,19 @@ const handleDelete = async (file) => {
   }
 }
 
+/* ---------------- 弹窗打开 / 尺寸修正 ---------------- */
+const handleDialogOpened = () => {
+  // 百分比高度场景下，打开后让表格重新计算布局，避免表头/表体错位
+  tableRef.value?.doLayout?.()
+}
+
 watch(
   () => [props.modelValue, props.item?.key, props.item?.type],
   ([visible]) => {
-    if (visible) loadFiles()
+    if (visible) {
+      currentPage.value = 1
+      loadFiles()
+    }
   },
   { immediate: true }
 )
@@ -173,7 +237,47 @@ defineExpose({ refresh: loadFiles })
 </script>
 
 <style scoped>
+/* ================= 弹窗：固定尺寸，内部纵向 flex ================= */
+:deep(.file-manager-dialog) {
+  /* 固定宽高（top="8vh" 控制纵向位置） */
+  width: 1000px;
+  height: 640px;
+  /* 小屏保护 */
+  max-width: 94vw;
+  max-height: calc(100vh - 16vh);
+  margin-bottom: 0;
+
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:deep(.file-manager-dialog .el-dialog__header) {
+  flex: 0 0 auto;
+  margin-right: 0;
+  padding: 16px 20px 12px;
+}
+
+:deep(.file-manager-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0; /* 关键：允许内部滚动 */
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 16px;
+  overflow: hidden; /* 弹窗本身不滚动 */
+}
+
+/* 弹窗内容：工具条 / 表格 / 分页 */
+.file-dialog {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ================= 工具条 ================= */
 .file-dialog-toolbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -224,12 +328,28 @@ defineExpose({ refresh: loadFiles })
   opacity: 0.6;
 }
 
+/* ================= 表格区（唯一滚动区） ================= */
+.file-dialog-table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .file-manager-table {
   width: 100%;
+  height: 100%;
+}
+
+/* ================= 分页 ================= */
+.file-dialog-pagination {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
 }
 
 @keyframes spin {
   from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  to   { transform: rotate(360deg); }
 }
 </style>
