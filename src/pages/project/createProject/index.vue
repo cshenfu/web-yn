@@ -10,7 +10,7 @@
 
       <template v-if="!isCollapsed">
         <div class="breadcrumb">
-          <span class="breadcrumb-link" @click="goProjectManage">项目管理</span>
+          <span class="breadcrumb-link" @click="goBack">{{ backLabel }}</span>
           <span class="separator">/</span>
           <span>{{ pageTitle }}</span>
         </div>
@@ -199,7 +199,7 @@
              </el-form-item>
 
             <div class="form-actions">
-              <el-button @click="handleCancel">取消</el-button>
+              <el-button @click="goBack">取消</el-button>
               <el-button type="primary" :loading="saving" @click="handleSave">
                 保存
               </el-button>
@@ -244,6 +244,15 @@ const isEdit    = computed(() => Boolean(route.query.projectId))
 const pageTitle = computed(() =>
   isEdit.value ? (route.query.projectName || '项目详情') : '创建项目'
 )
+/** 允许返回的来源页，query.from 不在其中时回到项目管理 */
+const BACK_ROUTE_LABELS = {
+  '/projectOverview': '项目总览',
+  '/projectManage': '项目管理',
+}
+const backPath = computed(() =>
+  BACK_ROUTE_LABELS[route.query.from] ? route.query.from : '/projectManage'
+)
+const backLabel = computed(() => BACK_ROUTE_LABELS[backPath.value])
 
 // ─── 枚举 ─────────────────────────────────────────────────
 const statusOptions = [
@@ -352,8 +361,12 @@ const toggleCollapse  = () => {
   isCollapsed.value = !isCollapsed.value
   resizeMapViewSoon()
 }
-const goProjectManage = () => router.push('/projectManage')
-const handleCancel    = () => router.push('/projectManage')
+/**
+ * 返回进入本页前的来源页（项目总览或项目管理）。
+ *
+ * @returns {void}
+ */
+const goBack = () => router.push(backPath.value)
 
 const createParticipatingUnit = () => ({
   unitName: '',
@@ -720,7 +733,7 @@ const handleSave = async () => {
     }
     
     ElMessage.success(isEdit.value ? '项目保存成功' : '项目创建成功')
-    router.push('/projectManage')
+    goBack()
   } catch (e) {
     console.error('保存失败:', e)
     ElMessage.error(e?.message || '保存失败，请重试')

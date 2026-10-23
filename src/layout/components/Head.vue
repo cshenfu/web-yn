@@ -110,6 +110,7 @@ const activeMenu = computed(() => {
     '/projectManage/constructionData',
   ]
   if (props.activeKey) return props.activeKey
+  if (route.query.from === '/projectOverview') return '/projectOverview'
   if (projectManageRoutes.includes(route.path)) return '/projectManage'
   return route.path
 })

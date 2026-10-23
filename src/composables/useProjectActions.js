@@ -98,12 +98,13 @@ export function useProjectActions({ onDeleted } = {}) {
   }
 
   /**
-   * 跳转新建项目页。
+   * 跳转新建项目页，携带来源路由以便返回。
    *
    * @returns {void}
    */
   function handleCreateProject() {
-    router.push('/projectManage/createProject')
+    const from = router.currentRoute.value.path
+    router.push({ path: '/projectManage/createProject', query: { from } })
   }
 
   return { handleAction, handleCreateProject }
