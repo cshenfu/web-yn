@@ -57,6 +57,23 @@ export function useProjectActions({ onDeleted } = {}) {
   }
 
   /**
+   * 进入数据总览，用来源页决定之后的返回目标。
+   *
+   * @param {object} row - 项目数据
+   * @returns {void}
+   */
+  function openDataOverview(row) {
+    router.push({
+      path: '/cesium',
+      query: {
+        projectId: row.id,
+        projectName: row.projectName,
+        from: router.currentRoute.value.path,
+      },
+    })
+  }
+
+  /**
    * 确认后删除项目，成功则通知调用方刷新。
    *
    * @param {object} row - 项目数据
@@ -82,8 +99,13 @@ export function useProjectActions({ onDeleted } = {}) {
     setting: (row) => pushWithProject('/projectManage/createProject', row),
     design: (row) => pushWithProject('/projectManage/designData', row),
     construction: (row) => pushWithProject('/projectManage/constructionData', row),
+<<<<<<< HEAD
     view: (row) => pushWithProject('/cesium', row),
         track: (row) => pushWithProject('/projectManage/calculationTracking', row),
+=======
+    view: openDataOverview,
+    track: (row) => console.log('计算追踪', row),
+>>>>>>> 24eb5def1cb17b7d7a4dc0eedab711a74e5bd1b7
     delete: removeProject,
   }
 

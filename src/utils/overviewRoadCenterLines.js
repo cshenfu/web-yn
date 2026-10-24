@@ -58,6 +58,24 @@ async function fetchRoadLinesForProject(getRoadDetail, project) {
 }
 
 /**
+ * 按批并发处理项目，并把每个项目返回的数组拼接起来。
+ *
+ * @param {Array<object>} projects - 项目列表
+ * @param {(project: object) => Promise<Array<object>>} fetchOne - 单项目加载函数，需自行兜底异常
+ * @returns {Promise<Array<object>>} 全部结果
+ */
+export async function collectForProjectsInBatches(projects, fetchOne) {
+  const all = []
+  const list = projects || []
+  for (let i = 0; i < list.length; i += ROAD_DETAIL_BATCH_SIZE) {
+    const batch = list.slice(i, i + ROAD_DETAIL_BATCH_SIZE)
+    const chunks = await Promise.all(batch.map(fetchOne))
+    chunks.forEach((items) => all.push(...items))
+  }
+  return all
+}
+
+/**
  * 为多个项目批量加载道路中心线（限制并发）。
  *
  * @param {Array<object>} projects - 项目列表
@@ -65,16 +83,9 @@ async function fetchRoadLinesForProject(getRoadDetail, project) {
  * @returns {Promise<Array<object>>} 全部折线
  */
 export async function collectRoadCenterLinesForProjects(projects, getRoadDetail) {
-  const allLines = []
-  const list = projects || []
-  for (let i = 0; i < list.length; i += ROAD_DETAIL_BATCH_SIZE) {
-    const batch = list.slice(i, i + ROAD_DETAIL_BATCH_SIZE)
-    const chunks = await Promise.all(
-      batch.map((project) => fetchRoadLinesForProject(getRoadDetail, project)),
-    )
-    chunks.forEach((lines) => allLines.push(...lines))
-  }
-  return allLines
+  return collectForProjectsInBatches(projects, (project) => {
+    return fetchRoadLinesForProject(getRoadDetail, project)
+  })
 }
 
 /**

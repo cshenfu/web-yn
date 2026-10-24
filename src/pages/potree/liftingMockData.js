@@ -3,25 +3,6 @@ const FALLBACK_POTREE =
   'https://yn-rustfs.wh-ge.com/yunnan-public/F04011260114'
 
 /**
- * 吊装平台实体列表（第一期 mock）。
- *
- * @returns {Array<{label: string, value: string}>} 平台编号
- */
-export function getLiftingEntityOptions() {
-  return [{ label: 'P020', value: 'P020' }]
-}
-
-/**
- * 吊装平台工序列表（第一期 mock）。
- *
- * @param {string|null|undefined} _entityValue - 当前平台编号
- * @returns {Array<{label: string, value: string}>} 工序选项
- */
-export function getLiftingProcessOptions(_entityValue) {
-  return [{ label: '土石方', value: 'earthwork' }]
-}
-
-/**
  * 组装吊装平台工序成果，结构与道路 getRoadData 的 callBackDTOList 一致。
  *
  * @param {string|null|undefined} _entityValue - 当前平台编号

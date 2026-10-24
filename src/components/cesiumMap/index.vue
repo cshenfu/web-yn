@@ -48,6 +48,16 @@ import {
   parseProjectLngLat,
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
+import {
+  buildFanEntityOptions,
+  createHorizonVisibilityTester,
+  flyToFanPoint,
+  getProjectFanPoints,
+} from '@/utils/cesiumProjectFanUtils'
+import {
+  buildFacilityEntityOptions,
+  getFacilityCenterLngLat,
+} from '@/utils/cesiumProjectFacilityUtils'
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
   DEFAULT_CAMERA_HEIGHT,
@@ -63,6 +73,8 @@ const props = defineProps({
   center: { type: Array, default: () => [104.40769, 37.19945] },
   dataList: { type: Array, default: () => [] },
   roadCenterLines: { type: Array, default: () => [] },
+  /** 吊装平台 / 升压站：{ kind, name, geometry, positions, projectId, projectName } */
+  facilities: { type: Array, default: () => [] },
   selectedId: { type: [Number, String], default: null },
   showProjectInfoWindow: { type: Boolean, default: true },
   autoRotate: { type: Boolean, default: true },
@@ -75,6 +87,8 @@ const emit = defineEmits([
   'map-ready',
   'project-marker-click',
   'road-center-line-click',
+  'project-fan-click',
+  'project-facility-click',
   'marker-click',
 ])
 
@@ -82,7 +96,9 @@ const viewerContainer = ref(null)
 const viewer = shallowRef(null)
 const layerRegistry = new Map()
 const PROJECT_AREA_LAYER_ID = '__project_areas__'
+const PROJECT_FACILITY_LAYER_ID = '__project_facilities__'
 const ROAD_CENTER_LAYER_ID = '__road_center_lines__'
+const PROJECT_FAN_LAYER_ID = '__project_fans__'
 const PROJECT_LAYER_ID = '__project_markers__'
 const tdKey = tdKeyList[Math.floor(Math.random() * tdKeyList.length)]
 
@@ -104,6 +120,8 @@ const rotateState = {
 const mapHeight = computed(() =>
   typeof props.height === 'number' ? `${props.height}px` : props.height,
 )
+
+const isAboveHorizon = createHorizonVisibilityTester(Cesium, () => viewer.value)
 
 const overlayApi = createCesiumOverlayApi({
   getViewer: () => viewer.value,
@@ -171,7 +189,8 @@ const pickRoadCenterLineEntity = (entities) => {
 }
 
 /**
- * 在点击处叠放的实体中按优先级取一个：项目点优先，其次道路；场区面不响应点击。
+ * 在点击处叠放的实体中按优先级取一个：项目点、风机、道路、吊装平台 / 升压站依次优先；
+ * 场区面不响应点击。设施面积大且常与道路、风机重叠，所以排在最后。
  *
  * @param {object} instance Viewer
  * @param {object} position Cesium.Cartesian2 屏幕坐标
@@ -182,9 +201,35 @@ const pickClickableEntity = (instance, position) => {
     .map((picked) => picked?.id)
     .filter((entity) => entity?._customData && entity._layerType !== 'projectArea')
   return entities.find((entity) => entity._layerType === 'projectMarker')
+    || entities.find((entity) => entity._layerType === 'projectFan')
     || pickRoadCenterLineEntity(entities)
+    || entities.find((entity) => entity._layerType === 'projectFacility')
     || entities[0]
     || null
+}
+
+/**
+ * 取设施气泡窗锚点：线钉在折线距点击最近处，面钉在点击处；
+ * 点不到椭球时退回范围中心。
+ *
+ * @param {object} instance Viewer
+ * @param {{geometry: string, positions: Array}} facility 设施数据
+ * @param {object} position Cesium.Cartesian2 屏幕坐标
+ * @returns {{longitude: number, latitude: number}|null} 锚点经纬度
+ */
+const pickFacilityAnchor = (instance, facility, position) => {
+  if (facility.geometry === 'polyline') {
+    return pickRoadPolylineAnchor(instance, Cesium, facility, position)
+  }
+  const cartesian = instance.camera.pickEllipsoid(position, Cesium.Ellipsoid.WGS84)
+  if (cartesian) {
+    const carto = Cesium.Cartographic.fromCartesian(cartesian)
+    return {
+      longitude: Cesium.Math.toDegrees(carto.longitude),
+      latitude: Cesium.Math.toDegrees(carto.latitude),
+    }
+  }
+  return getFacilityCenterLngLat(facility)
 }
 
 /**
@@ -204,6 +249,15 @@ const handlePickedEntity = (instance, entity, position) => {
   if (entity._layerType === 'roadCenterLine') {
     const lngLat = pickRoadPolylineAnchor(instance, Cesium, raw, position)
     if (lngLat) emit('road-center-line-click', { data: raw, lngLat })
+    return
+  }
+  if (entity._layerType === 'projectFan') {
+    emit('project-fan-click', { data: raw, lngLat: { longitude: raw.lng, latitude: raw.lat } })
+    return
+  }
+  if (entity._layerType === 'projectFacility') {
+    const lngLat = pickFacilityAnchor(instance, raw, position)
+    if (lngLat) emit('project-facility-click', { data: raw, lngLat })
     return
   }
   emit('marker-click', { type: entity._layerType, data: raw })
@@ -261,23 +315,52 @@ const stopRotate = () => {
 }
 
 /**
+ * 项目中心点转到地球背面时隐藏，避免图标穿透地球始终可见。
+ *
+ * @param {object} position 中心点世界坐标 Cartesian3
+ * @returns {object} Cesium.CallbackProperty，位于地球正面时为 true
+ */
+const createMarkerHorizonShow = (position) => {
+  return new Cesium.CallbackProperty(() => isAboveHorizon(position), false)
+}
+
+/**
+ * 项目名称仅在选中、且中心点位于地球正面时显示。
+ *
+ * @param {object} item 项目数据
+ * @param {object} position 中心点世界坐标 Cartesian3
+ * @returns {object} Cesium.CallbackProperty，应显示时为 true
+ */
+const createMarkerLabelShow = (item, position) => {
+  return new Cesium.CallbackProperty(() => {
+    if (!props.showProjectInfoWindow) return false
+    if (String(item.id) !== String(props.selectedId)) return false
+    return isAboveHorizon(position)
+  }, false)
+}
+
+/**
  * 构建单个项目标记 Entity 配置。
+ * 针尖锚定在项目中心经纬度；深度测试保持关闭以免被地表裁切，
+ * 背面显隐交给地平线判断。
  *
  * @param {object} item 项目数据
  * @param {{longitude: number, latitude: number}} lngLat 经纬度
  * @returns {object} Entity 配置
  */
 const buildProjectEntityOptions = (item, lngLat) => {
-  const selected = String(item.id) === String(props.selectedId)
   const status = resolveProjectStatus(item)
+  const position = Cesium.Cartesian3.fromDegrees(lngLat.longitude, lngLat.latitude)
   return {
-    position: Cesium.Cartesian3.fromDegrees(lngLat.longitude, lngLat.latitude),
+    position,
     billboard: {
       image: getProjectPinIconUrl(status),
       width: 28,
       height: 36,
+      horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      show: createMarkerHorizonShow(position),
     },
     label: {
       text: item.projectName || '',
@@ -291,7 +374,7 @@ const buildProjectEntityOptions = (item, lngLat) => {
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
       showBackground: true,
       backgroundColor: new Cesium.Color(0, 0, 0, 0.55),
-      show: Boolean(props.showProjectInfoWindow && selected),
+      show: createMarkerLabelShow(item, position),
     },
   }
 }
@@ -406,12 +489,48 @@ const renderProjectAreas = async () => {
 }
 
 /**
- * 按当前页列表重绘场区与项目标记，不改变相机。
+ * 向风机图层添加一个项目的全部风机。
+ *
+ * @param {object} ds CustomDataSource
+ * @param {object} item 项目数据，含 fjContent
+ * @returns {void}
+ */
+const addProjectFanEntities = (ds, item) => {
+  getProjectFanPoints(item).forEach((point) => {
+    const entity = ds.entities.add(buildFanEntityOptions(Cesium, point, isAboveHorizon))
+    entity._customData = { ...point, projectId: item.id, projectName: item.projectName }
+    entity._layerType = 'projectFan'
+  })
+}
+
+/**
+ * 按当前页列表重绘各项目风机点位，不改变相机。
+ *
+ * @returns {Promise<void>}
+ */
+const renderProjectFans = async () => {
+  if (!viewer.value) return
+  const ds = await ensureLayer(PROJECT_FAN_LAYER_ID)
+  ds.entities.removeAll()
+  const list = props.dataList || []
+  list.forEach((item) => {
+    try {
+      addProjectFanEntities(ds, item)
+    } catch (error) {
+      console.warn('项目风机添加失败：', item, error)
+    }
+  })
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 按当前页列表重绘场区、风机与项目标记，不改变相机。
  *
  * @returns {Promise<void>}
  */
 const renderProjectOverlays = async () => {
   await renderProjectAreas()
+  await renderProjectFans()
   await renderProjectMarkers()
 }
 
@@ -511,6 +630,42 @@ const clearRoadCenterLines = async () => {
 }
 
 /**
+ * 按 facilities 重绘吊装平台 / 升压站图层。
+ *
+ * @returns {Promise<void>}
+ */
+const renderProjectFacilities = async () => {
+  if (!viewer.value) return
+  const ds = await ensureLayer(PROJECT_FACILITY_LAYER_ID)
+  ds.entities.removeAll()
+  ;(props.facilities || []).forEach((facility) => {
+    try {
+      const entity = ds.entities.add(buildFacilityEntityOptions(Cesium, facility))
+      entity._customData = facility
+      entity._layerType = 'projectFacility'
+    } catch (error) {
+      console.warn('吊装平台 / 升压站添加失败：', facility, error)
+    }
+  })
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 飞到单个吊装平台 / 升压站：保持当前朝向、30° 俯角，并停止自转。
+ *
+ * @param {{positions: Array<{lng: number, lat: number}>}} facility 设施数据
+ * @returns {boolean} 已发起飞行时为 true
+ */
+const focusFacility = (facility) => {
+  if (!viewer.value || !facility?.positions?.length) return false
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  return flyToRoadPolylines(viewer.value, Cesium, [facility], {
+    complete: markRotateIdle,
+  })
+}
+
+/**
  * 飞到当前道路中心线范围。
  *
  * @returns {boolean} 已发起飞行时为 true
@@ -540,6 +695,21 @@ const focusRoadLine = (line) => {
 }
 
 /**
+ * 飞到单个风机：保持当前朝向、30° 俯角，并停止自转。
+ *
+ * @param {{lng: number, lat: number}} point 风机点位
+ * @returns {boolean} 已发起飞行时为 true
+ */
+const focusFanPoint = (point) => {
+  if (!viewer.value) return false
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  return flyToFanPoint(viewer.value, Cesium, point, {
+    complete: markRotateIdle,
+  })
+}
+
+/**
  * 按当前页列表重绘项目标记，不改变相机。
  *
  * @returns {Promise<void>}
@@ -560,18 +730,11 @@ const renderProjectMarkers = async () => {
 }
 
 /**
- * 按 selectedId 更新名称 Label 显隐。
+ * 选中项变化后请求重绘。名称显隐由 CallbackProperty 读取 selectedId 与地平线。
  *
  * @returns {void}
  */
 const updateSelectedLabels = () => {
-  const ds = layerRegistry.get(PROJECT_LAYER_ID)
-  if (!ds) return
-  ds.entities.values.forEach((entity) => {
-    if (!entity.label) return
-    const selected = String(entity._customData?.id) === String(props.selectedId)
-    entity.label.show = Boolean(props.showProjectInfoWindow && selected)
-  })
   viewer.value?.scene.requestRender()
 }
 
@@ -665,13 +828,16 @@ const initViewer = async () => {
   applyBaseImageryLayers()
   placeInitialCamera(instance)
   await ensureLayer(PROJECT_AREA_LAYER_ID)
+  await ensureLayer(PROJECT_FACILITY_LAYER_ID)
   await ensureLayer(ROAD_CENTER_LAYER_ID)
+  await ensureLayer(PROJECT_FAN_LAYER_ID)
   await ensureLayer(PROJECT_LAYER_ID)
   setupClickHandler(instance)
   startRotate(instance)
   bindResizeObserver()
   emit('map-ready', instance)
   if (props.dataList?.length) await renderProjectOverlays()
+  if (props.facilities?.length) await renderProjectFacilities()
   flushPendingCamera()
 }
 
@@ -715,6 +881,9 @@ watch(() => props.selectedId, () => {
 watch(() => props.roadCenterLines, () => {
   if (viewer.value) renderRoadCenterLines()
 }, { deep: true, flush: 'sync' })
+watch(() => props.facilities, () => {
+  if (viewer.value) renderProjectFacilities()
+}, { flush: 'sync' })
 
 onMounted(() => {
   initViewer()
@@ -746,6 +915,9 @@ defineExpose({
   clearRoadCenterLines,
   flyToRoadCenterLines,
   focusRoadLine,
+  focusFanPoint,
+  renderProjectFacilities,
+  focusFacility,
   resizeMapView,
   getViewer,
 })

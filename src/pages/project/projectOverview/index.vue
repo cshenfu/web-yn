@@ -25,26 +25,31 @@
       @action="handleAction"
     />
 
-    <RoadMapPopup
-      :road="roadPopup"
+    <TaskMapPopup
+      :task="taskPopup"
       :get-viewer="getMapViewer"
-      @compare="openRoadCompare"
+      @compare="openTaskCompare"
     />
   </div>
 </template>
 
 <script setup>
 import { computed, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
 import ProjectMapPopup from './components/ProjectMapPopup.vue'
-import RoadMapPopup from './components/RoadMapPopup.vue'
+import TaskMapPopup from './components/TaskMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
-import { loadOverviewRoadCenterLines } from '@/utils/overviewRoadCenterLines'
-import { useOverviewRoadPopup } from './useOverviewRoadPopup'
+import {
+  collectRoadCenterLinesForProjects,
+  fetchAllProjectsForOverview,
+} from '@/utils/overviewRoadCenterLines'
+import { collectFacilitiesForProjects } from '@/utils/overviewFacilities'
+import { useOverviewTaskPopup } from './useOverviewTaskPopup'
 
 defineOptions({ name: 'projectOverview' })
 
@@ -54,20 +59,28 @@ const {
   mapSelectedId,
   markerClickHandler,
   roadLineClickHandler,
+  fanClickHandler,
+  facilityClickHandler,
   focusProject,
   resizeMapViewSoon,
   setMapRoadCenterLines,
   clearMapRoadCenterLines,
+  setMapFacilities,
+  clearMapFacilities,
   focusRoadLine,
+  focusFanPoint,
+  focusFacility,
 } = useSharedCesiumMap()
 
 const {
-  roadPopup,
+  taskPopup,
   openRoadPopup,
-  closeRoadPopup,
-  resetRoadProcessCache,
-  openRoadCompare,
-} = useOverviewRoadPopup()
+  openFanPopup,
+  openFacilityPopup,
+  closeTaskPopup,
+  resetTaskCache,
+  openTaskCompare,
+} = useOverviewTaskPopup()
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -88,6 +101,8 @@ const pageInfo = ref({
 
 let requestSeq = 0
 let roadLoadSeq = 0
+/** 页面处于激活状态时才允许把列表写回共享地图 */
+let overviewActive = false
 
 const hasMore = computed(() => projectList.value.length < pageInfo.value.total)
 
@@ -149,23 +164,26 @@ const buildRoadLoadQuery = () => {
 }
 
 /**
- * 加载当前筛选下全部项目的道路中心线到地图。
+ * 加载当前筛选下全部项目的道路中心线、吊装平台与升压站到地图。
  *
  * @returns {Promise<void>}
  */
-const syncOverviewRoadCenterLines = async () => {
+const syncOverviewMapFeatures = async () => {
+  if (!overviewActive) return
   const seq = ++roadLoadSeq
   try {
-    const lines = await loadOverviewRoadCenterLines({
-      getProjectPage: api.getProjectPage,
-      getRoadDetail: api.getRoadDetail,
-      baseQuery: buildRoadLoadQuery(),
-    })
-    if (seq !== roadLoadSeq) return
+    const projects = await fetchAllProjectsForOverview(api.getProjectPage, buildRoadLoadQuery())
+    if (!overviewActive || seq !== roadLoadSeq) return
+    const [lines, facilities] = await Promise.all([
+      collectRoadCenterLinesForProjects(projects, api.getRoadDetail),
+      collectFacilitiesForProjects(projects, api),
+    ])
+    if (!overviewActive || seq !== roadLoadSeq) return
     setMapRoadCenterLines(lines)
+    setMapFacilities(facilities)
   } catch (err) {
     if (seq !== roadLoadSeq) return
-    console.error('加载项目总览道路中心线失败:', err)
+    console.error('加载项目总览地图要素失败:', err)
   }
 }
 
@@ -232,7 +250,7 @@ const getProjectList = async (append = false) => {
     if (seq !== requestSeq) return
     if (res.code === 200) {
       applyProjectListResult(res.data, append)
-      if (!append) syncOverviewRoadCenterLines()
+      if (!append) syncOverviewMapFeatures()
     } else {
       if (append) pageInfo.value.pageNum -= 1
       ElMessage.error(res.msg || '获取列表失败')
@@ -253,7 +271,7 @@ const getProjectList = async (append = false) => {
  * @returns {void}
  */
 const handleSearch = () => {
-  closeRoadPopup()
+  closeTaskPopup()
   getProjectList()
 }
 
@@ -277,7 +295,7 @@ const handleSelect = (item) => {
   if (!item) return
   selectedId.value = item.id
   popupProjectId.value = null
-  closeRoadPopup()
+  closeTaskPopup()
   focusProject(item)
 }
 
@@ -291,7 +309,7 @@ const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
   selectedId.value = data.id
   popupProjectId.value = data.id
-  closeRoadPopup()
+  closeTaskPopup()
   focusProject(data)
 }
 
@@ -309,6 +327,32 @@ const handleRoadLineClick = (payload) => {
 }
 
 /**
+ * 点地图风机图标：关闭项目气泡窗，在风机图标上方弹出风机气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该风机。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleFanClick = (payload) => {
+  popupProjectId.value = null
+  openFanPopup(payload)
+  focusFanPoint(payload?.data)
+}
+
+/**
+ * 点地图吊装平台 / 升压站：关闭项目气泡窗，弹出设施气泡窗，
+ * 并保持当前朝向、30° 俯角飞到该设施。
+ *
+ * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload - 点击参数
+ * @returns {void}
+ */
+const handleFacilityClick = (payload) => {
+  popupProjectId.value = null
+  openFacilityPopup(payload)
+  focusFacility(payload?.data)
+}
+
+/**
  * 展开或收起左侧面板。
  *
  * @returns {void}
@@ -319,6 +363,40 @@ const toggleCollapse = () => {
 }
 
 const { handleAction, handleCreateProject } = useProjectActions()
+
+/** 离开项目总览进入数据总览时，保留当前地图要素 */
+let preserveMapOnLeave = false
+
+/**
+ * 进入数据总览时标记保留地图，避免停用页面时清掉道路和设施。
+ *
+ * @param {object} to - 目标路由
+ * @returns {void}
+ */
+function markMapPreservedOnLeave(to) {
+  preserveMapOnLeave = to.name === 'cesium'
+}
+
+/**
+ * 停用项目总览时解除地图点击。进入数据总览不改地图数据。
+ *
+ * @returns {void}
+ */
+function releaseOverviewMapBindings() {
+  overviewActive = false
+  roadLoadSeq += 1
+  roadLineClickHandler.value = null
+  fanClickHandler.value = null
+  facilityClickHandler.value = null
+  closeTaskPopup()
+  if (preserveMapOnLeave) {
+    markerClickHandler.value = null
+    preserveMapOnLeave = false
+    return
+  }
+  clearMapRoadCenterLines()
+  clearMapFacilities()
+}
 
 /**
  * 首次进入时拉选项和列表。
@@ -331,38 +409,41 @@ const initPage = async () => {
 }
 
 watch(projectList, (list) => {
+  if (!overviewActive) return
   mapDataList.value = list
-}, { immediate: true, flush: 'sync' })
+}, { flush: 'sync' })
 
 watch(selectedId, (id) => {
+  if (!overviewActive) return
   mapSelectedId.value = id
-}, { immediate: true })
+})
+
+onBeforeRouteLeave(markMapPreservedOnLeave)
 
 onMounted(() => {
-  markerClickHandler.value = handleProjectMarkerClick
   initPage()
 })
 
 onActivated(() => {
+  overviewActive = true
+  mapDataList.value = projectList.value
+  mapSelectedId.value = selectedId.value
+  markerClickHandler.value = handleProjectMarkerClick
   roadLineClickHandler.value = handleRoadLineClick
+  fanClickHandler.value = handleFanClick
+  facilityClickHandler.value = handleFacilityClick
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     resizeMapViewSoon()
     return
   }
   popupProjectId.value = null
-  closeRoadPopup()
-  resetRoadProcessCache()
+  closeTaskPopup()
+  resetTaskCache()
   getProjectList()
-  syncOverviewRoadCenterLines()
 })
 
-onDeactivated(() => {
-  roadLoadSeq += 1
-  roadLineClickHandler.value = null
-  closeRoadPopup()
-  clearMapRoadCenterLines()
-})
+onDeactivated(releaseOverviewMapBindings)
 </script>
 
 <style scoped>

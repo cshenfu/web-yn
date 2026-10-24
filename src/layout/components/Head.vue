@@ -18,7 +18,11 @@
       </div>
     </div>
 
-    <div class="head-left" @click="goHome">
+    <div
+      class="head-left"
+      :class="{ 'is-link': mode !== 'custom' }"
+      @click="mode !== 'custom' && goHome()"
+    >
       <img
         class="brand-logo"
         src="@/assets/img/head/nav-828/logo.png"
@@ -269,6 +273,9 @@ const handleLogout = async () => {
   padding-left: 32px;
   gap: clamp(16px, 3.6vw, 69px);
   flex-shrink: 0;
+}
+
+.head-left.is-link {
   cursor: pointer;
 }
 
@@ -282,6 +289,8 @@ const handleLogout = async () => {
 
 .system-name {
   color: transparent;
+  position: relative;
+  top: 4px; /* 下移 4px，上移用负值 */
   font-family: Alimama, 'Alimama ShuHeiTi', 'PingFang SC', sans-serif !important;
   font-size: 18px;
   font-weight: 400;

@@ -1,10 +1,17 @@
 <template>
-  <div class="layout-page">
-    <Head theme="light" />
+  <div class="layout-page" :class="{ 'is-data-overview': isDataOverview }">
+    <Head
+      :theme="isDataOverview ? 'dark' : 'light'"
+      :mode="isDataOverview ? 'custom' : 'route'"
+      :menus="headMenus"
+      :active-key="isDataOverview ? visualizationActiveKey : ''"
+      @menu-click="handleVisualizationMenuClick"
+      @go-home="handleVisualizationGoHome"
+    />
 
     <main
       class="layout-main"
-      :class="{ 'is-map-route': showSharedMap }"
+      :class="{ 'is-map-route': showSharedMap, 'is-data-overview': isDataOverview }"
       :style="{ '--map-safe-left': `${mapSafeLeft}px` }"
     >
       <CesiumMap
@@ -15,11 +22,14 @@
         height="100%"
         :data-list="mapDataList"
         :road-center-lines="mapRoadCenterLines"
+        :facilities="mapFacilities"
         :selected-id="mapSelectedId"
-        :show-project-info-window="route.name !== 'projectOverview'"
+        :show-project-info-window="showProjectInfoWindow"
         :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
         @road-center-line-click="onRoadCenterLineClick"
+        @project-fan-click="onProjectFanClick"
+        @project-facility-click="onProjectFacilityClick"
       />
       <div
         ref="overlayRef"
@@ -48,21 +58,45 @@ import {
   MAP_SIDE_PANEL_SELECTOR,
   provideSharedCesiumMap,
 } from '@/composables/useSharedCesiumMap'
+import { useVisualizationNav } from '@/composables/useVisualizationNav'
+
+const PROJECT_MENUS = [
+  { name: '项目总览', path: '/projectOverview' },
+  { name: '项目管理', path: '/projectManage' },
+  { name: '报告生成', path: '/reportGenerate' },
+]
 
 const route = useRoute()
 const cachePages = ['projectOverview', 'projectManage']
 const overlayRef = ref(null)
 const mapSafeLeft = ref(DEFAULT_MAP_SAFE_LEFT)
+const {
+  menus: visualizationMenus,
+  activeKey: visualizationActiveKey,
+  handleMenuClick: handleVisualizationMenuClick,
+  handleGoHome: handleVisualizationGoHome,
+} = useVisualizationNav()
+
+const isDataOverview = computed(() => route.name === 'cesium')
+const headMenus = computed(() => (
+  isDataOverview.value ? visualizationMenus : PROJECT_MENUS
+))
+const showProjectInfoWindow = computed(() => (
+  route.name !== 'projectOverview' && route.name !== 'cesium'
+))
 
 const {
   cesiumMapRef,
   mapMounted,
   mapDataList,
   mapRoadCenterLines,
+  mapFacilities,
   mapSelectedId,
   ensureMapMounted,
   onProjectMarkerClick,
   onRoadCenterLineClick,
+  onProjectFanClick,
+  onProjectFacilityClick,
   resizeMapViewSoon,
   setMapSafeLeftSync,
 } = provideSharedCesiumMap()
@@ -71,11 +105,16 @@ const showSharedMap = computed(() => isMapRouteName(route.name))
 
 /**
  * 按当前左侧悬浮面板宽度，让地图只占右侧可视区域。
+ * 数据总览没有侧栏，同一 Viewer 的容器铺满主区域，不重建、不移动相机。
  *
  * @returns {void}
  */
 function syncMapSafeLeft() {
   if (!showSharedMap.value) return
+  if (route.name === 'cesium') {
+    mapSafeLeft.value = 0
+    return
+  }
   const panel = overlayRef.value?.querySelector(MAP_SIDE_PANEL_SELECTOR)
   if (!panel) return
   mapSafeLeft.value = computeMapSidePanelInset(panel)
@@ -111,6 +150,7 @@ watch(
   () => route.name,
   () => {
     if (!showSharedMap.value) return
+    if (route.name === 'cesium') mapSafeLeft.value = 0
     resizeMapViewSoon()
   },
 )
@@ -129,6 +169,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .layout-page {
   --app-header-height: 72px;
+  --vis-header-height: var(--app-header-height);
   width: 100%;
   min-height: 100vh;
   background: #f5f7fb;
@@ -155,6 +196,28 @@ onBeforeUnmount(() => {
   height: auto;
   pointer-events: auto;
   transition: left 0.25s ease;
+}
+
+/* 数据总览顶栏是半透明的，地图铺满视口并垫在顶栏后面，才能透出地图 */
+.layout-page.is-data-overview {
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.layout-page.is-data-overview :deep(.page-head) {
+  z-index: 1000;
+}
+
+.layout-main.is-map-route.is-data-overview {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+}
+
+.layout-main.is-data-overview .layout-map {
+  transition: none;
 }
 
 .layout-overlay {

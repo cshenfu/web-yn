@@ -65,7 +65,8 @@ export function parseRoadCenterLineFeatures(roadCenterLine) {
       return []
     }
   }
-  return Array.isArray(raw) ? raw : []
+  if (Array.isArray(raw)) return raw
+  return raw && typeof raw === 'object' ? [raw] : []
 }
 
 /**
@@ -147,11 +148,37 @@ export function collectRoadLineLngLatPoints(lines) {
   return points
 }
 
-/** 道路中心线相机飞行时长（秒），对齐 wh-tl-web flyToFeature */
-export const ROAD_CENTER_FLY_DURATION = 1.2
+/** 近距离飞行时长（秒），对齐 wh-tl-web flyToFeature */
+export const FEATURE_FLY_MIN_DURATION = 1.2
+
+/** 远距离飞行时长上限（秒） */
+export const FEATURE_FLY_MAX_DURATION = 2.5
+
+/** 相机到目标不超过该距离（米）时用最短时长，覆盖 wh-tl-web 进项目后的 42km 视角 */
+const FEATURE_FLY_NEAR_DISTANCE = 50_000
+
+/** 相机到目标达到该距离（米）时用最长时长 */
+const FEATURE_FLY_FAR_DISTANCE = 300_000
 
 /** 道路中心线相机俯仰角（度） */
 export const ROAD_CENTER_FLY_PITCH_DEG = -30
+
+/**
+ * 按相机到目标的距离计算飞行时长，距离按对数插值，远处飞得久一些，避免看起来一闪而过。
+ * Cesium 缺省时长在 1000km 内恒为 3 秒，不随距离变化，所以自行计算。
+ *
+ * @param {object} viewer Cesium.Viewer
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {object} target 目标中心 Cesium.Cartesian3
+ * @returns {number} 飞行时长（秒）
+ */
+export function resolveFeatureFlyDuration(viewer, CesiumLib, target) {
+  const distance = CesiumLib.Cartesian3.distance(viewer.camera.positionWC, target)
+  const ratio = Math.log(distance / FEATURE_FLY_NEAR_DISTANCE)
+    / Math.log(FEATURE_FLY_FAR_DISTANCE / FEATURE_FLY_NEAR_DISTANCE)
+  const t = CesiumLib.Math.clamp(Number.isFinite(ratio) ? ratio : 0, 0, 1)
+  return CesiumLib.Math.lerp(FEATURE_FLY_MIN_DURATION, FEATURE_FLY_MAX_DURATION, t)
+}
 
 /**
  * 飞到道路折线范围（60° 俯视、保持当前 heading）。
@@ -172,7 +199,7 @@ export function flyToRoadPolylines(viewer, CesiumLib, lines, options = {}) {
   const range = Math.min(2500, Math.max(650, sphere.radius * 3.2))
   const heading = Number.isFinite(viewer.camera.heading) ? viewer.camera.heading : 0
   viewer.camera.flyToBoundingSphere(sphere, {
-    duration: ROAD_CENTER_FLY_DURATION,
+    duration: resolveFeatureFlyDuration(viewer, CesiumLib, sphere.center),
     offset: new CesiumLib.HeadingPitchRange(
       heading,
       CesiumLib.Math.toRadians(ROAD_CENTER_FLY_PITCH_DEG),

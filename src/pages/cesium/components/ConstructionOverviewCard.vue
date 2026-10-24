@@ -1,225 +1,204 @@
 <script setup>
+import AnalysisStatPanel from './AnalysisStatPanel.vue'
+import roadIcon from './icons/overview-road.svg'
+import turbineIcon from './icons/overview-turbine.svg'
+import hoistIcon from './icons/overview-hoist.svg'
+import substationIcon from './icons/overview-substation.svg'
+
 defineProps({
-  constructionOverview: { type: Object, default: null }
+  constructionOverview: { type: Object, default: null },
 })
 
-const fmt = (v, d = 2) => v != null ? Number(v).toFixed(d) : '-'
-
-// 每个域的固定配置
 const DOMAINS = [
   {
-    key:        'road',
-    name:       '道路',
-    color:      '#3B82F6',
+    key: 'road',
+    name: '道路',
+    icon: roadIcon,
     totalLabel: '总规划长度',
-    unitFn:     (d) => d?.unitDesc ?? 'km',
+    unitFn: (item) => item?.unitDesc ?? 'km',
   },
   {
-    key:        'turbine',
-    name:       '风机\n基础',
-    color:      '#10B981',
+    key: 'turbine',
+    name: '风机基础',
+    icon: turbineIcon,
     totalLabel: '总数量',
-    unitFn:     (d) => '/' + (d?.unitDesc ?? '基'),
+    unitFn: (item) => '/' + (item?.unitDesc ?? '基'),
   },
   {
-    key:        'hoistPlatform',
-    name:       '吊装\n平台',
-    color:      '#F59E0B',
+    key: 'hoistPlatform',
+    name: '吊装平台',
+    icon: hoistIcon,
     totalLabel: '总数量',
-    unitFn:     (d) => '/' + (d?.unitDesc ?? '套'),
+    unitFn: (item) => '/' + (item?.unitDesc ?? '套'),
   },
   {
-    key:        'substation',
-    name:       '升压站',
-    color:      '#EF4444',
+    key: 'substation',
+    name: '升压站',
+    icon: substationIcon,
     totalLabel: '建筑/其他',
-    unitFn:     (d) => '/' + (d?.unitDesc ?? '个'),
+    unitFn: (item) => '/' + (item?.unitDesc ?? '个'),
   },
 ]
+
+/**
+ * 按小数位格式化数值。
+ *
+ * @param {number|null|undefined} value - 原始值
+ * @param {number} digits - 小数位数
+ * @returns {string} 展示文案
+ */
+function formatDecimal(value, digits = 2) {
+  if (value == null) return '-'
+  return Number(value).toFixed(digits)
+}
 </script>
 
 <template>
-  <div class="card">
-    <div class="card-title">项目施工情况</div>
-
+  <AnalysisStatPanel title="项目施工情况">
     <div v-if="constructionOverview" class="domain-list">
-      <div
-        v-for="domain in DOMAINS"
-        :key="domain.key"
-        class="domain-row"
-      >
-        <!-- 域名称 -->
-        <div class="domain-name" :style="{ color: domain.color }">
-          {{ domain.name }}
+      <div v-for="domain in DOMAINS" :key="domain.key" class="domain-row">
+        <div class="domain-side">
+          <img class="domain-icon" :src="domain.icon" alt="" />
+          <div class="domain-name">{{ domain.name }}</div>
         </div>
-
-        <div class="domain-divider"></div>
-
-        <!-- 总规划 -->
-        <div class="stat-col">
-          <div class="stat-val">
-            {{ fmt(constructionOverview[domain.key]?.totalValue) }}
-            <span class="stat-unit">{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+        <div class="domain-metrics">
+          <div class="stat-col">
+            <div class="stat-val">
+              {{ formatDecimal(constructionOverview[domain.key]?.totalValue) }}<span
+                class="stat-unit"
+              >{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+            </div>
+            <div class="stat-lbl">{{ domain.totalLabel }}</div>
           </div>
-          <div class="stat-lbl">{{ domain.totalLabel }}</div>
-        </div>
-
-        <div class="col-sep"></div>
-
-        <!-- 已完工 -->
-        <div class="stat-col">
-          <div class="stat-val">
-            {{ fmt(constructionOverview[domain.key]?.completedValue) }}
-            <span class="stat-unit">{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+          <div class="stat-col stat-col--done">
+            <div class="stat-val">
+              {{ formatDecimal(constructionOverview[domain.key]?.completedValue) }}<span
+                class="stat-unit"
+              >{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+            </div>
+            <div class="stat-lbl">已完工</div>
           </div>
-          <div class="stat-lbl">已完工</div>
-        </div>
-
-        <div class="col-sep"></div>
-
-        <!-- 施工中 -->
-        <div class="stat-col">
-          <div class="stat-val">
-            {{ constructionOverview[domain.key]?.inProgressCount ?? '-' }}
-            <span class="stat-unit">{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+          <div class="stat-col stat-col--doing">
+            <div class="stat-val">
+              {{ constructionOverview[domain.key]?.inProgressCount ?? '-' }}<span
+                class="stat-unit"
+              >{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
+            </div>
+            <div class="stat-lbl">施工中</div>
           </div>
-          <div class="stat-lbl">施工中</div>
-        </div>
-
-        <div class="col-sep"></div>
-
-        <!-- 整体进度 -->
-        <div class="stat-col stat-col--progress">
-          <div class="stat-val" :style="{ color: domain.color }">
-            {{ constructionOverview[domain.key]?.progressPercent ?? '-' }}
-            <span class="stat-unit" :style="{ color: domain.color }">%</span>
+          <div class="stat-col stat-col--progress">
+            <div class="stat-val">
+              {{ constructionOverview[domain.key]?.progressPercent ?? '-' }}<span
+                class="stat-unit"
+              >%</span>
+            </div>
+            <div class="stat-lbl">整体进度</div>
           </div>
-          <div class="stat-lbl">整体进度</div>
         </div>
       </div>
     </div>
-
     <div v-else class="empty">暂无数据</div>
-  </div>
+  </AnalysisStatPanel>
 </template>
 
 <style scoped>
-.card {
-  background: rgba(255, 255, 255, 0.88);
-  border-radius: 10px;
-  padding: 14px 16px 10px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(8px);
-  color: #1a2035;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-.card-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1a2035;
-  margin-bottom: 10px;
-  flex-shrink: 0;
-}
-
-/* ── 域列表 ────────────────────────────────────────────────── */
 .domain-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1;
   min-height: 0;
-  overflow: auto;
 }
 
 .domain-row {
   display: flex;
-  align-items: center;
-  gap: 0;
-  background: rgba(0, 0, 0, 0.03);
-  border-radius: 8px;
-  padding: 10px 14px;
+  align-items: stretch;
   flex: 1;
   min-height: 0;
 }
 
-/* 域名称 */
-.domain-name {
-  font-size: 13px;
-  font-weight: 700;
-  white-space: pre-line;   /* 支持 \n 换行 */
-  line-height: 1.35;
-  min-width: 36px;
-  flex-shrink: 0;
-}
-
-.domain-divider {
-  width: 1px;
-  height: 36px;
-  background: rgba(0, 0, 0, 0.1);
-  margin: 0 14px;
-  flex-shrink: 0;
-}
-
-/* 每个统计列 */
-.stat-col {
-  flex: 1;
+.domain-side {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  gap: 2px;
+  width: 98px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.46);
+  border-radius: 6px 0 0 6px;
+}
+
+.domain-icon {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.domain-name {
+  color: #2E3844;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.domain-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+
+.stat-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
   min-width: 0;
 }
 
-.stat-col--progress .stat-val {
-  font-size: 20px;
-}
-
 .stat-val {
-  font-size: 16px;
-  font-weight: 700;
-  color: #1a2035;
-  line-height: 1.1;
+  color: #081422;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 16px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .stat-unit {
-  font-size: 11px;
-  font-weight: 500;
-  color: #9aa3b5;
-}
-
-.stat-col--progress .stat-unit {
-  /* 颜色由 inline style 控制 */
-  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .stat-lbl {
-  font-size: 10px;
-  color: #9aa3b5;
+  color: #3A4553;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 14px;
   white-space: nowrap;
 }
 
-/* 列间细分隔线 */
-.col-sep {
-  width: 1px;
-  height: 28px;
-  background: rgba(0, 0, 0, 0.07);
-  flex-shrink: 0;
-  margin: 0 4px;
-}
+.stat-col--done .stat-val { color: #16BB87; }
+.stat-col--doing .stat-val { color: #1A56C4; }
+.stat-col--progress .stat-val { color: #FA9F07; }
 
-/* 空状态 */
 .empty {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #9aa3b5;
+  flex: 1;
+  color: #4A5563;
   font-size: 12px;
+  line-height: 14px;
 }
 </style>

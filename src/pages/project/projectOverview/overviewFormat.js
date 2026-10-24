@@ -34,30 +34,30 @@ export function getStatusText(item) {
 }
 
 /**
- * 道路状态：有施工工序记录为施工中，否则为未开工；加载中不显示。
+ * 道路 / 风机 / 吊装平台 / 升压站状态：有施工工序记录为施工中，否则为未开工；加载中不显示。
  *
- * @param {{currentProcess?: string, loading?: boolean}|null|undefined} road - 道路气泡窗数据
+ * @param {{currentProcess?: string, loading?: boolean}|null|undefined} task - 气泡窗数据
  * @returns {{text: string, color: string}} 状态文案与颜色
  */
-export function getRoadStatus(road) {
-  if (!road || road.loading) return { text: '', color: '' }
-  if (road.currentProcess) {
+export function getTaskStatus(task) {
+  if (!task || task.loading) return { text: '', color: '' }
+  if (task.currentProcess) {
     return { text: STATUS_TEXT_MAP.IN_PROGRESS, color: STATUS_COLOR_MAP.IN_PROGRESS }
   }
   return { text: '未开工', color: STATUS_COLOR_MAP.PENDING }
 }
 
 /**
- * 从 getExistRoadTaskData 结果中取路段当前工序：code 最大的工序名称。
+ * 从 getExistTaskData 的任务列表（roadList / deviceList）中取当前工序：code 最大的工序名称。
  *
- * @param {Array<{roadName: string, roadProcessEnums: Array<{name: string, code: number}>}>} list
- *   各路段已有工序
- * @param {string} roadName - 路段名
+ * @param {Array<{targetName: string, processList: Array<{name: string, code: number}>}>} list
+ *   各路段或风机已有工序
+ * @param {string} targetName - 路段名或风机编号
  * @returns {string} 当前工序名称，没有记录时为空串
  */
-export function resolveRoadCurrentProcess(list, roadName) {
-  const road = (list || []).find((item) => item?.roadName === roadName)
-  const latest = (road?.roadProcessEnums || []).reduce((max, item) => {
+export function resolveTaskCurrentProcess(list, targetName) {
+  const task = (list || []).find((item) => item?.targetName === targetName)
+  const latest = (task?.processList || []).reduce((max, item) => {
     if (!Number.isFinite(Number(item?.code))) return max
     return !max || Number(item.code) > Number(max.code) ? item : max
   }, null)

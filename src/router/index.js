@@ -13,18 +13,13 @@ const routes = [
     component: () => import('@/pages/login/index.vue')
   },
 
-  // ✅ cesium + potree 共享可视化 Layout，Head 只挂载一次，URL 不变
+  // potree 使用独立点云页；数据总览 /cesium 挂在下方共享地图 Layout 中
   {
     path: '/visualization',
     component: () => import('@/layout/VisualizationLayout.vue'),
     children: [
       {
-        path: '/cesium',   // 绝对路径：URL 仍是 /cesium
-        name: 'cesium',
-        component: () => import('@/pages/cesium/index.vue')
-      },
-      {
-        path: '/potree',   // 绝对路径：URL 仍是 /potree
+        path: '/potree',
         name: 'potree',
         component: () => import('@/pages/potree/index2.vue')
       },
@@ -68,12 +63,18 @@ const routes = [
         component: () => import('@/pages/project/constructionData/index.vue')
       },
       {
+<<<<<<< HEAD
         path: '/projectManage/calculationTracking', 
         name: 'calculationTracking',
         component: () => import('@/pages/project/calculationTracking/index.vue'),
         meta: {
           title: '计算追踪'
         }
+=======
+        path: '/cesium',
+        name: 'cesium',
+        component: () => import('@/pages/cesium/index.vue')
+>>>>>>> 24eb5def1cb17b7d7a4dc0eedab711a74e5bd1b7
       }
     ]
   },
