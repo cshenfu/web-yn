@@ -2,9 +2,15 @@
 export const ANALYSIS_FONT =
   "'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif"
 
+/** 面板顶部标题区底色，接近 AnalysisStatPanel 渐变起始色。 */
+export const ANALYSIS_PANEL_HEAD_BG = 'rgba(225, 239, 255, 0.92)'
+
+/** 面板标题下全长分隔线，与 AnalysisStatPanel `--asp-head-divider` 一致。 */
+export const ANALYSIS_HEAD_DIVIDER = 'rgba(0, 82, 217, 0.16)'
+
 export const ANALYSIS_TOOLTIP = {
-  backgroundColor: '#FFFFFF',
-  borderColor: '#E6E7E8',
+  backgroundColor: ANALYSIS_PANEL_HEAD_BG,
+  borderColor: ANALYSIS_HEAD_DIVIDER,
   borderWidth: 1,
   confine: true,
   textStyle: {
@@ -13,7 +19,7 @@ export const ANALYSIS_TOOLTIP = {
     fontFamily: ANALYSIS_FONT,
   },
   extraCssText:
-    'box-shadow: 0 8px 24px rgba(10, 20, 57, 0.12); border-radius: 8px;',
+    'box-shadow: 0 8px 24px rgba(18, 70, 150, 0.16); border-radius: 8px;',
 }
 
 export const ANALYSIS_AXIS_LABEL = {
@@ -21,9 +27,6 @@ export const ANALYSIS_AXIS_LABEL = {
   fontSize: 12,
   fontFamily: ANALYSIS_FONT,
 }
-
-/** 面板标题下全长分隔线，与 AnalysisStatPanel `--asp-head-divider` 一致。 */
-export const ANALYSIS_HEAD_DIVIDER = 'rgba(0, 82, 217, 0.16)'
 
 export const ANALYSIS_AXIS_LINE = {
   lineStyle: { color: ANALYSIS_HEAD_DIVIDER },

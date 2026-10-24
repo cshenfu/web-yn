@@ -54,21 +54,90 @@ function formatEarthBalance(stats) {
 }
 
 /**
- * 按自然月补齐挖填方序列。
+ * 按时间顺序展开挖填方月份。单年补齐 12 个月，跨年保留起止之间全部月份。
  *
  * @param {object|null|undefined} stats - 挖填方统计
- * @returns {Array<object>} 12 个月的数据
+ * @returns {Array<object>} 图表用的月数据
  */
 function buildMonthlyArrays(stats) {
   const monthly = stats?.monthlyData ?? []
-  const yearStr = monthly[0]?.yearMonth?.slice(0, 4) ?? new Date().getFullYear().toString()
-  const months = Array.from({ length: 12 }, (_, index) => {
-    const month = String(index + 1).padStart(2, '0')
-    return `${yearStr}-${month}`
-  })
+  const keys = listEarthworkMonths(monthly)
   const byKey = {}
-  monthly.forEach((item) => { byKey[item.yearMonth] = item })
-  return months.map((yearMonth) => toMonthlyRow(yearMonth, byKey[yearMonth] || {}))
+  monthly.forEach((item) => {
+    const parsed = parseYearMonth(item?.yearMonth)
+    if (!parsed) return
+    byKey[`${parsed.year}-${String(parsed.month).padStart(2, '0')}`] = item
+  })
+  const showYear = isMultiYearMonths(keys)
+  return keys.map((yearMonth) =>
+    toMonthlyRow(yearMonth, byKey[yearMonth] || {}, showYear),
+  )
+}
+
+/**
+ * 生成横轴年月。无数据或单年时补齐该年 1–12 月；跨年则从最早补到最晚。
+ *
+ * @param {Array<object>} monthly - 接口月数据
+ * @returns {string[]} YYYY-MM 列表
+ */
+function listEarthworkMonths(monthly) {
+  const parsed = (monthly || [])
+    .map((item) => parseYearMonth(item?.yearMonth))
+    .filter(Boolean)
+    .sort((a, b) => a.time - b.time)
+  const year = parsed[0]?.year ?? new Date().getFullYear()
+  const last = parsed[parsed.length - 1]
+  if (!parsed.length || parsed[0].year === last.year) {
+    return enumerateYearMonths({ year, month: 1 }, { year, month: 12 })
+  }
+  return enumerateYearMonths(parsed[0], last)
+}
+
+/**
+ * 解析年月字符串。
+ *
+ * @param {string|undefined} yearMonth - YYYY-MM
+ * @returns {{ year: number, month: number, time: number } | null} 解析结果
+ */
+function parseYearMonth(yearMonth) {
+  const match = /^(\d{4})-(\d{1,2})/.exec(String(yearMonth || ''))
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  if (month < 1 || month > 12) return null
+  return { year, month, time: year * 12 + month }
+}
+
+/**
+ * 从起止年月按月枚举 YYYY-MM。
+ *
+ * @param {{ year: number, month: number }} start - 起始年月
+ * @param {{ year: number, month: number }} end - 结束年月
+ * @returns {string[]} 连续年月
+ */
+function enumerateYearMonths(start, end) {
+  const keys = []
+  let year = start.year
+  let month = start.month
+  while (year < end.year || (year === end.year && month <= end.month)) {
+    keys.push(`${year}-${String(month).padStart(2, '0')}`)
+    month += 1
+    if (month > 12) {
+      month = 1
+      year += 1
+    }
+  }
+  return keys
+}
+
+/**
+ * 判断年月列表是否跨年。
+ *
+ * @param {string[]} keys - YYYY-MM 列表
+ * @returns {boolean} 跨年则为 true
+ */
+function isMultiYearMonths(keys) {
+  return new Set(keys.map((key) => key.slice(0, 4))).size > 1
 }
 
 /**
@@ -76,11 +145,14 @@ function buildMonthlyArrays(stats) {
  *
  * @param {string} yearMonth - 年月，格式 YYYY-MM
  * @param {object} item - 该月原始数据
+ * @param {boolean} showYear - 跨年时横轴带年份
  * @returns {object} 图表用的月数据
  */
-function toMonthlyRow(yearMonth, item) {
+function toMonthlyRow(yearMonth, item, showYear = false) {
+  const month = yearMonth.slice(5).replace(/^0/, '')
+  const label = showYear ? `${yearMonth.slice(0, 4)}/${month}` : `${month}月`
   return {
-    label: yearMonth.slice(5).replace(/^0/, '') + '月',
+    label,
     roadExcavation: item.roadExcavation ?? 0,
     roadFill: item.roadFill ?? 0,
     turbineExcavation: item.turbineHoistExcavation ?? 0,
@@ -197,7 +269,11 @@ function buildBarOption(stats) {
     xAxis: {
       type: 'category',
       data: rows.map((row) => row.label),
-      axisLabel: ANALYSIS_AXIS_LABEL,
+      axisLabel: {
+        ...ANALYSIS_AXIS_LABEL,
+        hideOverlap: true,
+        rotate: rows.length > 12 ? 35 : 0,
+      },
       axisLine: ANALYSIS_AXIS_LINE,
       axisTick: { show: false },
     },

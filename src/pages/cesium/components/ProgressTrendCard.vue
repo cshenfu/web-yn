@@ -45,13 +45,47 @@ function makeLineSeries(name, data, color) {
 }
 
 /**
+ * 横轴月份标签。跨年时带年份，避免不同年的同月重叠。
+ *
+ * @param {Array<object>} monthlyData - 月进度
+ * @returns {string[]} 轴标签
+ */
+function buildProgressMonthLabels(monthlyData) {
+  const yearMonths = (monthlyData || []).map((item) => item.yearMonth || '')
+  const showYear = new Set(yearMonths.map((item) => item.slice(0, 4))).size > 1
+  return yearMonths.map((item) => {
+    const month = item.slice(5)
+    return showYear ? `${item.slice(0, 4)}/${month.replace(/^0/, '')}` : month
+  })
+}
+
+/**
+ * 生成施工进度四条折线。
+ *
+ * @param {Array<object>} monthlyData - 月进度
+ * @returns {Array<object>} echarts series 列表
+ */
+function buildProgressSeries(monthlyData) {
+  return [
+    makeLineSeries('道路', monthlyData.map((item) => item.roadProgress), COLORS.road),
+    makeLineSeries('风机', monthlyData.map((item) => item.turbineProgress), COLORS.turbine),
+    makeLineSeries('吊装', monthlyData.map((item) => item.hoistProgress), COLORS.hoist),
+    makeLineSeries(
+      '升压站',
+      monthlyData.map((item) => item.substationProgress),
+      COLORS.substation,
+    ),
+  ]
+}
+
+/**
  * 生成施工进度折线图配置。
  *
  * @param {object} trend - 进度趋势
  * @returns {object} echarts option
  */
 function buildLineOption(trend) {
-  const months = trend.monthlyData.map((item) => item.yearMonth.slice(5))
+  const months = buildProgressMonthLabels(trend.monthlyData)
   return {
     backgroundColor: 'transparent',
     textStyle: { fontFamily: ANALYSIS_FONT },
@@ -73,7 +107,11 @@ function buildLineOption(trend) {
     xAxis: {
       type: 'category',
       data: months,
-      axisLabel: ANALYSIS_AXIS_LABEL,
+      axisLabel: {
+        ...ANALYSIS_AXIS_LABEL,
+        hideOverlap: true,
+        rotate: months.length > 12 ? 35 : 0,
+      },
       axisLine: ANALYSIS_AXIS_LINE,
       axisTick: { show: false },
     },
@@ -86,16 +124,7 @@ function buildLineOption(trend) {
       axisTick: { show: false },
       splitLine: ANALYSIS_SPLIT_LINE,
     },
-    series: [
-      makeLineSeries('道路', trend.monthlyData.map((item) => item.roadProgress), COLORS.road),
-      makeLineSeries('风机', trend.monthlyData.map((item) => item.turbineProgress), COLORS.turbine),
-      makeLineSeries('吊装', trend.monthlyData.map((item) => item.hoistProgress), COLORS.hoist),
-      makeLineSeries(
-        '升压站',
-        trend.monthlyData.map((item) => item.substationProgress),
-        COLORS.substation,
-      ),
-    ],
+    series: buildProgressSeries(trend.monthlyData),
   }
 }
 
