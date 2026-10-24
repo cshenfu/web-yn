@@ -21,26 +21,6 @@
       @process-view-change="onProcessViewTabChange"
     />
 
-    <button type="button" class="view-3d-btn" @click="resetModuleView">
-      <svg class="view-3d-btn__icon" viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          d="M10 2.2 L17 6 v8 L10 17.8 L3 14 V6 Z"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.4"
-          stroke-linejoin="round"
-        />
-        <path
-          d="M10 2.2 V10.2 L17 14 M10 10.2 L3 14"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.4"
-          stroke-linejoin="round"
-        />
-      </svg>
-      <span>3D</span>
-    </button>
-
     <div v-if="cloudLoading" class="custom-loading">
       <span>点云加载中…</span>
     </div>
@@ -1091,17 +1071,6 @@ const onProcessViewTabChange = async (mode) => {
 }
 
 /**
- * 3D 按钮：复位当前模块默认视角。
- *
- * @returns {void}
- */
-const resetModuleView = () => {
-  if (!viewer || !currentPointCloud) return
-  if (currentPageType.value === 'road') fitPointCloudNorth45(viewer)
-  else viewer.fitToScreen()
-}
-
-/**
  * 拉取当前模块名称 / 工序字典；道路额外拉取路段类型映射。
  *
  * @returns {Promise<void>}
@@ -1736,30 +1705,6 @@ onUnmounted(() => {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-}
-
-.view-3d-btn {
-  position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 23px);
-  right: 16px;
-  z-index: 2500;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 12px;
-  border: 1px solid #E6E8EE;
-  border-radius: 6px;
-  background: #fff;
-  color: #1D1D1D;
-  font-size: 13px;
-  cursor: pointer;
-}
-.view-3d-btn:hover { color: #0052D9; }
-.view-3d-btn__icon {
-  width: 16px;
-  height: 16px;
-  display: block;
 }
 
 .custom-loading,
