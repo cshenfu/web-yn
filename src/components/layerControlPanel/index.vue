@@ -15,7 +15,11 @@ const props = defineProps({
    * focusLine?({positions}), focusPoint?({lng, lat}) }
    */
   map: { type: Object, required: true },
+  /** 是否在标题栏显示「进度汇总」开关，开关状态通过 v-model:summary-open 双向绑定 */
+  summaryToggle: { type: Boolean, default: false },
 })
+
+const summaryOpen = defineModel('summaryOpen', { type: Boolean, default: false })
 
 const GROUP_ICONS = {
   area: '<path d="M4 5h16v14H4z" stroke-dasharray="3 2"/><path d="M8 9h8v6H8z"/>',
@@ -135,6 +139,19 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
       </div>
       <div class="lp-head-title"><b>图层</b><span>LAYERS</span></div>
       <div class="lp-head-actions">
+        <button
+          v-if="summaryToggle"
+          type="button"
+          :class="['icon-btn', 'icon-btn--summary', { 'is-active': summaryOpen }]"
+          :title="summaryOpen ? '关闭进度汇总' : '进度汇总'"
+          :aria-pressed="summaryOpen"
+          @click="summaryOpen = !summaryOpen"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 20h16" /><path d="M7 16v-5" /><path d="M12 16V7" /><path d="M17 16v-8" />
+          </svg>
+        </button>
         <button type="button" class="icon-btn icon-btn--fold" title="全部折叠"
           @click="collapseAllGroups">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -396,7 +413,8 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
 .is-collapsed .lp-head::after,
 .is-collapsed .lp-head-icon,
 .is-collapsed .lp-head-title,
-.is-collapsed .icon-btn--fold {
+.is-collapsed .icon-btn--fold,
+.is-collapsed .icon-btn--summary {
   display: none;
 }
 
@@ -452,6 +470,16 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
 .icon-btn:hover {
   background: rgba(255, 255, 255, 0.55);
   color: var(--lp-brand);
+}
+
+.icon-btn.is-active {
+  background: var(--lp-brand-grad);
+  box-shadow: inset 0 1px 0 rgba(150, 205, 252, 0.55), 0 3px 8px rgba(47, 120, 242, 0.3);
+  color: #fff;
+}
+
+.icon-btn.is-active:hover {
+  color: #fff;
 }
 
 .is-flipped {

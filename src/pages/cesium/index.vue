@@ -22,6 +22,8 @@ const activeTab = ref('summary')
 const overviewData = ref(null)
 const constructionData = ref(null)
 const overviewLoading = ref(false)
+/** 施工进度汇总表，默认收起，由图层面板标题栏按钮打开 */
+const progressSummaryOpen = ref(false)
 
 const { cesiumMapRef, focusProject, focusRoadLine, focusFanPoint } = useSharedCesiumMap()
 
@@ -143,12 +145,25 @@ onMounted(() => {
         :project-id="projectId"
         :active="activeTab === 'progress'"
         :map="layerMapAdapter"
+        summary-toggle
+        v-model:summary-open="progressSummaryOpen"
       />
     </div>
 
     <transition name="fade">
-      <div v-if="activeTab === 'progress'" class="progress-overlay">
+      <div v-if="activeTab === 'progress' && progressSummaryOpen" class="progress-overlay">
         <div class="progress-table-wrap">
+          <button
+            type="button"
+            class="progress-close"
+            title="关闭"
+            @click="progressSummaryOpen = false"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2.4" stroke-linecap="round">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
           <div class="progress-legend">
             <span class="legend-item">
               <span class="legend-mark legend-mark--pending"></span>
@@ -191,6 +206,7 @@ onMounted(() => {
 .data-overview {
   --overview-side: clamp(16px, 4.8vw, 93px);
   --overview-band: 44px;
+  --hud-left: 16px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -204,7 +220,7 @@ onMounted(() => {
   z-index: 600;
   display: flex;
   align-items: center;
-  padding: 0 var(--overview-side);
+  padding: 0 var(--overview-side) 0 var(--hud-left);
   pointer-events: none;
 }
 
@@ -326,7 +342,7 @@ onMounted(() => {
   position: fixed;
   top: calc(var(--vis-header-height, 56px) + var(--overview-band) + 10px);
   bottom: 16px;
-  left: 16px;
+  left: var(--hud-left);
   z-index: 560;
   display: flex;
   flex-direction: column;
@@ -362,6 +378,28 @@ onMounted(() => {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
   backdrop-filter: blur(13.59px);
   -webkit-backdrop-filter: blur(13.59px);
+}
+
+.progress-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #4A5563;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.progress-close:hover {
+  background: rgba(255, 255, 255, 0.55);
+  color: #1169F5;
 }
 
 .progress-legend {
