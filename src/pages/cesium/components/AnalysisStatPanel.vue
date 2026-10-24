@@ -58,6 +58,7 @@ defineProps({
 }
 
 .analysis-panel__head {
+  --accent-width: 40px;
   position: relative;
   display: flex;
   align-items: center;
@@ -65,7 +66,7 @@ defineProps({
   box-sizing: border-box;
   width: 100%;
   height: 40px;
-  padding: 0 4px 0 10px;
+  padding: 0 4px 0 0;
   flex-shrink: 0;
 }
 
@@ -75,7 +76,7 @@ defineProps({
   left: 0;
   bottom: 0;
   z-index: 1;
-  width: 40px;
+  width: var(--accent-width);
   height: 2px;
   background: #0052D9;
 }
@@ -94,6 +95,7 @@ defineProps({
   display: block;
   width: 33px;
   height: 31px;
+  margin-left: calc((var(--accent-width) - 33px) / 2);
   flex-shrink: 0;
 }
 
