@@ -116,17 +116,17 @@ onMounted(() => {
         <button
           type="button"
           role="tab"
-          :aria-selected="activeTab === 'progress'"
-          :class="['tab-btn', activeTab === 'progress' ? 'tab-btn--active' : '']"
-          @click="activeTab = 'progress'"
-        >施工进度</button>
-        <button
-          type="button"
-          role="tab"
           :aria-selected="activeTab === 'summary'"
           :class="['tab-btn', activeTab === 'summary' ? 'tab-btn--active' : '']"
           @click="activeTab = 'summary'"
         >数据概要</button>
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'progress'"
+          :class="['tab-btn', activeTab === 'progress' ? 'tab-btn--active' : '']"
+          @click="activeTab = 'progress'"
+        >施工进度</button>
       </div>
       <div class="top-bar-right"></div>
     </div>
