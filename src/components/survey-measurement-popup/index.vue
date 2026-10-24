@@ -502,7 +502,6 @@ function summaryCellClass(row) {
   font-size: 12px;
   z-index: 2000;
   backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   overflow: hidden;
   pointer-events: auto;
   transform: translate(-50%, calc(-100% - 10px));

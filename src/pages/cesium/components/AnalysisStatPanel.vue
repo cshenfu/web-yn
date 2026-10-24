@@ -54,7 +54,6 @@ const panelDividerStyle = { '--asp-head-divider': ANALYSIS_HEAD_DIVIDER }
     inset 0 1px 0 rgba(118, 184, 253, 0.4),
     0 12px 32px rgba(18, 70, 150, 0.16);
   backdrop-filter: blur(2.5px);
-  -webkit-backdrop-filter: blur(2.5px);
   border-radius: 18px;
   color: #081422;
   font-family: var(--asp-font);

@@ -178,7 +178,6 @@
     border: 1px solid rgba(255, 255, 255, 0.6);
     border-radius: 6px;
     backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
   }
   
   .rebar-panel__table-wrap {

@@ -95,7 +95,6 @@ const onTabClick = (nextMode) => {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
-  -webkit-backdrop-filter: blur(13.591px);
   box-sizing: border-box;
   white-space: nowrap;
   font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);

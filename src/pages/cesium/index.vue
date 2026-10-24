@@ -262,7 +262,6 @@ onMounted(() => {
   line-height: 1;
   cursor: pointer;
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 4px 12px rgba(10, 30, 70, 0.18);
   transition: background 0.15s, border-color 0.15s;
   pointer-events: auto;
@@ -291,7 +290,6 @@ onMounted(() => {
     inset 0 1px 0 rgba(118, 184, 253, 0.4),
     0 8px 20px rgba(18, 70, 150, 0.14);
   backdrop-filter: blur(2.5px);
-  -webkit-backdrop-filter: blur(2.5px);
   pointer-events: auto;
 }
 
@@ -427,7 +425,6 @@ onMounted(() => {
   );
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
   backdrop-filter: blur(13.59px);
-  -webkit-backdrop-filter: blur(13.59px);
 }
 
 .progress-close {

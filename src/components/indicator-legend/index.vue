@@ -69,7 +69,6 @@ watch(() => props.title, () => { collapsed.value = false })
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(9, 75, 136, 0.12);
   backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
 }
 

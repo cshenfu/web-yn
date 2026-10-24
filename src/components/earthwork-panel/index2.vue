@@ -162,7 +162,6 @@ const fmt = (val) => Number(val).toFixed(2)
   overflow: hidden;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .earthwork-table {

@@ -224,7 +224,6 @@ watch(() => props.visible, (v) => { if (!v) resetSelection() })
   );
   border-radius: 6px;
   backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
 }
 

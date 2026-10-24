@@ -365,7 +365,6 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
     inset 0 0 0 1px rgba(255, 255, 255, 0.25),
     0 12px 32px rgba(18, 70, 150, 0.22);
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   pointer-events: auto;
   transition: width 0.25s ease;
 }

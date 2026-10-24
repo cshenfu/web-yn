@@ -100,7 +100,6 @@ function buildRows(item) {
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
     0 10px 24px rgba(18, 70, 150, 0.25);
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   color: #081422;
   font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   font-size: 12px;

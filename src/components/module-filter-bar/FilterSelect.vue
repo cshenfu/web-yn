@@ -159,7 +159,6 @@ const onSelect = (value) => {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(13.591px);
-  -webkit-backdrop-filter: blur(13.591px);
   color: var(--mf-text-muted, #80868D);
   font-family: var(--mf-font, 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif);
   font-size: 14px;
@@ -220,7 +219,6 @@ const onSelect = (value) => {
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 6px;
   backdrop-filter: blur(3.5px);
-  -webkit-backdrop-filter: blur(3.5px);
   z-index: 3100;
   display: flex;
   flex-direction: column;
