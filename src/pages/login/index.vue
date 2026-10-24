@@ -73,14 +73,15 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { User, Lock } from '@element-plus/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { login } from '@/api/modules/login'
 
 // 路由
 const router = useRouter()
+const route = useRoute()
 
 // 表单 ref
 const loginFormRef = ref(null)
@@ -101,6 +102,22 @@ username: [
 ],
 password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
+
+/**
+ * 空闲时预加载登录后首屏代码（布局含 Cesium、项目总览），避免点击登录后才开始下载。
+ *
+ * @returns {void}
+ */
+const prefetchHomeChunks = () => {
+  const load = () => {
+    import('@/layout/index.vue').catch(() => {})
+    import('@/pages/project/projectOverview/index.vue').catch(() => {})
+  }
+  if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 2000 })
+  else setTimeout(load, 500)
+}
+
+onMounted(prefetchHomeChunks)
 
 // 错误码提示
 const errMsg = {
@@ -147,7 +164,7 @@ try {
     )
 
     ElMessage.success('登录成功')
-    router.replace({ path: '/' })
+    router.replace(route.query.redirect || '/')
   } else {
     // 失败处理
     const code = res && res.code
