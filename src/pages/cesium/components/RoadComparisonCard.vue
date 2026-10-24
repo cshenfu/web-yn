@@ -29,17 +29,6 @@ function fmtRate(value) {
 }
 
 /**
- * 合格率颜色。达到 80 为成功色，否则为失败色。
- *
- * @param {number|null|undefined} value - 合格率
- * @returns {string} 颜色值
- */
-function rateColor(value) {
-  if (value == null) return '#4A5563'
-  return value >= 80 ? '#16BB87' : '#EB4444'
-}
-
-/**
  * 偏差率颜色。绝对值不超过 10 为成功色，否则为失败色。
  *
  * @param {number|null|undefined} value - 偏差率
@@ -163,24 +152,24 @@ function excavationGap(earthwork) {
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ roadComparison.widthComparison.qualifiedSamples ?? '-' }}
+                {{ roadComparison.widthComparison.conformedSamples ?? '-' }}
               </div>
-              <div class="asp-lbl">合格数</div>
+              <div class="asp-lbl">符合数</div>
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ roadComparison.widthComparison.unqualifiedSamples ?? '-' }}
+                {{ roadComparison.widthComparison.deviationSamples ?? '-' }}
               </div>
-              <div class="asp-lbl">不合格数</div>
+              <div class="asp-lbl">偏差数</div>
             </div>
             <div class="asp-col">
               <div
                 class="asp-val"
-                :style="{ color: rateColor(roadComparison.widthComparison.qualificationRate) }"
+                :style="{ color: devColor(roadComparison.widthComparison.deviationRate) }"
               >
-                {{ fmtRate(roadComparison.widthComparison.qualificationRate) }}
+                {{ fmtRate(roadComparison.widthComparison.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>
@@ -196,24 +185,24 @@ function excavationGap(earthwork) {
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ roadComparison.elevationComparison.qualifiedSamples ?? '-' }}
+                {{ roadComparison.elevationComparison.conformedSamples ?? '-' }}
               </div>
-              <div class="asp-lbl">合格数</div>
+              <div class="asp-lbl">符合数</div>
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ roadComparison.elevationComparison.unqualifiedSamples ?? '-' }}
+                {{ roadComparison.elevationComparison.deviationSamples ?? '-' }}
               </div>
-              <div class="asp-lbl">不合格数</div>
+              <div class="asp-lbl">偏差数</div>
             </div>
             <div class="asp-col">
               <div
                 class="asp-val"
-                :style="{ color: rateColor(roadComparison.elevationComparison.qualificationRate) }"
+                :style="{ color: devColor(roadComparison.elevationComparison.deviationRate) }"
               >
-                {{ fmtRate(roadComparison.elevationComparison.qualificationRate) }}
+                {{ fmtRate(roadComparison.elevationComparison.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>
@@ -240,11 +229,11 @@ function excavationGap(earthwork) {
             <div class="asp-col">
               <div
                 class="asp-val"
-                :style="{ color: rateColor(roadComparison.pathOffsetComparison.qualificationRate) }"
+                :style="{ color: devColor(roadComparison.pathOffsetComparison.deviationRate) }"
               >
-                {{ fmtRate(roadComparison.pathOffsetComparison.qualificationRate) }}
+                {{ fmtRate(roadComparison.pathOffsetComparison.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>

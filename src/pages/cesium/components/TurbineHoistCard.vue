@@ -9,7 +9,7 @@ const props = defineProps({
 const hoistEw = computed(() => props.turbineHoistComparison?.hoistPlatformEarthwork)
 const turbineEw = computed(() => props.turbineHoistComparison?.turbineEarthwork)
 const dimensionCmp = computed(() => props.turbineHoistComparison?.dimensionComparison)
-const verticalityCmp = computed(() => props.turbineHoistComparison?.verticalityComparison)
+const cushionCmp = computed(() => props.turbineHoistComparison?.cushionComparison)
 
 /**
  * 按小数位格式化数值。
@@ -44,17 +44,6 @@ function fmtRate(value) {
 function absDev(left, right) {
   if (left == null || right == null) return '-'
   return Math.abs(left - right).toFixed(0)
-}
-
-/**
- * 合格率颜色。达到 80 为成功色，否则为失败色。
- *
- * @param {number|null|undefined} value - 合格率
- * @returns {string} 颜色值
- */
-function rateColor(value) {
-  if (value == null) return '#4A5563'
-  return value >= 80 ? '#16BB87' : '#EB4444'
 }
 
 /**
@@ -161,50 +150,50 @@ function deviationPair(earthwork) {
           </div>
         </div>
 
-        <div v-if="dimensionCmp?.available" class="asp-row">
+        <div class="asp-row">
           <div class="asp-label">风机基础<br>尺寸</div>
           <div class="asp-cols">
             <div class="asp-col">
-              <div class="asp-val">{{ dimensionCmp.totalSamples ?? '-' }}</div>
+              <div class="asp-val">{{ dimensionCmp?.total ?? '-' }}</div>
               <div class="asp-lbl">统计数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ dimensionCmp.qualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">合格数</div>
+              <div class="asp-val">{{ dimensionCmp?.conformedSamples ?? '-' }}</div>
+              <div class="asp-lbl">符合数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ dimensionCmp.unqualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">不合格数</div>
+              <div class="asp-val">{{ dimensionCmp?.deviationSamples ?? '-' }}</div>
+              <div class="asp-lbl">偏差数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val" :style="{ color: rateColor(dimensionCmp.qualificationRate) }">
-                {{ fmtRate(dimensionCmp.qualificationRate) }}
+              <div class="asp-val" :style="{ color: devColor(dimensionCmp?.deviationRate) }">
+                {{ fmtRate(dimensionCmp?.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>
 
-        <div v-if="verticalityCmp?.available" class="asp-row">
+        <div class="asp-row">
           <div class="asp-label">风机基础<br>垫层厚度</div>
           <div class="asp-cols">
             <div class="asp-col">
-              <div class="asp-val">{{ verticalityCmp.totalSamples ?? '-' }}</div>
+              <div class="asp-val">{{ cushionCmp?.total ?? '-' }}</div>
               <div class="asp-lbl">统计数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ verticalityCmp.qualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">合格数</div>
+              <div class="asp-val">{{ cushionCmp?.conformedSamples ?? '-' }}</div>
+              <div class="asp-lbl">符合数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ verticalityCmp.unqualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">不合格数</div>
+              <div class="asp-val">{{ cushionCmp?.deviationSamples ?? '-' }}</div>
+              <div class="asp-lbl">偏差数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val" :style="{ color: rateColor(verticalityCmp.qualificationRate) }">
-                {{ fmtRate(verticalityCmp.qualificationRate) }}
+              <div class="asp-val" :style="{ color: devColor(cushionCmp?.deviationRate) }">
+                {{ fmtRate(cushionCmp?.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>

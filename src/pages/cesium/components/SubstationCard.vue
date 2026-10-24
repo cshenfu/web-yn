@@ -6,9 +6,35 @@ const props = defineProps({
   substationComparison: { type: Object, default: null },
 })
 
-const buildingEw = computed(() => props.substationComparison?.auxiliaryBuildingEarthwork)
-const roadEw = computed(() => props.substationComparison?.internalRoadEarthwork)
-const surfaceCmp = computed(() => props.substationComparison?.roadSurfaceComparison)
+/** 升压站建筑类型：附属用房 */
+const AUXILIARY_ROOM_TYPE = 3
+/** 升压站建筑类型：站内道路 */
+const STATION_ROAD_TYPE = 4
+
+const buildingDetail = computed(() => findBuildingDetail(
+  props.substationComparison,
+  AUXILIARY_ROOM_TYPE,
+))
+const roadDetail = computed(() => findBuildingDetail(
+  props.substationComparison,
+  STATION_ROAD_TYPE,
+))
+const buildingEw = computed(() => buildingDetail.value?.earthwork)
+const roadEw = computed(() => roadDetail.value?.earthwork)
+const surfaceCmp = computed(() => roadDetail.value?.surfaceThickness)
+
+/**
+ * 按建筑类型取升压站明细。
+ *
+ * @param {object|null|undefined} comparison - 升压站对比数据
+ * @param {number} buildingType - 建筑类型编码
+ * @returns {object|null} 对应建筑明细，没有时为 null
+ */
+function findBuildingDetail(comparison, buildingType) {
+  const details = comparison?.buildingDetails
+  if (!Array.isArray(details)) return null
+  return details.find((item) => item?.buildingType === buildingType) ?? null
+}
 
 /**
  * 按小数位格式化数值。
@@ -43,17 +69,6 @@ function fmtRate(value) {
 function absDev(left, right) {
   if (left == null || right == null) return '-'
   return Math.abs(left - right).toFixed(0)
-}
-
-/**
- * 合格率颜色。达到 80 为成功色，否则为失败色。
- *
- * @param {number|null|undefined} value - 合格率
- * @returns {string} 颜色值
- */
-function rateColor(value) {
-  if (value == null) return '#4A5563'
-  return value >= 80 ? '#16BB87' : '#EB4444'
 }
 
 /**
@@ -159,26 +174,26 @@ function deviationPair(earthwork) {
           </div>
         </div>
 
-        <div v-if="surfaceCmp?.available" class="asp-row">
+        <div class="asp-row">
           <div class="asp-label">站内道路<br>面层厚度</div>
           <div class="asp-cols">
             <div class="asp-col">
-              <div class="asp-val">{{ surfaceCmp.totalSamples ?? '-' }}</div>
-              <div class="asp-lbl">统计数</div>
+              <div class="asp-val">{{ surfaceCmp?.totalSamples ?? '-' }}</div>
+              <div class="asp-lbl">采样数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ surfaceCmp.qualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">合格数</div>
+              <div class="asp-val">{{ surfaceCmp?.conformedSamples ?? '-' }}</div>
+              <div class="asp-lbl">符合数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val">{{ surfaceCmp.unqualifiedSamples ?? '-' }}</div>
-              <div class="asp-lbl">不合格数</div>
+              <div class="asp-val">{{ surfaceCmp?.deviationSamples ?? '-' }}</div>
+              <div class="asp-lbl">偏差数</div>
             </div>
             <div class="asp-col">
-              <div class="asp-val" :style="{ color: rateColor(surfaceCmp.qualificationRate) }">
-                {{ fmtRate(surfaceCmp.qualificationRate) }}
+              <div class="asp-val" :style="{ color: devColor(surfaceCmp?.deviationRate) }">
+                {{ fmtRate(surfaceCmp?.deviationRate) }}
               </div>
-              <div class="asp-lbl">合格率</div>
+              <div class="asp-lbl">偏差率</div>
             </div>
           </div>
         </div>
