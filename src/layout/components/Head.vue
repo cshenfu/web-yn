@@ -20,8 +20,8 @@
 
     <div
       class="head-left"
-      :class="{ 'is-link': route.name !== 'cesium' }"
-      @click="route.name !== 'cesium' && goHome()"
+      :class="{ 'is-link': mode !== 'custom' }"
+      @click="mode !== 'custom' && goHome()"
     >
       <img
         class="brand-logo"
