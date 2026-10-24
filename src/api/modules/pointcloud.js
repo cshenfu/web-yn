@@ -22,3 +22,15 @@ export async function getDeviceData(data) {
 export async function getAllViewDataById(projectId) {
     return await publicService2.get(`/admin-api/det/overview/summary?projectId=${projectId}`);
 }
+
+/**
+ * 获取项目施工明细。一次返回道路、风机基础、吊装平台、升压站建筑物。
+ *
+ * @param {string|number} projectId - 项目 ID
+ * @returns {Promise<object>} 接口响应，data 为施工明细数组
+ */
+export async function getConstructionData(projectId) {
+    return await publicService2.get(
+        `/admin-api/det/overview/construction-data?projectId=${projectId}`,
+    );
+}

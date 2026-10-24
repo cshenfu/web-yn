@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getAllViewDataById } from '@/api/modules/pointcloud'
+import { getAllViewDataById, getConstructionData } from '@/api/modules/pointcloud'
+import { buildConstructionProgressRows } from './constructionProgress'
 
 import EarthworkStatsCard from './components/EarthworkStatsCard.vue'
 import ConstructionOverviewCard from './components/ConstructionOverviewCard.vue'
@@ -17,6 +18,7 @@ const router = useRouter()
 
 const activeTab = ref('summary')
 const overviewData = ref(null)
+const constructionData = ref(null)
 const overviewLoading = ref(false)
 
 const LAYERS = [
@@ -36,7 +38,7 @@ const layerVisible = reactive({
 
 const projectId = computed(() => String(route.query.projectId || ''))
 
-const progressTableRows = computed(() => buildProgressRows(overviewData.value))
+const progressTableRows = computed(() => buildConstructionProgressRows(constructionData.value))
 
 /**
  * 拉取数据总览面板数据。不创建、不销毁、不操作地图。
@@ -47,48 +49,39 @@ async function fetchOverviewData() {
   if (!projectId.value) return
   overviewLoading.value = true
   try {
-    const res = await getAllViewDataById(projectId.value)
-    if (res.code === 200) overviewData.value = res.data
-    else console.warn('数据总览接口异常：', res.msg)
-  } catch (error) {
-    console.error('数据总览请求失败：', error)
+    await Promise.all([loadOverviewSummary(), loadConstructionProgress()])
   } finally {
     overviewLoading.value = false
   }
 }
 
 /**
- * 把施工总览进度转成底部表格行。
+ * 拉取数据概要六个窗口的数据。
  *
- * @param {object|null|undefined} data - 数据总览接口 data
- * @returns {Array<object>} 表格行
+ * @returns {Promise<void>}
  */
-function buildProgressRows(data) {
-  const overview = data?.constructionOverview
-  return [
-    buildProgressRow('road', '道路', '#266FFF', overview?.road?.progressPercent),
-    buildProgressRow('turbine', '风机基础', '#00C896', overview?.turbine?.progressPercent),
-    buildProgressRow('hoist', '吊装平台', '#FF9F43', overview?.hoistPlatform?.progressPercent),
-  ]
+async function loadOverviewSummary() {
+  try {
+    const res = await getAllViewDataById(projectId.value)
+    if (res.code === 200) overviewData.value = res.data
+    else console.warn('数据总览接口异常：', res.msg)
+  } catch (error) {
+    console.error('数据总览请求失败：', error)
+  }
 }
 
 /**
- * 组装一行施工进度。
+ * 拉取施工明细，供右上角进度表按四类工程汇总。
  *
- * @param {string} key - 行标识
- * @param {string} label - 工程名称
- * @param {string} color - 进度条颜色
- * @param {number|null|undefined} percent - 进度百分比
- * @returns {object} 表格行
+ * @returns {Promise<void>}
  */
-function buildProgressRow(key, label, color, percent) {
-  return {
-    key,
-    label,
-    color,
-    pct: percent ?? 0,
-    startDate: '-',
-    endDate: '-',
+async function loadConstructionProgress() {
+  try {
+    const res = await getConstructionData(projectId.value)
+    if (res.code === 200) constructionData.value = res.data
+    else console.warn('施工明细接口异常：', res.msg)
+  } catch (error) {
+    console.error('施工明细请求失败：', error)
   }
 }
 
@@ -164,13 +157,27 @@ onMounted(() => {
         </div>
 
         <div class="progress-table-wrap">
+          <div class="progress-legend">
+            <span class="legend-item">
+              <span class="legend-mark legend-mark--pending"></span>
+              <span>待启动</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-mark legend-mark--doing"></span>
+              <span>施工中</span>
+            </span>
+            <span class="legend-item">
+              <span class="legend-mark legend-mark--done"></span>
+              <span>已完工</span>
+            </span>
+          </div>
           <table class="progress-table">
             <thead>
               <tr>
                 <th>工程</th>
                 <th>施工开始</th>
-                <th>施工完成</th>
-                <th>目前进度</th>
+                <th>施工结束</th>
+                <th>施工进度</th>
               </tr>
             </thead>
             <tbody>
@@ -178,17 +185,7 @@ onMounted(() => {
                 <td>{{ row.label }}</td>
                 <td>{{ row.startDate }}</td>
                 <td>{{ row.endDate }}</td>
-                <td>
-                  <div class="tbl-progress-cell">
-                    <div class="tbl-bar-track">
-                      <div
-                        class="tbl-bar-fill"
-                        :style="{ width: row.pct + '%', background: row.color }"
-                      ></div>
-                    </div>
-                    <span class="tbl-pct" :style="{ color: row.color }">{{ row.pct }}%</span>
-                  </div>
-                </td>
+                <td :class="['pct', `pct--${row.tone}`]">{{ row.percentText }}</td>
               </tr>
             </tbody>
           </table>
@@ -389,71 +386,113 @@ onMounted(() => {
 .layer-item--off .layer-dot { background: #c5cad6; }
 
 .progress-table-wrap {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 14px;
+  position: fixed;
+  top: calc(var(--vis-header-height, 72px) + 16px);
+  right: 16px;
+  z-index: 560;
+  box-sizing: border-box;
+  width: 394px;
+  height: 224px;
+  padding: 20px 16px 0;
+  display: flex;
+  flex-direction: column;
   pointer-events: auto;
-  background: rgba(255, 255, 255, 0.82);
-  border-radius: 10px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(8px);
   overflow: hidden;
+  border-radius: 4px;
+  color: #000;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(
+    180deg,
+    rgba(225, 239, 255, 0.85) 0%,
+    rgba(159, 202, 253, 0.92) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(13.59px);
+  -webkit-backdrop-filter: blur(13.59px);
 }
+
+.progress-legend {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 16px;
+  margin-bottom: 30px;
+  flex-shrink: 0;
+  color: #000;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.legend-mark {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.legend-mark--pending { background: #c4c4c4; }
+.legend-mark--doing { background: #5680ff; }
+.legend-mark--done { background: #3fd1b9; }
 
 .progress-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 12px;
+  line-height: 16px;
+}
+
+.progress-table th,
+.progress-table td {
+  box-sizing: border-box;
+  padding: 0;
+  text-align: left;
+  font-weight: 400;
+  vertical-align: middle;
 }
 
 .progress-table th {
-  padding: 10px 16px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 700;
-  color: #6b7a99;
-  background: rgba(0, 0, 0, 0.04);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  height: 18px;
+  color: #3a4553;
 }
 
 .progress-table td {
-  padding: 10px 16px;
-  color: #1a2035;
-  font-weight: 500;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-.progress-table tbody tr:last-child td { border-bottom: none; }
-.progress-table tbody tr:hover td { background: rgba(38, 111, 255, 0.04); }
-
-.tbl-progress-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tbl-bar-track {
-  flex: 1;
-  height: 6px;
-  background: rgba(0, 0, 0, 0.08);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.tbl-bar-fill {
-  height: 100%;
-  border-radius: 3px;
-  transition: width 0.6s ease;
-}
-
-.tbl-pct {
-  font-size: 12px;
-  font-weight: 700;
-  min-width: 36px;
-  text-align: right;
+  height: 32px;
+  color: #39434e;
+  border-bottom: 1px solid rgba(57, 67, 78, 0.12);
   font-variant-numeric: tabular-nums;
 }
+
+.progress-table td:first-child {
+  color: #39434e;
+  font-weight: 500;
+}
+.progress-table tbody tr:last-child td { border-bottom: none; }
+
+.progress-table th:nth-child(1),
+.progress-table td:nth-child(1) { width: 101px; }
+
+.progress-table th:nth-child(2),
+.progress-table td:nth-child(2) { width: 105px; }
+
+.progress-table th:nth-child(3),
+.progress-table td:nth-child(3) { width: 108px; }
+
+.progress-table th:last-child,
+.progress-table td:last-child { text-align: right; }
+
+.progress-table td.pct { font-weight: 600; }
+.progress-table td.pct--pending { color: #6b727a; }
+.progress-table td.pct--doing { color: #5680ff; }
+.progress-table td.pct--done { color: #3fd1b9; }
 
 .fade-enter-active,
 .fade-leave-active { transition: opacity 0.2s; }
