@@ -1,7 +1,9 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAllViewDataById, getConstructionData } from '@/api/modules/pointcloud'
+import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
+import LayerControlPanel from '@/components/layerControlPanel/index.vue'
 import { buildConstructionProgressRows } from './constructionProgress'
 
 import EarthworkStatsCard from './components/EarthworkStatsCard.vue'
@@ -21,20 +23,15 @@ const overviewData = ref(null)
 const constructionData = ref(null)
 const overviewLoading = ref(false)
 
-const LAYERS = [
-  { key: 'area', label: '场区范围' },
-  { key: 'turbine', label: '风机' },
-  { key: 'hoist', label: '吊装平台' },
-  { key: 'substation', label: '升压站' },
-  { key: 'road', label: '道路' },
-]
-const layerVisible = reactive({
-  area: true,
-  turbine: true,
-  hoist: true,
-  substation: true,
-  road: true,
-})
+const { cesiumMapRef, focusProject, focusRoadLine, focusFanPoint } = useSharedCesiumMap()
+
+/** 图层控制面板的地图适配器 */
+const layerMapAdapter = {
+  getViewer: () => cesiumMapRef.value?.getViewer() ?? null,
+  focusProject,
+  focusLine: focusRoadLine,
+  focusPoint: focusFanPoint,
+}
 
 const projectId = computed(() => String(route.query.projectId || ''))
 
@@ -141,21 +138,16 @@ onMounted(() => {
       </div>
     </transition>
 
+    <div v-show="activeTab === 'progress'" class="layer-panel-slot">
+      <LayerControlPanel
+        :project-id="projectId"
+        :active="activeTab === 'progress'"
+        :map="layerMapAdapter"
+      />
+    </div>
+
     <transition name="fade">
       <div v-if="activeTab === 'progress'" class="progress-overlay">
-        <div class="layer-drawer">
-          <div class="drawer-title">图层控制</div>
-          <div
-            v-for="layer in LAYERS"
-            :key="layer.key"
-            :class="['layer-item', layerVisible[layer.key] ? 'layer-item--on' : 'layer-item--off']"
-            @click="layerVisible[layer.key] = !layerVisible[layer.key]"
-          >
-            <span class="layer-dot"></span>
-            {{ layer.label }}
-          </div>
-        </div>
-
         <div class="progress-table-wrap">
           <div class="progress-legend">
             <span class="legend-item">
@@ -330,60 +322,21 @@ onMounted(() => {
   z-index: 500;
 }
 
-.layer-drawer {
-  position: absolute;
-  top: 10px;
-  left: 14px;
-  width: 104px;
-  background: rgba(255, 255, 255, 0.88);
-  border-radius: 10px;
-  padding: 10px 0 8px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(8px);
-  pointer-events: auto;
+.layer-panel-slot {
+  position: fixed;
+  top: calc(var(--vis-header-height, 56px) + var(--overview-band) + 10px);
+  bottom: 16px;
+  left: 16px;
+  z-index: 560;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  pointer-events: none;
 }
 
-.drawer-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #6b7a99;
-  padding: 0 12px 6px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-  margin-bottom: 2px;
-  letter-spacing: 0.5px;
+.layer-panel-slot > :deep(.layer-panel:not(.is-collapsed)) {
+  flex: 1;
+  min-height: 0;
 }
-
-.layer-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-  user-select: none;
-  border-radius: 4px;
-  margin: 0 4px;
-}
-
-.layer-item:hover { background: rgba(38, 111, 255, 0.08); }
-.layer-item--on { color: #266FFF; }
-.layer-item--off { color: #9aa3b5; }
-
-.layer-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  transition: background 0.15s;
-}
-
-.layer-item--on .layer-dot { background: #266FFF; }
-.layer-item--off .layer-dot { background: #c5cad6; }
 
 .progress-table-wrap {
   position: fixed;
