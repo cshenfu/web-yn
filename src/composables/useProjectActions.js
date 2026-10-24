@@ -99,13 +99,8 @@ export function useProjectActions({ onDeleted } = {}) {
     setting: (row) => pushWithProject('/projectManage/createProject', row),
     design: (row) => pushWithProject('/projectManage/designData', row),
     construction: (row) => pushWithProject('/projectManage/constructionData', row),
-<<<<<<< HEAD
     view: (row) => pushWithProject('/cesium', row),
         track: (row) => pushWithProject('/projectManage/calculationTracking', row),
-=======
-    view: openDataOverview,
-    track: (row) => console.log('计算追踪', row),
->>>>>>> 24eb5def1cb17b7d7a4dc0eedab711a74e5bd1b7
     delete: removeProject,
   }
 

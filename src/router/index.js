@@ -63,18 +63,17 @@ const routes = [
         component: () => import('@/pages/project/constructionData/index.vue')
       },
       {
-<<<<<<< HEAD
         path: '/projectManage/calculationTracking', 
         name: 'calculationTracking',
         component: () => import('@/pages/project/calculationTracking/index.vue'),
         meta: {
           title: '计算追踪'
         }
-=======
+      },
+      {
         path: '/cesium',
         name: 'cesium',
         component: () => import('@/pages/cesium/index.vue')
->>>>>>> 24eb5def1cb17b7d7a4dc0eedab711a74e5bd1b7
       }
     ]
   },
