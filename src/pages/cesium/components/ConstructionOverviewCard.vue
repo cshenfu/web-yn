@@ -125,7 +125,7 @@ function formatDecimal(value, digits = 2) {
   gap: 2px;
   width: 98px;
   flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.46);
+  background: rgba(255, 255, 255, 0.28);
   border-radius: 6px 0 0 6px;
 }
 
@@ -152,7 +152,7 @@ function formatDecimal(value, digits = 2) {
   flex: 1;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  border: 1px solid var(--asp-head-divider, rgba(0, 82, 217, 0.16));
   border-left: none;
   border-radius: 0 6px 6px 0;
 }

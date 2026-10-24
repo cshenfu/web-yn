@@ -22,12 +22,15 @@ export const ANALYSIS_AXIS_LABEL = {
   fontFamily: ANALYSIS_FONT,
 }
 
+/** 面板标题下全长分隔线，与 AnalysisStatPanel `--asp-head-divider` 一致。 */
+export const ANALYSIS_HEAD_DIVIDER = 'rgba(0, 82, 217, 0.16)'
+
 export const ANALYSIS_AXIS_LINE = {
-  lineStyle: { color: '#E6E7E8' },
+  lineStyle: { color: ANALYSIS_HEAD_DIVIDER },
 }
 
 export const ANALYSIS_SPLIT_LINE = {
-  lineStyle: { color: '#E6E7E8', type: 'dashed' },
+  lineStyle: { color: ANALYSIS_HEAD_DIVIDER, type: 'dashed' },
 }
 
 export const ANALYSIS_LEGEND_TEXT = {

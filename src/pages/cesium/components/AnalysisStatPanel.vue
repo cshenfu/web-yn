@@ -1,5 +1,6 @@
 <script setup>
 import panelMarkIcon from './icons/analysis-panel-mark.svg'
+import { ANALYSIS_HEAD_DIVIDER } from './analysisChartTheme'
 
 /**
  * 数据总览分析统计窗体。
@@ -8,10 +9,12 @@ import panelMarkIcon from './icons/analysis-panel-mark.svg'
 defineProps({
   title: { type: String, default: '' },
 })
+
+const panelDividerStyle = { '--asp-head-divider': ANALYSIS_HEAD_DIVIDER }
 </script>
 
 <template>
-  <section class="analysis-panel">
+  <section class="analysis-panel" :style="panelDividerStyle">
     <header class="analysis-panel__head">
       <img class="analysis-panel__mark" :src="panelMarkIcon" alt="" />
       <h3 class="analysis-panel__title">{{ title }}</h3>
@@ -88,7 +91,7 @@ defineProps({
   right: 0;
   bottom: 0;
   height: 1px;
-  background: rgba(0, 82, 217, 0.16);
+  background: var(--asp-head-divider);
 }
 
 .analysis-panel__mark {

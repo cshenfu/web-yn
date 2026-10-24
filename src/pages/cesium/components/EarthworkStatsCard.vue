@@ -334,7 +334,7 @@ onUnmounted(() => {
 .summary-divider {
   width: 1px;
   height: 36px;
-  background: rgba(0, 82, 217, 0.16);
+  background: var(--asp-head-divider, rgba(0, 82, 217, 0.16));
   flex-shrink: 0;
 }
 
