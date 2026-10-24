@@ -208,3 +208,9 @@ export async function parseFileTitle(data) {
   return await publicService2.post(`/admin-api/det/big/file/parseFileTitle`,fd);
 }
 
+
+
+// 计算追踪
+export async function getTaskData(data) {
+  return await publicService2.post(`/admin-api/det/task/page`,data);
+}

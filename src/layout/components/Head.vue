@@ -111,7 +111,10 @@ const activeMenu = computed(() => {
   ]
   if (props.activeKey) return props.activeKey
   if (route.query.from === '/projectOverview') return '/projectOverview'
-  if (projectManageRoutes.includes(route.path)) return '/projectManage'
+   // 👇 核心修改：只要路径是以 /projectManage 开头（包括详细页、计算追踪、设计数据等），统统高亮项目管理
+  if (route.path.startsWith('/projectManage')) {
+    return '/projectManage'
+  }
   return route.path
 })
 

@@ -66,6 +66,14 @@ const routes = [
         path: '/projectManage/constructionData',
         name: 'constructionData',
         component: () => import('@/pages/project/constructionData/index.vue')
+      },
+      {
+        path: '/projectManage/calculationTracking', 
+        name: 'calculationTracking',
+        component: () => import('@/pages/project/calculationTracking/index.vue'),
+        meta: {
+          title: '计算追踪'
+        }
       }
     ]
   },
