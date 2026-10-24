@@ -103,17 +103,32 @@ onMounted(() => {
 <template>
   <div class="data-overview">
     <div class="top-bar">
-      <div class="main-tabs">
-        <button type="button" class="tab-btn" @click="goBack">返回</button>
+      <div class="top-bar-left">
+        <button type="button" class="back-btn" @click="goBack">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          <span>返回</span>
+        </button>
+      </div>
+      <div class="main-tabs" role="tablist">
         <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'progress'"
           :class="['tab-btn', activeTab === 'progress' ? 'tab-btn--active' : '']"
           @click="activeTab = 'progress'"
         >施工进度</button>
         <button
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === 'summary'"
           :class="['tab-btn', activeTab === 'summary' ? 'tab-btn--active' : '']"
           @click="activeTab = 'summary'"
         >数据概要</button>
       </div>
+      <div class="top-bar-right"></div>
     </div>
 
     <div v-if="overviewLoading" class="hud-loading">
@@ -204,8 +219,9 @@ onMounted(() => {
 
 <style scoped>
 .data-overview {
-  --overview-side: clamp(16px, 4.8vw, 93px);
-  --overview-band: 44px;
+  --overview-band: 64px;
+  --top-bar-offset: 12px;
+  --top-bar-height: 36px;
   --hud-left: 16px;
   position: absolute;
   inset: 0;
@@ -214,22 +230,55 @@ onMounted(() => {
 
 .top-bar {
   position: fixed;
-  top: calc(var(--vis-header-height, 56px) + 6px);
+  top: calc(var(--vis-header-height, 56px) + var(--top-bar-offset));
   left: 0;
   right: 0;
   z-index: 600;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  padding: 0 var(--overview-side) 0 var(--hud-left);
+  height: var(--top-bar-height);
+  padding: 0 var(--hud-left);
+  box-sizing: border-box;
   pointer-events: none;
+}
+
+.top-bar-left {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  background: rgba(20, 40, 75, 0.35);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 4px 12px rgba(10, 30, 70, 0.18);
+  transition: background 0.15s, border-color 0.15s;
+  pointer-events: auto;
+}
+
+.back-btn:hover {
+  background: rgba(38, 111, 255, 0.55);
+  border-color: rgba(255, 255, 255, 0.8);
 }
 
 .main-tabs {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   box-sizing: border-box;
-  height: 32px;
+  height: var(--top-bar-height);
   padding: 3px;
   border-radius: 18px;
   background: linear-gradient(
@@ -250,13 +299,14 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 26px;
-  padding: 0 14px;
+  min-width: 104px;
+  height: 28px;
+  padding: 0 16px;
   border: none;
   border-radius: 14px;
   background: transparent;
   color: #3A4553;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1;
   cursor: pointer;
   flex-shrink: 0;
@@ -313,7 +363,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 0 var(--overview-side) var(--overview-band);
+  padding: 0 var(--hud-left) var(--hud-left);
   box-sizing: border-box;
   pointer-events: none;
   z-index: 500;
@@ -340,8 +390,8 @@ onMounted(() => {
 
 .layer-panel-slot {
   position: fixed;
-  top: calc(var(--vis-header-height, 56px) + var(--overview-band) + 10px);
-  bottom: 16px;
+  top: calc(var(--vis-header-height, 56px) + var(--overview-band));
+  bottom: var(--hud-left);
   left: var(--hud-left);
   z-index: 560;
   display: flex;
@@ -356,8 +406,8 @@ onMounted(() => {
 
 .progress-table-wrap {
   position: fixed;
-  top: calc(var(--vis-header-height, 72px) + 16px);
-  right: 16px;
+  top: calc(var(--vis-header-height, 56px) + var(--overview-band));
+  right: var(--hud-left);
   z-index: 560;
   box-sizing: border-box;
   width: 394px;
