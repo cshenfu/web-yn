@@ -72,7 +72,7 @@ export function getItemAnchor(item) {
 }
 
 /**
- * 设计数据的颜色：场区用青色，其余用品牌蓝。
+ * 设计数据的颜色：场区用青色，其余用洋红。
  *
  * @param {object} item - LayerItem
  * @returns {object} Cesium.Color

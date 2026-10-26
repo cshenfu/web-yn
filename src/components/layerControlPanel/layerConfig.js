@@ -6,8 +6,8 @@
 /** 施工状态：0 未开工、1 施工中、2 已完成（construction-data 的 constructionStatus） */
 export const STATUS_DEFS = {
   pending: { label: '未开工', color: '#A9B1BD', textColor: '#4A5563' },
-  doing: { label: '施工中', color: '#5680FF', textColor: '#5680FF' },
-  done: { label: '已完成', color: '#3FD1B9', textColor: '#16BB87' },
+  doing: { label: '施工中', color: '#FFBE0D', textColor: '#FFBE0D' },
+  done: { label: '已完成', color: '#2FFC00', textColor: '#2FFC00' },
 }
 
 export const STATUS_KEYS = ['pending', 'doing', 'done']
@@ -30,9 +30,9 @@ export const SOURCE_DEFS = [
   { key: 'build', label: '施工数据', defaultOpacity: 0.9 },
 ]
 
-/** 设计数据样式：统一品牌蓝，线为虚线，面为浅色填充 */
+/** 设计数据样式：洋红标识色，线为虚线，面为浅色填充 */
 export const DESIGN_STYLE = {
-  color: '#4F7BFF',
+  color: '#F770FF',
   lineWidth: 3,
   dashLength: 14,
   outlineWidth: 2,

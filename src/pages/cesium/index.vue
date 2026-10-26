@@ -477,8 +477,8 @@ onMounted(() => {
 }
 
 .legend-mark--pending { background: #c4c4c4; }
-.legend-mark--doing { background: #5680ff; }
-.legend-mark--done { background: #3fd1b9; }
+.legend-mark--doing { background: #FFBE0D; }
+.legend-mark--done { background: #2FFC00; }
 
 .progress-table {
   width: 100%;
@@ -529,8 +529,8 @@ onMounted(() => {
 
 .progress-table td.pct { font-weight: 600; }
 .progress-table td.pct--pending { color: #6b727a; }
-.progress-table td.pct--doing { color: #5680ff; }
-.progress-table td.pct--done { color: #3fd1b9; }
+.progress-table td.pct--doing { color: #FFBE0D; }
+.progress-table td.pct--done { color: #2FFC00; }
 
 .fade-enter-active,
 .fade-leave-active { transition: opacity 0.2s; }

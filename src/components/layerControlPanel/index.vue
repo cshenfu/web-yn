@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, toRef, watch } from 'vue'
 import LayerFeatureCard from './LayerFeatureCard.vue'
-import { SOURCE_DEFS, STATUS_DEFS, STATUS_KEYS } from './layerConfig'
+import { DESIGN_STYLE, SOURCE_DEFS, STATUS_DEFS, STATUS_KEYS } from './layerConfig'
 import { useLayerControl } from './useLayerControl'
 
 defineOptions({ name: 'LayerControlPanel' })
@@ -60,13 +60,13 @@ const {
 const isEmpty = computed(() => !loading.value && !groups.value.length)
 
 /**
- * 要素状态色；场区等无状态要素用品牌蓝。
+ * 要素状态色；场区等无状态要素用设计数据色。
  *
  * @param {object} item - LayerItem
  * @returns {string} CSS 颜色
  */
 function itemColor(item) {
-  return item.status ? STATUS_DEFS[item.status].color : '#4F7BFF'
+  return item.status ? STATUS_DEFS[item.status].color : DESIGN_STYLE.color
 }
 
 /**
@@ -185,12 +185,13 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
           <svg class="source-swatch" viewBox="0 0 100 14" preserveAspectRatio="none">
             <defs>
               <linearGradient id="lp-build-grad" x1="0" x2="1">
-                <stop offset="0" stop-color="#3FD1B9" /><stop offset=".55" stop-color="#5680FF" />
-                <stop offset="1" stop-color="#A9B1BD" />
+                <stop offset="0" :stop-color="STATUS_DEFS.done.color" />
+                <stop offset=".55" :stop-color="STATUS_DEFS.doing.color" />
+                <stop offset="1" :stop-color="STATUS_DEFS.pending.color" />
               </linearGradient>
             </defs>
             <path v-if="def.key === 'design'" d="M2 10 Q 25 2 50 7 T 98 4" fill="none"
-              stroke="#4F7BFF" stroke-width="2" stroke-dasharray="6 4" />
+              :stroke="DESIGN_STYLE.color" stroke-width="2" stroke-dasharray="6 4" />
             <path v-else d="M2 10 Q 25 2 50 7 T 98 4" fill="none" stroke="url(#lp-build-grad)"
               stroke-width="4" stroke-linecap="round" />
           </svg>
@@ -319,12 +320,12 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
         </div>
         <div class="source-legend">
           <span>
-            <svg width="22" height="6"><path d="M1 3h20" stroke="#4F7BFF" stroke-width="2"
+            <svg width="22" height="6"><path d="M1 3h20" :stroke="DESIGN_STYLE.color" stroke-width="2"
               stroke-dasharray="4 3" /></svg>设计数据
           </span>
           <span>
-            <svg width="22" height="6"><path d="M2 3h18" stroke="#5680FF" stroke-width="4"
-              stroke-linecap="round" /></svg>施工数据
+            <svg width="22" height="6"><path d="M2 3h18" :stroke="STATUS_DEFS.doing.color"
+              stroke-width="4" stroke-linecap="round" /></svg>施工数据
           </span>
         </div>
       </footer>
