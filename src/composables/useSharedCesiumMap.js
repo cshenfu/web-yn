@@ -57,6 +57,7 @@ export function provideSharedCesiumMap() {
   const fanClickHandler = ref(null)
   const mapFacilities = ref([])
   const facilityClickHandler = ref(null)
+  const mapBlankClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
 
   /**
@@ -119,6 +120,15 @@ export function provideSharedCesiumMap() {
    */
   function onProjectFacilityClick(payload) {
     facilityClickHandler.value?.(payload)
+  }
+
+  /**
+   * 转发地图空白处左键点击，供当前面板关闭气泡窗。
+   *
+   * @returns {void}
+   */
+  function onMapBlankClick() {
+    mapBlankClickHandler.value?.()
   }
 
   /**
@@ -249,11 +259,13 @@ export function provideSharedCesiumMap() {
     fanClickHandler,
     mapFacilities,
     facilityClickHandler,
+    mapBlankClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
     onRoadCenterLineClick,
     onProjectFanClick,
     onProjectFacilityClick,
+    onMapBlankClick,
     setMapFacilities,
     clearMapFacilities,
     focusFacility,

@@ -89,6 +89,7 @@ const emit = defineEmits([
   'road-center-line-click',
   'project-fan-click',
   'project-facility-click',
+  'map-blank-click',
   'marker-click',
 ])
 
@@ -264,7 +265,7 @@ const handlePickedEntity = (instance, entity, position) => {
 }
 
 /**
- * 注册左键点击拾取。
+ * 注册左键点击拾取；未命中可点击要素时发出空白点击。
  *
  * @param {object} instance Viewer
  * @returns {void}
@@ -273,7 +274,10 @@ const setupClickHandler = (instance) => {
   eventHandler = new Cesium.ScreenSpaceEventHandler(instance.scene.canvas)
   eventHandler.setInputAction((movement) => {
     const entity = pickClickableEntity(instance, movement.position)
-    if (!entity) return
+    if (!entity) {
+      emit('map-blank-click')
+      return
+    }
     handlePickedEntity(instance, entity, movement.position)
     instance.scene.requestRender()
   }, Cesium.ScreenSpaceEventType.LEFT_CLICK)

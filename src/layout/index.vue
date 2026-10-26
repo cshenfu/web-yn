@@ -30,6 +30,7 @@
         @road-center-line-click="onRoadCenterLineClick"
         @project-fan-click="onProjectFanClick"
         @project-facility-click="onProjectFacilityClick"
+        @map-blank-click="onMapBlankClick"
       />
       <div
         ref="overlayRef"
@@ -97,6 +98,7 @@ const {
   onRoadCenterLineClick,
   onProjectFanClick,
   onProjectFacilityClick,
+  onMapBlankClick,
   resizeMapViewSoon,
   setMapSafeLeftSync,
 } = provideSharedCesiumMap()

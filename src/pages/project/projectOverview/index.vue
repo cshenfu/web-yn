@@ -61,6 +61,7 @@ const {
   roadLineClickHandler,
   fanClickHandler,
   facilityClickHandler,
+  mapBlankClickHandler,
   focusProject,
   resizeMapViewSoon,
   setMapRoadCenterLines,
@@ -354,6 +355,16 @@ const handleFacilityClick = (payload) => {
 }
 
 /**
+ * 左键点地图空白处：关闭当前项目或施工要素气泡窗。
+ *
+ * @returns {void}
+ */
+const handleMapBlankClick = () => {
+  popupProjectId.value = null
+  closeTaskPopup()
+}
+
+/**
  * 展开或收起左侧面板。
  *
  * @returns {void}
@@ -389,6 +400,7 @@ function releaseOverviewMapBindings() {
   roadLineClickHandler.value = null
   fanClickHandler.value = null
   facilityClickHandler.value = null
+  mapBlankClickHandler.value = null
   closeTaskPopup()
   if (preserveMapOnLeave) {
     markerClickHandler.value = null
@@ -433,6 +445,7 @@ onActivated(() => {
   roadLineClickHandler.value = handleRoadLineClick
   fanClickHandler.value = handleFanClick
   facilityClickHandler.value = handleFacilityClick
+  mapBlankClickHandler.value = handleMapBlankClick
   if (isFirstActivate.value) {
     isFirstActivate.value = false
     resizeMapViewSoon()
