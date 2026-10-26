@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, ref, toRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import LayerFeatureCard from './LayerFeatureCard.vue'
 import {
   DESIGN_STYLE,
@@ -7,6 +8,8 @@ import {
   SOURCE_DEFS,
   STATUS_DEFS,
   STATUS_KEYS,
+  buildLayerCompareQuery,
+  canOpenLayerCompare,
 } from './layerConfig'
 import { useLayerControl } from './useLayerControl'
 
@@ -39,6 +42,8 @@ const GROUP_ICONS = {
 
 const collapsed = ref(false)
 const treeRef = ref(null)
+const route = useRoute()
+const router = useRouter()
 
 const {
   loading,
@@ -50,6 +55,7 @@ const {
   keyword,
   selectedId,
   selectedItem,
+  project,
   visibleGroupCount,
   card,
   select,
@@ -109,6 +115,24 @@ function itemTitle(item) {
 function onItemClick(item) {
   if (selectedId.value === item.id) select(null)
   else select(item.id, { fly: true })
+}
+
+/**
+ * 从图层气泡跳转对应模块的点云指标对比页。
+ *
+ * @param {object} item - LayerItem
+ * @returns {void}
+ */
+function openCompare(item) {
+  if (!canOpenLayerCompare(item)) return
+  router.push({
+    path: '/potree',
+    query: buildLayerCompareQuery(item, project.value, {
+      projectId: props.projectId,
+      projectName: route.query.projectName,
+      from: route.query.from,
+    }),
+  })
 }
 
 /**
@@ -348,6 +372,7 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
     :visible="card.visible && active"
     :x="card.x"
     :y="card.y"
+    @compare="openCompare"
   />
 </template>
 

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { GROUP_DEFS, STATUS_DEFS } from './layerConfig'
+import { GROUP_DEFS, STATUS_DEFS, canOpenLayerCompare } from './layerConfig'
 
 defineOptions({ name: 'LayerFeatureCard' })
 
@@ -12,6 +12,10 @@ const props = defineProps({
   x: { type: Number, default: 0 },
   y: { type: Number, default: 0 },
 })
+
+const emit = defineEmits(['compare'])
+
+const canCompare = computed(() => canOpenLayerCompare(props.item))
 
 const GROUP_LABELS = Object.fromEntries(GROUP_DEFS.map((def) => [def.key, def.label]))
 
@@ -62,6 +66,15 @@ function buildRows(item) {
   if (item.groupKey === 'road') rowsOut.push(...buildRoadRows(item))
   return rowsOut
 }
+
+/**
+ * 点击查看指标对比，跳转对应点云页。
+ *
+ * @returns {void}
+ */
+function handleCompare() {
+  emit('compare', props.item)
+}
 </script>
 
 <template>
@@ -82,6 +95,11 @@ function buildRows(item) {
     <div v-for="row in rows" :key="row.label" class="fc-row">
       <span>{{ row.label }}</span>
       <span class="fc-val">{{ row.value }}</span>
+    </div>
+    <div v-if="canCompare" class="fc-actions">
+      <button type="button" class="fc-compare" @click.stop="handleCompare">
+        查看指标对比
+      </button>
     </div>
   </div>
 </template>
@@ -168,5 +186,38 @@ function buildRows(item) {
 .fc-val {
   color: #081422;
   font-variant-numeric: tabular-nums;
+}
+
+.fc-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.fc-compare {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(70, 140, 230, 0.4);
+  border-radius: 8px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(186, 216, 255, 0.92) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 6px rgba(18, 70, 150, 0.16);
+  color: #1169F5;
+  font: 500 12px/1 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.fc-compare:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(170, 206, 252, 0.98) 100%
+  );
+  color: #0d5de0;
 }
 </style>

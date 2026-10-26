@@ -37,6 +37,50 @@ export const GROUP_DEFS = [
 /** construction-data 的 dataType → 分组 key */
 export const DATA_TYPE_GROUP = { 1: 'road', 2: 'turbine', 3: 'hoist', 4: 'substation' }
 
+/** 要素分组 → 点云页 pageType；道路走默认道路模块，不传 pageType */
+export const COMPARE_PAGE_TYPES = {
+  turbine: 'foundation',
+  hoist: 'lifting',
+  substation: 'booster',
+}
+
+/**
+ * 是否可从图层气泡跳转指标对比。场区范围没有对应点云页。
+ *
+ * @param {object|null|undefined} item - LayerItem
+ * @returns {boolean} 道路 / 风机 / 吊装平台 / 升压站为 true
+ */
+export function canOpenLayerCompare(item) {
+  return Boolean(item && (item.groupKey === 'road' || COMPARE_PAGE_TYPES[item.groupKey]))
+}
+
+/**
+ * 组装图层气泡「查看指标对比」跳转点云页的 query。
+ *
+ * @param {object} item - LayerItem
+ * @param {{id?: *, projectName?: string}|null|undefined} project - 项目详情
+ * @param {{from?: *, projectId?: *, projectName?: string}} [extra] - 路由上回退的项目参数
+ * @returns {object} 路由 query
+ */
+export function buildLayerCompareQuery(item, project, extra = {}) {
+  const query = {}
+  const projectId = project?.id ?? extra.projectId
+  const projectName = project?.projectName ?? extra.projectName
+  if (projectId != null && projectId !== '') query.projectId = projectId
+  if (projectName) query.projectName = projectName
+  if (extra.from) query.from = extra.from
+
+  const pageType = COMPARE_PAGE_TYPES[item.groupKey]
+  if (pageType) {
+    query.pageType = pageType
+    query.targetName = item.name
+    return query
+  }
+  query.roadName = item.name
+  if (item.roadType != null && item.roadType !== '') query.roadType = item.roadType
+  return query
+}
+
 /** 数据源 */
 export const SOURCE_DEFS = [
   { key: 'design', label: '设计数据', defaultOpacity: 1 },

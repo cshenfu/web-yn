@@ -382,6 +382,7 @@ export function useLayerControl({ projectId, active, map }) {
     keyword,
     selectedId,
     selectedItem,
+    project,
     visibleGroupCount,
     card,
     select,
