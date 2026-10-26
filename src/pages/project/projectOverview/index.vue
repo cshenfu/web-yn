@@ -188,16 +188,17 @@ const syncOverviewMapFeatures = async () => {
 }
 
 /**
- * 同步选中项：保留仍在列表中的选中，否则选第一条。
+ * 同步选中项：若当前有选中且仍在列表中则保留，否则清空（不默认选中第一项）。
  *
  * @param {Array<object>} list - 当前页项目列表
  * @returns {void}
  */
 const syncSelectedProject = (list) => {
+  if (selectedId.value == null) return
   const existed = list.find(
     (item) => String(item.id) === String(selectedId.value)
   )
-  selectedId.value = existed?.id ?? list[0]?.id ?? null
+  selectedId.value = existed?.id ?? null
 }
 
 /**
