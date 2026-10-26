@@ -365,7 +365,8 @@ const handleFileChange = async (e) => {
     }
   }
 
-  const isFinished = statusName === '完工'
+  // 状态名称包含“完工”即视为完工
+  const isFinished = statusName.includes('完工')
 
   if (isFinished) {
     const actualNames = files.map(f => f.name)
