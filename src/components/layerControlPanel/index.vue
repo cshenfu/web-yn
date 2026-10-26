@@ -23,6 +23,8 @@ const props = defineProps({
   map: { type: Object, required: true },
   /** 是否在标题栏显示「进度汇总」开关，开关状态通过 v-model:summary-open 双向绑定 */
   summaryToggle: { type: Boolean, default: false },
+  /** 是否显示面板；为 false 时只在地图上绘制图层与要素信息卡 */
+  showPanel: { type: Boolean, default: true },
 })
 
 const summaryOpen = defineModel('summaryOpen', { type: Boolean, default: false })
@@ -134,7 +136,7 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
 </script>
 
 <template>
-  <aside :class="['layer-panel', { 'is-collapsed': collapsed }]">
+  <aside v-if="showPanel" :class="['layer-panel', { 'is-collapsed': collapsed }]">
     <header class="lp-head">
       <div class="lp-head-icon">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"

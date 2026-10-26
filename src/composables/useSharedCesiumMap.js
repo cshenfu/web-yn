@@ -53,10 +53,6 @@ export function provideSharedCesiumMap() {
   const mapRoadCenterLines = ref([])
   const mapSelectedId = ref(null)
   const markerClickHandler = ref(null)
-  const roadLineClickHandler = ref(null)
-  const fanClickHandler = ref(null)
-  const mapFacilities = ref([])
-  const facilityClickHandler = ref(null)
   const mapBlankClickHandler = ref(null)
   const mapSafeLeftSync = ref(null)
 
@@ -90,74 +86,12 @@ export function provideSharedCesiumMap() {
   }
 
   /**
-   * 转发地图道路中心线点击。
-   *
-   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
-   *   点击的折线数据及点击处经纬度
-   * @returns {void}
-   */
-  function onRoadCenterLineClick(payload) {
-    roadLineClickHandler.value?.(payload)
-  }
-
-  /**
-   * 转发地图风机图标点击。
-   *
-   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
-   *   风机点位（含 name、projectId、projectName）及其经纬度
-   * @returns {void}
-   */
-  function onProjectFanClick(payload) {
-    fanClickHandler.value?.(payload)
-  }
-
-  /**
-   * 转发地图吊装平台 / 升压站点击。
-   *
-   * @param {{data: object, lngLat: {longitude: number, latitude: number}}} payload
-   *   设施数据（含 kind、name、projectId、projectName）及气泡窗锚点经纬度
-   * @returns {void}
-   */
-  function onProjectFacilityClick(payload) {
-    facilityClickHandler.value?.(payload)
-  }
-
-  /**
    * 转发地图空白处左键点击，供当前面板关闭气泡窗。
    *
    * @returns {void}
    */
   function onMapBlankClick() {
     mapBlankClickHandler.value?.()
-  }
-
-  /**
-   * 设置地图吊装平台 / 升压站数据。
-   *
-   * @param {Array<object>} facilities 设施列表
-   * @returns {void}
-   */
-  function setMapFacilities(facilities) {
-    mapFacilities.value = Array.isArray(facilities) ? facilities : []
-  }
-
-  /**
-   * 清空地图吊装平台 / 升压站。
-   *
-   * @returns {void}
-   */
-  function clearMapFacilities() {
-    mapFacilities.value = []
-  }
-
-  /**
-   * 相机飞到单个吊装平台 / 升压站。
-   *
-   * @param {object} facility 设施数据（含 positions）
-   * @returns {boolean} 已发起飞行时为 true
-   */
-  function focusFacility(facility) {
-    return Boolean(cesiumMapRef.value?.focusFacility(facility))
   }
 
   /**
@@ -255,20 +189,10 @@ export function provideSharedCesiumMap() {
     mapRoadCenterLines,
     mapSelectedId,
     markerClickHandler,
-    roadLineClickHandler,
-    fanClickHandler,
-    mapFacilities,
-    facilityClickHandler,
     mapBlankClickHandler,
     ensureMapMounted,
     onProjectMarkerClick,
-    onRoadCenterLineClick,
-    onProjectFanClick,
-    onProjectFacilityClick,
     onMapBlankClick,
-    setMapFacilities,
-    clearMapFacilities,
-    focusFacility,
     focusProject,
     fitToProjectMarkers,
     setMapRoadCenterLines,

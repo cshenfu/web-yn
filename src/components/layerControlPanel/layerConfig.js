@@ -75,11 +75,3 @@ export const LABEL_MAX_DISTANCE = 12_000
 
 /** 相机距风机超过该距离（米）时隐藏风机 */
 export const FEATURE_MAX_DISTANCE = 300_000
-
-/** 共享地图上项目总览绘制的图层；面板激活时隐藏，避免与本面板图层重复 */
-export const SHARED_OVERVIEW_LAYER_NAMES = [
-  '__project_areas__',
-  '__project_facilities__',
-  '__road_center_lines__',
-  '__project_fans__',
-]

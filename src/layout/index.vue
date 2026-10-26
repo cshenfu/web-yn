@@ -22,14 +22,10 @@
         height="100%"
         :data-list="mapDataList"
         :road-center-lines="mapRoadCenterLines"
-        :facilities="mapFacilities"
         :selected-id="mapSelectedId"
         :show-project-info-window="showProjectInfoWindow"
         :active="showSharedMap"
         @project-marker-click="onProjectMarkerClick"
-        @road-center-line-click="onRoadCenterLineClick"
-        @project-fan-click="onProjectFanClick"
-        @project-facility-click="onProjectFacilityClick"
         @map-blank-click="onMapBlankClick"
       />
       <div
@@ -91,13 +87,9 @@ const {
   mapMounted,
   mapDataList,
   mapRoadCenterLines,
-  mapFacilities,
   mapSelectedId,
   ensureMapMounted,
   onProjectMarkerClick,
-  onRoadCenterLineClick,
-  onProjectFanClick,
-  onProjectFacilityClick,
   onMapBlankClick,
   resizeMapViewSoon,
   setMapSafeLeftSync,

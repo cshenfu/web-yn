@@ -1,6 +1,6 @@
 /**
  * 图层控制面板的 Cesium 渲染：把要素模型画成设计 / 施工 / 名称 / 高亮四个 DataSource，
- * 并提供显隐、透明度、拾取、锚点换算与共享图层隐藏等操作。
+ * 并提供显隐、透明度、拾取与锚点换算等操作。
  */
 import * as Cesium from 'cesium'
 import {
@@ -11,7 +11,6 @@ import {
   FEATURE_MAX_DISTANCE,
   HIGHLIGHT_STYLE,
   LABEL_MAX_DISTANCE,
-  SHARED_OVERVIEW_LAYER_NAMES,
   STATUS_DEFS,
 } from './layerConfig'
 
@@ -337,7 +336,6 @@ export class LayerScene {
     this.opacity = { design: 1, build: 1 }
     this.sourceFlags = { design: true, build: true }
     this.visiblePredicate = () => true
-    this.sharedShowBackup = null
     this.clickHandler = null
     this.removePostRender = null
   }
@@ -555,6 +553,7 @@ export class LayerScene {
 
   /**
    * 注册左键点击；回调收到命中的要素 ID（未命中为 null）。
+   * 点到项目中心点时不拾取图层要素，把点击交给项目气泡窗。
    *
    * @param {(itemId: string|null) => void} handler - 点击回调
    * @returns {void}
@@ -564,7 +563,9 @@ export class LayerScene {
     this.clickHandler = new Cesium.ScreenSpaceEventHandler(this.viewer.scene.canvas)
     this.clickHandler.setInputAction((movement) => {
       if (!this.sources.highlight.show) return
-      handler(this.pickItemId(movement.position))
+      const picked = this.viewer.scene.drillPick(movement.position)
+      const hitMarker = picked.some((item) => item?.id?._layerType === 'projectMarker')
+      handler(hitMarker ? null : this.pickItemId(movement.position))
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
   }
 
@@ -580,29 +581,7 @@ export class LayerScene {
   }
 
   /**
-   * 隐藏或恢复共享地图上项目总览绘制的图层。
-   *
-   * @param {boolean} hidden - true 隐藏，false 恢复原显隐
-   * @returns {void}
-   */
-  setSharedLayersHidden(hidden) {
-    if (hidden && !this.sharedShowBackup) {
-      this.sharedShowBackup = new Map()
-      SHARED_OVERVIEW_LAYER_NAMES.forEach((name) => {
-        this.viewer.dataSources.getByName(name).forEach((ds) => {
-          this.sharedShowBackup.set(ds, ds.show)
-          ds.show = false
-        })
-      })
-    } else if (!hidden && this.sharedShowBackup) {
-      this.sharedShowBackup.forEach((show, ds) => { ds.show = show })
-      this.sharedShowBackup = null
-    }
-    this.requestRender()
-  }
-
-  /**
-   * 销毁：解绑事件、移除数据源并恢复共享图层。
+   * 销毁：解绑事件并移除数据源。
    *
    * @returns {void}
    */
@@ -612,7 +591,6 @@ export class LayerScene {
     this.removePostRender?.()
     this.removePostRender = null
     if (this.viewer.isDestroyed()) return
-    this.setSharedLayersHidden(false)
     Object.values(this.sources).forEach((ds) => this.viewer.dataSources.remove(ds, true))
     this.requestRender()
   }

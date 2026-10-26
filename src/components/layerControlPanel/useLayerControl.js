@@ -155,7 +155,6 @@ export function useLayerControl({ projectId, active, map }) {
     if (!scene) return
     const isActive = Boolean(active.value)
     scene.setSourceFlags({ design: sources.design.on, build: sources.build.on }, isActive)
-    scene.setSharedLayersHidden(isActive)
     if (!isActive) card.visible = false
   }
 
