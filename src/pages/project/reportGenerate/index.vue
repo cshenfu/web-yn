@@ -2,12 +2,10 @@
   <div class="report-generate-page">
     <div class="report-card">
       <ReportFilterBar
-        v-model:use-default-price-library="useDefaultPriceLibrary"
         :search-params="searchParams"
         :manager-options="managerOptions"
         :area-code-options="areaCodeOptions"
         @search="handleSearch"
-        @update:use-default-price-library="handleSearch"
       />
 
       <ReportTable
@@ -54,7 +52,6 @@ const loading = ref(false)
 const reportList = ref([])
 const managerOptions = ref([])
 const areaCodeOptions = ref([])
-const useDefaultPriceLibrary = ref(true)
 const priceDialogVisible = ref(false)
 const currentPriceRow = ref(null)
 
@@ -86,7 +83,6 @@ const buildReportQuery = () => {
     province,
     city,
     district,
-    useDefaultPriceLibrary: useDefaultPriceLibrary.value,
   }
   return Object.fromEntries(
     Object.entries(query).filter(([, value]) => value !== undefined && value !== '')
