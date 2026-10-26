@@ -1082,12 +1082,42 @@ defineExpose({ isDirty, save, reset, isUploading })
 
 .width-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
 }
 
 .width-row :deep(.el-form-item) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   margin-bottom: 18px;
+}
+
+.width-row :deep(.el-form-item__label) {
+  width: auto !important;
+  height: auto;
+  line-height: 22px;
+  justify-content: flex-start;
+  padding: 0 0 6px;
+}
+
+.width-row :deep(.el-form-item__content) {
+  margin-left: 0 !important;
+  width: 100%;
+}
+
+.width-row :deep(.el-input),
+.width-row :deep(.el-input-group) {
+  width: 100%;
+}
+
+.width-row :deep(.el-input__wrapper) {
+  flex: 1;
+  min-width: 72px;
+}
+
+.width-row :deep(.el-input-group__append) {
+  padding: 0 12px;
 }
 
 .process-section {
