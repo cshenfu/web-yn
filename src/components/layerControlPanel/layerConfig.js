@@ -2,6 +2,9 @@
  * 图层控制面板的分组、施工状态、数据源与地图样式定义。
  * 面板 UI 与 Cesium 渲染共用，颜色与系统分析面板保持一致。
  */
+import fanStatusDoingUrl from '@/assets/img/mapIcon/fan-status-doing.png'
+import fanStatusDoneUrl from '@/assets/img/mapIcon/fan-status-done.png'
+import fanStatusPendingUrl from '@/assets/img/mapIcon/fan-status-pending.png'
 
 /** 施工状态：0 未开工、1 施工中、2 已完成（construction-data 的 constructionStatus） */
 export const STATUS_DEFS = {
@@ -9,6 +12,16 @@ export const STATUS_DEFS = {
   doing: { label: '施工中', color: '#FFBE0D', textColor: '#FFBE0D' },
   done: { label: '已完成', color: '#2FFC00', textColor: '#2FFC00' },
 }
+
+/** 风机施工状态图标：蓝=未开工、黄=施工中、绿=已完成 */
+export const FAN_STATUS_ICONS = {
+  pending: fanStatusPendingUrl,
+  doing: fanStatusDoingUrl,
+  done: fanStatusDoneUrl,
+}
+
+/** 地图上风机状态图标的像素尺寸（宽高比对齐原图 124×214） */
+export const FAN_STATUS_ICON_SIZE = { width: 32, height: 55 }
 
 export const STATUS_KEYS = ['pending', 'doing', 'done']
 
@@ -47,9 +60,6 @@ export const BUILD_STYLE = {
   lineWidth: 6,
   outlineWidth: 3,
   fillAlpha: 0.42,
-  pointSize: 13,
-  pointOutlineColor: '#FFFFFF',
-  pointOutlineWidth: 2,
 }
 
 /** 选中高亮样式 */
@@ -58,7 +68,6 @@ export const HIGHLIGHT_STYLE = {
   glowColor: '#7FB2FF',
   lineWidth: 14,
   glowPower: 0.25,
-  pointSize: 26,
 }
 
 /** 相机距要素小于该距离（米）时显示名称 */

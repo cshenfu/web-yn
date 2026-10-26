@@ -3,10 +3,11 @@
  * 并提供显隐、透明度、拾取、锚点换算与共享图层隐藏等操作。
  */
 import * as Cesium from 'cesium'
-import fanIconUrl from '@/assets/img/mapIcon/fengji.png'
 import {
   BUILD_STYLE,
   DESIGN_STYLE,
+  FAN_STATUS_ICONS,
+  FAN_STATUS_ICON_SIZE,
   FEATURE_MAX_DISTANCE,
   HIGHLIGHT_STYLE,
   LABEL_MAX_DISTANCE,
@@ -162,14 +163,7 @@ function designFillAlpha(item) {
 function buildDesignEntity(item, geometry) {
   const color = designColor(item)
   const cartesians = toCartesians(geometry.positions)
-  if (geometry.type === 'point') {
-    return {
-      options: { position: cartesians[0], billboard: fanBillboard() },
-      paint: (entity, opacity) => {
-        entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
-      },
-    }
-  }
+  if (geometry.type === 'point') return buildFanStatusEntity(item, cartesians[0])
   const isPolygon = geometry.type === 'polygon'
   const lineWidth = isPolygon ? DESIGN_STYLE.outlineWidth : DESIGN_STYLE.lineWidth
   const options = {
@@ -192,15 +186,18 @@ function buildDesignEntity(item, geometry) {
 }
 
 /**
- * 风机设计图标。
+ * 按施工状态取风机图标。
  *
+ * @param {string|null|undefined} status - pending / doing / done
  * @returns {object} billboard 配置
  */
-function fanBillboard() {
+function fanStatusBillboard(status) {
+  const image = FAN_STATUS_ICONS[status] || FAN_STATUS_ICONS.pending
+  const { width, height } = FAN_STATUS_ICON_SIZE
   return {
-    image: fanIconUrl,
-    width: 20,
-    height: 22,
+    image,
+    width,
+    height,
     verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
     disableDepthTestDistance: Number.POSITIVE_INFINITY,
     scaleByDistance: new Cesium.NearFarScalar(1_000, 1.4, FEATURE_MAX_DISTANCE, 0.8),
@@ -209,7 +206,48 @@ function fanBillboard() {
 }
 
 /**
- * 构建施工几何实体：点为状态色圆点，线为状态色实线，面为状态色填充 + 实线边。
+ * 风机名称标签，锚在图标底部下方。
+ *
+ * @param {string} name - 风机编号
+ * @returns {object} label 配置
+ */
+function fanNameLabel(name) {
+  return {
+    text: name,
+    font: '12px "PingFang SC", "Microsoft YaHei", sans-serif',
+    fillColor: Cesium.Color.WHITE,
+    outlineColor: Cesium.Color.fromCssColorString('#0B1E3A'),
+    outlineWidth: 3,
+    style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+    verticalOrigin: Cesium.VerticalOrigin.TOP,
+    pixelOffset: new Cesium.Cartesian2(0, 8),
+    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, LABEL_MAX_DISTANCE),
+  }
+}
+
+/**
+ * 风机施工状态图标：黄=施工中、蓝=未开工、绿=已完成。
+ *
+ * @param {object} item - LayerItem
+ * @param {object} position - Cartesian3
+ * @returns {{options: object, paint: Function}} 实体配置与着色函数
+ */
+function buildFanStatusEntity(item, position) {
+  return {
+    options: {
+      position,
+      billboard: fanStatusBillboard(item.status),
+      label: fanNameLabel(item.name),
+    },
+    paint: (entity, opacity) => {
+      entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
+    },
+  }
+}
+
+/**
+ * 构建施工几何实体：风机为状态图标，线为状态色实线，面为状态色填充 + 实线边。
  *
  * @param {object} item - LayerItem
  * @param {object} geometry - 几何
@@ -219,7 +257,7 @@ function fanBillboard() {
 function buildBuildEntity(item, geometry) {
   const color = buildColor(item)
   const cartesians = toCartesians(geometry.positions)
-  if (geometry.type === 'point') return buildStatusPoint(color, cartesians[0])
+  if (geometry.type === 'point') return buildFanStatusEntity(item, cartesians[0])
   const isPolygon = geometry.type === 'polygon'
   const lineWidth = isPolygon ? BUILD_STYLE.outlineWidth : BUILD_STYLE.lineWidth
   const options = {
@@ -242,41 +280,14 @@ function buildBuildEntity(item, geometry) {
 }
 
 /**
- * 风机施工状态圆点，画在风机图标底部。
- *
- * @param {object} color - 状态色 Cesium.Color
- * @param {object} position - Cartesian3
- * @returns {{options: object, paint: Function}} 实体配置与着色函数
- */
-function buildStatusPoint(color, position) {
-  const outline = Cesium.Color.fromCssColorString(BUILD_STYLE.pointOutlineColor)
-  return {
-    options: {
-      position,
-      point: {
-        pixelSize: BUILD_STYLE.pointSize,
-        outlineWidth: BUILD_STYLE.pointOutlineWidth,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, FEATURE_MAX_DISTANCE),
-      },
-    },
-    paint: (entity, opacity) => {
-      entity.point.color = color.withAlpha(opacity)
-      entity.point.outlineColor = outline.withAlpha(opacity)
-    },
-  }
-}
-
-/**
- * 名称标签实体配置。
+ * 名称标签实体配置。风机名称跟施工状态图标走，这里不再单独画。
  *
  * @param {object} item - LayerItem
- * @returns {object|null} 实体配置，无锚点时为 null
+ * @returns {object|null} 实体配置，无锚点或无需标签时为 null
  */
 function buildLabelOptions(item) {
   const anchor = getItemAnchor(item)
-  if (!anchor || item.groupKey === 'area') return null
-  const isPoint = item.groupKey === 'turbine'
+  if (!anchor || item.groupKey === 'area' || item.groupKey === 'turbine') return null
   return {
     position: Cesium.Cartesian3.fromDegrees(anchor.lng, anchor.lat, 0),
     label: {
@@ -286,8 +297,8 @@ function buildLabelOptions(item) {
       outlineColor: Cesium.Color.fromCssColorString('#0B1E3A'),
       outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-      verticalOrigin: isPoint ? Cesium.VerticalOrigin.TOP : Cesium.VerticalOrigin.BOTTOM,
-      pixelOffset: new Cesium.Cartesian2(0, isPoint ? 8 : -6),
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+      pixelOffset: new Cesium.Cartesian2(0, -6),
       disableDepthTestDistance: Number.POSITIVE_INFINITY,
       distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, LABEL_MAX_DISTANCE),
     },
@@ -295,27 +306,16 @@ function buildLabelOptions(item) {
 }
 
 /**
- * 高亮实体：线 / 面边用宽光晕 + 白色细线，点用外圈。
+ * 高亮实体：线 / 面边用宽光晕 + 白色细线；风机用状态图标本身表示，不再加圆点。
  *
  * @param {object} geometry - 几何
  * @returns {Array<object>} 实体配置
  */
 function buildHighlightOptions(geometry) {
+  if (geometry.type === 'point') return []
   const cartesians = toCartesians(geometry.positions)
   const glow = Cesium.Color.fromCssColorString(HIGHLIGHT_STYLE.glowColor)
   const white = Cesium.Color.fromCssColorString(HIGHLIGHT_STYLE.color)
-  if (geometry.type === 'point') {
-    return [{
-      position: cartesians[0],
-      point: {
-        pixelSize: HIGHLIGHT_STYLE.pointSize,
-        color: glow.withAlpha(0.35),
-        outlineColor: white,
-        outlineWidth: 2,
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      },
-    }]
-  }
   const line = geometry.type === 'polygon' ? closeRing(cartesians) : cartesians
   const wide = groundPolyline(line, HIGHLIGHT_STYLE.lineWidth, Z_INDEX.highlight)
   wide.material = new Cesium.ColorMaterialProperty(glow.withAlpha(0.45))
@@ -335,6 +335,7 @@ export class LayerScene {
     this.viewer = viewer
     this.sources = {}
     this.opacity = { design: 1, build: 1 }
+    this.sourceFlags = { design: true, build: true }
     this.visiblePredicate = () => true
     this.sharedShowBackup = null
     this.clickHandler = null
@@ -373,10 +374,35 @@ export class LayerScene {
    */
   addEntity(key, item, options, paint) {
     const entity = this.sources[key].entities.add(options)
-    entity._layerPanel = { itemId: item.id, paint }
+    entity._layerPanel = { itemId: item.id, paint, isFan: Boolean(options.billboard) }
     paint?.(entity, this.opacity[key] ?? 1)
-    entity.show = this.visiblePredicate(item.id)
+    entity.show = this.isEntityShown(key, entity)
     return entity
+  }
+
+  /**
+   * 实体是否显示。施工数据打开时隐藏设计风机，避免与施工状态图标重叠。
+   *
+   * @param {string} key - 数据源 key
+   * @param {object} entity - Entity
+   * @returns {boolean} 是否显示
+   */
+  isEntityShown(key, entity) {
+    if (!this.visiblePredicate(entity._layerPanel?.itemId)) return false
+    return !(key === 'design' && entity._layerPanel?.isFan && this.sourceFlags.build)
+  }
+
+  /**
+   * 按可见谓词刷新设计 / 施工 / 名称实体显隐。
+   *
+   * @returns {void}
+   */
+  syncEntityVisibility() {
+    ;['design', 'build', 'label'].forEach((key) => {
+      this.sources[key]?.entities.values.forEach((entity) => {
+        entity.show = this.isEntityShown(key, entity)
+      })
+    })
   }
 
   /**
@@ -401,6 +427,7 @@ export class LayerScene {
   addDesignEntities(item) {
     item.design.forEach((geometry) => {
       const built = buildDesignEntity(item, geometry)
+      if (!built) return
       this.addEntity('design', item, built.options, built.paint)
     })
     const label = buildLabelOptions(item)
@@ -445,11 +472,7 @@ export class LayerScene {
    */
   applyVisibility(predicate) {
     this.visiblePredicate = predicate
-    ;['design', 'build', 'label'].forEach((key) => {
-      this.sources[key].entities.values.forEach((entity) => {
-        entity.show = predicate(entity._layerPanel?.itemId)
-      })
-    })
+    this.syncEntityVisibility()
     this.requestRender()
   }
 
@@ -461,10 +484,12 @@ export class LayerScene {
    * @returns {void}
    */
   setSourceFlags(flags, active) {
+    this.sourceFlags = { design: flags.design, build: flags.build }
     this.sources.design.show = active && flags.design
     this.sources.build.show = active && flags.build
     this.sources.label.show = active && (flags.design || flags.build)
     this.sources.highlight.show = active
+    this.syncEntityVisibility()
     this.requestRender()
   }
 

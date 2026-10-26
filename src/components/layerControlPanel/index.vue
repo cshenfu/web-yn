@@ -1,7 +1,13 @@
 <script setup>
 import { computed, nextTick, ref, toRef, watch } from 'vue'
 import LayerFeatureCard from './LayerFeatureCard.vue'
-import { DESIGN_STYLE, SOURCE_DEFS, STATUS_DEFS, STATUS_KEYS } from './layerConfig'
+import {
+  DESIGN_STYLE,
+  FAN_STATUS_ICONS,
+  SOURCE_DEFS,
+  STATUS_DEFS,
+  STATUS_KEYS,
+} from './layerConfig'
 import { useLayerControl } from './useLayerControl'
 
 defineOptions({ name: 'LayerControlPanel' })
@@ -268,14 +274,17 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
               :title="itemTitle(item)"
               @click="onItemClick(item)"
             >
-              <svg class="item-swatch" width="30" height="14" viewBox="0 0 30 14">
+              <img
+                v-if="group.swatch === 'point'"
+                class="item-fan"
+                :src="FAN_STATUS_ICONS[item.status || 'pending']"
+                alt=""
+              />
+              <svg v-else class="item-swatch" width="30" height="14" viewBox="0 0 30 14">
                 <path v-if="group.swatch === 'line'" d="M2 11 Q 9 2 15 7 T 28 3" fill="none"
                   :stroke="item.id === selectedId ? '#fff' : itemColor(item)" stroke-width="3"
                   stroke-linecap="round"
                   :stroke-dasharray="item.buildLoaded && !item.build.length ? '3 3' : null" />
-                <circle v-else-if="group.swatch === 'point'" cx="15" cy="7" r="5"
-                  :fill="item.id === selectedId ? '#fff' : itemColor(item)" stroke="#fff"
-                  stroke-width="1.5" />
                 <rect v-else x="8" y="1.5" width="14" height="11" rx="2.5"
                   :fill="item.id === selectedId ? 'rgba(255,255,255,.5)' : itemColor(item)"
                   fill-opacity=".45" :stroke="item.id === selectedId ? '#fff' : itemColor(item)"
@@ -818,6 +827,14 @@ watch(selectedId, (id) => { if (id) scrollSelectedIntoView() })
 
 .item-swatch {
   display: block;
+}
+
+.item-fan {
+  display: block;
+  width: 16px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .item-name {
