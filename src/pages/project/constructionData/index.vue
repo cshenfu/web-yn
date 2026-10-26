@@ -326,6 +326,12 @@ const parseStatusName = (text = '') => {
   return match ? match[1].trim() : ''
 }
 
+// 解析接口返回字符串中的“工序名称”
+const parseProcessName = (text = '') => {
+  const match = text.match(/工序名称[:：]\s*([^,，]+)/)
+  return match ? match[1].trim() : ''
+}
+
 // handleFileChange：支持 1~3 个文件，并按接口返回状态校验
 const handleFileChange = async (e) => {
   const files = Array.from(e.target.files)
@@ -343,6 +349,7 @@ const handleFileChange = async (e) => {
 
   // 2 个或 3 个文件时，调用接口解析文件标题，判断是否完工
   let statusName = ''
+  let processName = ''
   if (files.length === 2 || files.length === 3) {
     try {
       const res = await parseFileTitle({ fileName: baseName, fileType: 1 })
@@ -351,6 +358,7 @@ const handleFileChange = async (e) => {
         return
       }
       statusName = parseStatusName(res.data || '')
+      processName = parseProcessName(res.data || '')
     } catch (err) {
       ElMessage.error('解析文件标题失败，请稍后重试')
       return
@@ -360,21 +368,35 @@ const handleFileChange = async (e) => {
   const isFinished = statusName === '完工'
 
   if (isFinished) {
-    // 完工：必须一次性上传 fileName.las、fileName.dxf、fileName_路面.dxf 三个文件
-    if (files.length !== 3) {
-      ElMessage.warning(`该数据已完工，请一次性上传 3 个文件：${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf`)
-      return
-    }
-    const expected = [
-      `${baseName}.las`,
-      `${baseName}.dxf`,
-      `${baseName}_路面.dxf`
-    ]
     const actualNames = files.map(f => f.name)
-    const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 3
-    if (!ok) {
-      ElMessage.error(`完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf 三个文件`)
-      return
+    if (processName === '挡墙') {
+      // 挡墙完工：只需 fileName.las、fileName.dxf 两个文件
+      if (files.length !== 2) {
+        ElMessage.warning(`挡墙数据已完工，请一次性上传 2 个文件：${baseName}.las、${baseName}.dxf`)
+        return
+      }
+      const expected = [`${baseName}.las`, `${baseName}.dxf`]
+      const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 2
+      if (!ok) {
+        ElMessage.error(`挡墙完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf 两个文件`)
+        return
+      }
+    } else {
+      // 其他工序完工：必须一次性上传 fileName.las、fileName.dxf、fileName_路面.dxf 三个文件
+      if (files.length !== 3) {
+        ElMessage.warning(`该数据已完工，请一次性上传 3 个文件：${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf`)
+        return
+      }
+      const expected = [
+        `${baseName}.las`,
+        `${baseName}.dxf`,
+        `${baseName}_路面.dxf`
+      ]
+      const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 3
+      if (!ok) {
+        ElMessage.error(`完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf 三个文件`)
+        return
+      }
     }
   } else {
     // 未完工（或未识别到“完工”）
