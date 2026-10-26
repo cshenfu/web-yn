@@ -289,6 +289,7 @@ export function flyToProjectedCenter(
   const view = viewer?.scene?.view
   if (!view || !Number.isFinite(x) || !Number.isFinite(y)) return false
 
+  stopStandardViewFlight(viewer)
   view.yaw = DEFAULT_YAW
   view.pitch = TILT_30_PITCH
   stopOrbitInertia(viewer)
@@ -329,6 +330,7 @@ export function fitPointCloudNorth45(viewer) {
   const view = viewer?.scene?.view
   if (!view) return
 
+  stopStandardViewFlight(viewer)
   view.yaw = DEFAULT_YAW
   view.pitch = TILT_30_PITCH
   stopOrbitInertia(viewer)
@@ -357,4 +359,255 @@ export function fitPointCloudNorth45(viewer) {
     center.y - forward.y * distance,
     center.z - forward.z * distance,
   )
+}
+
+const STANDARD_VIEW_MS = 700
+const STANDARD_VIEWS = {
+  F: { yaw: 0, pitch: 0 },
+  B: { yaw: Math.PI, pitch: 0 },
+  L: { yaw: -Math.PI / 2, pitch: 0 },
+  R: { yaw: Math.PI / 2, pitch: 0 },
+  U: { yaw: 0, pitch: -Math.PI / 2 },
+  D: { yaw: -Math.PI, pitch: Math.PI / 2 },
+}
+
+/**
+ * 停掉导航立方体触发的标准视角飞行。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @returns {void}
+ */
+export function stopStandardViewFlight(viewer) {
+  const tween = viewer?._standardViewTween
+  if (!tween) return
+  tween.stop()
+  globalThis.TWEEN?.remove(tween)
+  viewer._standardViewTween = null
+}
+
+/**
+ * 按 Potree 的 yaw/pitch 得到视线方向。
+ *
+ * @param {number} yaw - 绕 Z 轴偏航，弧度
+ * @param {number} pitch - 绕 X 轴俯仰，弧度
+ * @returns {{x:number,y:number,z:number}} 单位视线方向
+ */
+function directionFromYawPitch(yaw, pitch) {
+  const cosPitch = Math.cos(pitch)
+  const sinPitch = Math.sin(pitch)
+  const cosYaw = Math.cos(yaw)
+  const sinYaw = Math.sin(yaw)
+  return {
+    x: -cosPitch * sinYaw,
+    y: cosPitch * cosYaw,
+    z: sinPitch,
+  }
+}
+
+/**
+ * 由 yaw/pitch 得到视线、相机右方向和上方向。
+ *
+ * @param {number} yaw - 绕 Z 轴偏航，弧度
+ * @param {number} pitch - 绕 X 轴俯仰，弧度
+ * @returns {{forward: object, right: object, up: object}} 相机基向量
+ */
+function basisFromYawPitch(yaw, pitch) {
+  const forward = directionFromYawPitch(yaw, pitch)
+  const right = { x: Math.cos(yaw), y: Math.sin(yaw), z: 0 }
+  const up = {
+    x: right.y * forward.z - right.z * forward.y,
+    y: right.z * forward.x - right.x * forward.z,
+    z: right.x * forward.y - right.y * forward.x,
+  }
+  return { forward, right, up }
+}
+
+/**
+ * 把角度差收成最短路径，范围 (-π, π]。
+ *
+ * @param {number} from - 起始角，弧度
+ * @param {number} to - 目标角，弧度
+ * @returns {number} 最短角差，弧度
+ */
+function shortestAngleDelta(from, to) {
+  const pi2 = Math.PI * 2
+  let delta = (to - from) % pi2
+  if (delta > Math.PI) delta -= pi2
+  if (delta < -Math.PI) delta += pi2
+  return delta
+}
+
+/**
+ * 复制三维点，避免后续改到 Potree 内部向量。
+ *
+ * @param {{x:number,y:number,z:number}} point - 源点
+ * @returns {{x:number,y:number,z:number}} 副本
+ */
+function copyPoint(point) {
+  return { x: point.x, y: point.y, z: point.z }
+}
+
+/**
+ * 包围盒中心。
+ *
+ * @param {{min: {x:number,y:number,z:number}, max: {x:number,y:number,z:number}}} box
+ * @returns {{x:number,y:number,z:number}} 中心点
+ */
+function boxCenter(box) {
+  return {
+    x: (box.min.x + box.max.x) / 2,
+    y: (box.min.y + box.max.y) / 2,
+    z: (box.min.z + box.max.z) / 2,
+  }
+}
+
+/**
+ * 两点线性插值。
+ *
+ * @param {{x:number,y:number,z:number}} a - 起点
+ * @param {{x:number,y:number,z:number}} b - 终点
+ * @param {number} t - 插值系数，0 到 1
+ * @returns {{x:number,y:number,z:number}} 插值点
+ */
+function lerpPoint(a, b, t) {
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z: a.z + (b.z - a.z) * t,
+  }
+}
+
+/**
+ * 计算标准视角下刚好框住点云的相机距离。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @param {object|null} box - 点云包围盒
+ * @param {{x:number,y:number,z:number}} target - 注视点
+ * @param {number} yaw - 目标偏航，弧度
+ * @param {number} pitch - 目标俯仰，弧度
+ * @returns {number|null} 距离，包围盒无效时为 null
+ */
+function measureStandardDistance(viewer, box, target, yaw, pitch) {
+  if (isInvalidBox(box)) return null
+  const { forward, right, up } = basisFromYawPitch(yaw, pitch)
+  const fov = viewer.scene.cameraP?.fov || DEFAULT_FOV
+  return computeFitDistance(
+    box, target, forward, right, up, fov, getCanvasAspect(viewer),
+  )
+}
+
+/**
+ * 把轨道相机放到指定偏航、俯仰、注视点和距离。
+ *
+ * @param {object} view - Potree View
+ * @param {{yaw:number,pitch:number,radius:number,pivot:{x:number,y:number,z:number}}} pose
+ * @returns {void}
+ */
+function applyStandardPose(view, pose) {
+  view.yaw = pose.yaw
+  view.pitch = pose.pitch
+  view.radius = pose.radius
+  const dir = view.direction
+  view.position.set(
+    pose.pivot.x - dir.x * pose.radius,
+    pose.pivot.y - dir.y * pose.radius,
+    pose.pivot.z - dir.z * pose.radius,
+  )
+}
+
+/**
+ * 组装一次标准视角飞行的起止姿态。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @param {object} view - Potree View
+ * @param {{yaw:number,pitch:number}} pose - 目标偏航和俯仰
+ * @returns {object} 起止姿态与角差
+ */
+function buildStandardMotion(viewer, view, pose) {
+  const box = getPointCloudWorldBox(viewer)
+  const startPivot = copyPoint(view.getPivot())
+  const endPivot = isInvalidBox(box) ? startPivot : boxCenter(box)
+  const fitted = measureStandardDistance(viewer, box, endPivot, pose.yaw, pose.pitch)
+  return {
+    start: {
+      yaw: view.yaw,
+      pitch: view.pitch,
+      radius: view.radius,
+      pivot: startPivot,
+    },
+    end: {
+      yaw: pose.yaw,
+      pitch: pose.pitch,
+      radius: fitted ?? view.radius,
+      pivot: endPivot,
+    },
+    yawDelta: shortestAngleDelta(view.yaw, pose.yaw),
+    pitchDelta: pose.pitch - view.pitch,
+  }
+}
+
+/**
+ * 按插值系数取样飞行中的姿态。角差走最短路径。
+ *
+ * @param {object} motion - buildStandardMotion 的结果
+ * @param {number} t - 插值系数，0 到 1
+ * @returns {{yaw:number,pitch:number,radius:number,pivot:object}} 中间姿态
+ */
+function sampleStandardPose(motion, t) {
+  return {
+    yaw: motion.start.yaw + motion.yawDelta * t,
+    pitch: motion.start.pitch + motion.pitchDelta * t,
+    radius: motion.start.radius + (motion.end.radius - motion.start.radius) * t,
+    pivot: lerpPoint(motion.start.pivot, motion.end.pivot, t),
+  }
+}
+
+/**
+ * 启动标准视角补间，结束时落到规范角度。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @param {object} view - Potree View
+ * @param {object} motion - 起止姿态
+ * @param {number} duration - 时长，单位毫秒
+ * @returns {void}
+ */
+function startStandardViewTween(viewer, view, motion, duration) {
+  const value = { t: 0 }
+  const tween = new globalThis.TWEEN.Tween(value).to({ t: 1 }, duration)
+  tween.easing(globalThis.TWEEN.Easing.Quartic.Out)
+  tween.onUpdate(() => {
+    applyStandardPose(view, sampleStandardPose(motion, value.t))
+  })
+  tween.onComplete(() => {
+    applyStandardPose(view, motion.end)
+    viewer.setMoveSpeed?.(motion.end.radius)
+    if (viewer._standardViewTween === tween) viewer._standardViewTween = null
+  })
+  tween.start()
+  viewer._standardViewTween = tween
+}
+
+/**
+ * 平滑飞到导航立方体对应的标准视角，并把点云包围盒纳入画面。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @param {string} face - 立方体面：F 前、B 后、L 左、R 右、U 上、D 下
+ * @param {number} [duration=700] - 飞行时长，单位毫秒
+ * @returns {boolean} 是否开始飞行
+ */
+export function flyToStandardView(viewer, face, duration = STANDARD_VIEW_MS) {
+  const pose = STANDARD_VIEWS[face]
+  const view = viewer?.scene?.view
+  if (!pose || !view) return false
+
+  stopStandardViewFlight(viewer)
+  stopOrbitInertia(viewer)
+  const motion = buildStandardMotion(viewer, view, pose)
+  if (!(duration > 0) || !globalThis.TWEEN) {
+    applyStandardPose(view, motion.end)
+    viewer.setMoveSpeed?.(motion.end.radius)
+    return true
+  }
+  startStandardViewTween(viewer, view, motion, duration)
+  return true
 }

@@ -72835,11 +72835,13 @@ void main() {
 			viewer.renderer.render(viewer.clippingTool.sceneVolume, camera);
 			viewer.renderer.render(viewer.transformationTool.scene, camera);
 
-			viewer.renderer.setViewport(width - viewer.navigationCube.width, 
-										height - viewer.navigationCube.width, 
-										viewer.navigationCube.width, viewer.navigationCube.width);
-			viewer.renderer.render(viewer.navigationCube, viewer.navigationCube.camera);		
-			viewer.renderer.setViewport(0, 0, width, height);
+			if (!viewer.navigationCube.externalRender) {
+				viewer.renderer.setViewport(width - viewer.navigationCube.width,
+					height - viewer.navigationCube.width,
+					viewer.navigationCube.width, viewer.navigationCube.width);
+				viewer.renderer.render(viewer.navigationCube, viewer.navigationCube.camera);
+				viewer.renderer.setViewport(0, 0, width, height);
+			}
 			
 			viewer.dispatchEvent({type: "render.pass.end",viewer: viewer});
 
@@ -83491,6 +83493,8 @@ ENDSEC
 			this.add(this.top);
 
 			this.width = 150; // in px
+			this.screenOffsetTop = 0;
+			this.externalRender = false;
 
 			this.camera = new OrthographicCamera(-1, 1, 1, -1, -1, 1);
 			this.camera.position.copy(new Vector3(0, 0, 0));
@@ -83502,13 +83506,20 @@ ENDSEC
 				if (!this.visible) {
 					return;
 				}
-				
-				this.pickedFace = null;
-				let mouse = new Vector2();
-				mouse.x = event.clientX - (window.innerWidth - this.width);
-				mouse.y = event.clientY;
 
-				if(mouse.x < 0 || mouse.y > this.width) return;
+				this.pickedFace = null;
+				const canvas = this.viewer.renderer.domElement;
+				const rect = canvas.getBoundingClientRect();
+				const offsetTop = this.screenOffsetTop || 0;
+				const mouse = new Vector2();
+				mouse.x = event.clientX - (rect.right - this.width);
+				mouse.y = event.clientY - rect.top - offsetTop;
+
+				const outsideX = mouse.x < 0 || mouse.x > this.width;
+				const outsideY = mouse.y < 0 || mouse.y > this.width;
+				if (outsideX || outsideY) {
+					return;
+				}
 
 				mouse.x = (mouse.x / this.width) * 2 - 1;
 				mouse.y = -(mouse.y / this.width) * 2 + 1;
@@ -83526,13 +83537,18 @@ ENDSEC
 						minDistance = intersects[i].distance;
 					}
 				}
-				
-				if(this.pickedFace) {
-					this.viewer.setView(this.pickedFace);
+
+				if (!this.pickedFace) {
+					return;
 				}
+
+				canvas.focus();
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				this.viewer.setView(this.pickedFace);
 			};
 
-			this.viewer.renderer.domElement.addEventListener('mousedown', onMouseDown, false);
+			this.viewer.renderer.domElement.addEventListener('mousedown', onMouseDown, true);
 		}
 
 		update(rotation) {

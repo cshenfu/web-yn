@@ -122,7 +122,11 @@ import {
   hitTestRebarLines,
 } from '@/utils/potreeRebarUtils.js'
 import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
-import { fitPointCloudNorth45 } from '@/utils/potreeViewFitUtils.js'
+import { enablePotreeNavigationCube } from '@/utils/potreeNavigationCube.js'
+import {
+  fitPointCloudNorth45,
+  stopStandardViewFlight,
+} from '@/utils/potreeViewFitUtils.js'
 import {
   applyDefaultPathProcess,
   applyDefaultProcessOnPathChange,
@@ -1660,6 +1664,7 @@ onMounted(async () => {
   viewer.setBackground('none')
   viewer.scene.scene.background = null
   applyLeftPanRightRotate(viewer)
+  enablePotreeNavigationCube(viewer)
 
   if (typeof Potree !== 'undefined' && Potree.Global) {
     Potree.Global.maxNodesLoading = 4
@@ -1691,6 +1696,7 @@ onUnmounted(() => {
     document.removeEventListener('visibilitychange', _visibilityHandler)
     _visibilityHandler = null
   }
+  stopStandardViewFlight(viewer)
   viewer?.renderer?.dispose?.()
   viewer = null
 })
