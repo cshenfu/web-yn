@@ -295,170 +295,273 @@ watch(activeTab, loadCurrentTab, { immediate: true })
 const fileInputRef      = ref(null)
 const currentUploadItem = ref(null)
 
+/**
+ * 打开系统文件选择框，准备上传当前行数据。
+ *
+ * @param {object} item - 当前上传行配置
+ * @returns {void}
+ */
 const triggerUpload = (item) => {
   currentUploadItem.value = item
   fileInputRef.value.value = ''
   fileInputRef.value.click()
 }
 
+const ROAD_PAVEMENT_PROCESS_NAMES = Object.freeze([
+  '土石方', '换填', '垫层', '基层', '面层'
+])
+
 /**
- * 判断某类型数据是否允许只上传 1 个文件
- * - 过程数据道路：文件名包含 '00'
- * - 过程数据风机基础：文件名第 4、5 位为 '00'
- * - 其他类型：必须 2 个文件
+ * 判断某类型数据是否允许只上传 1 个文件。
+ *
+ * @param {object} item - 当前上传行配置
+ * @param {string} baseName - 主文件名（不含扩展名）
+ * @returns {boolean} 允许单文件时为 true
  */
 const canUploadSingle = (item, baseName) => {
   if (!baseName) return false
   if (item.key === 'progress.road.pointCloud') {
-    // 道路：文件名包含 00（如需改为"第4第5位是00"，改成 baseName.slice(3, 5) === '00'）
     return baseName.includes('00')
   }
   if (item.key === 'progress.fanBase.pointCloud') {
-    // 风机基础：第 4、5 位是 00（1-based 位置，索引 3、4）
     return baseName.slice(3, 5) === '00'
   }
   return false
 }
 
-// 解析接口返回字符串中的“状态名称”
+/**
+ * 解析接口返回字符串中的“状态名称”。
+ *
+ * @param {string} [text=''] - parseFileTitle 返回的文本
+ * @returns {string} 状态名称，未匹配到时为空串
+ */
 const parseStatusName = (text = '') => {
   const match = text.match(/状态名称[:：]\s*([^,，]+)/)
   return match ? match[1].trim() : ''
 }
 
-// 解析接口返回字符串中的“工序名称”
+/**
+ * 解析接口返回字符串中的“工序名称”。
+ *
+ * @param {string} [text=''] - parseFileTitle 返回的文本
+ * @returns {string} 工序名称，未匹配到时为空串
+ */
 const parseProcessName = (text = '') => {
   const match = text.match(/工序名称[:：]\s*([^,，]+)/)
   return match ? match[1].trim() : ''
 }
 
-// handleFileChange：支持 1~3 个文件，并按接口返回状态校验
+/**
+ * 判断状态名称是否为完工（不含未完工、部分完工）。
+ *
+ * @param {string} [statusName=''] - 接口返回的状态名称
+ * @returns {boolean} 完工时为 true
+ */
+const isFinishedStatus = (statusName = '') => statusName === '完工'
+
+/**
+ * 判断进度道路是否需要额外上传 _路面.dxf。
+ *
+ * @param {object} item - 当前上传行配置
+ * @param {string} processName - 工序名称
+ * @returns {boolean} 土石方/换填/垫层/基层/面层时为 true
+ */
+const needsPavementDxf = (item, processName) => {
+  return item.key === 'progress.road.pointCloud'
+    && ROAD_PAVEMENT_PROCESS_NAMES.includes(processName)
+}
+
+/**
+ * 从所选文件中取主文件名（不含扩展名，排除 _路面 后缀）。
+ *
+ * @param {File[]} files - 用户选择的文件
+ * @returns {{baseName: string, baseNames: string[]}} 主文件名与全部去扩展名名称
+ */
+const getPrimaryBaseName = (files) => {
+  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
+  const baseName = baseNames.find(n => !n.endsWith('_路面')) || baseNames[0]
+  return { baseName, baseNames }
+}
+
+/**
+ * 解析文件标题中的状态名称与工序名称。
+ *
+ * @param {string} baseName - 主文件名（不含扩展名）
+ * @param {number} fileType - 文件类型
+ * @returns {Promise<{statusName: string, processName: string}>} 解析结果
+ */
+const fetchFileTitleMeta = async (baseName, fileType) => {
+  const res = await parseFileTitle({ fileName: baseName, fileType })
+  if (res.code !== 200) {
+    throw new Error(res.msg || '解析文件标题失败')
+  }
+  return {
+    statusName: parseStatusName(res.data || ''),
+    processName: parseProcessName(res.data || '')
+  }
+}
+
+/**
+ * 校验道路路面工序完工时必须一次上传三个文件。
+ *
+ * @param {string} baseName - 主文件名（不含扩展名）
+ * @param {File[]} files - 用户选择的文件
+ * @returns {boolean} 校验通过为 true
+ */
+const validatePavementFinishedFiles = (baseName, files) => {
+  const actualNames = files.map(f => f.name)
+  const expected = [
+    `${baseName}.las`,
+    `${baseName}.dxf`,
+    `${baseName}_路面.dxf`
+  ]
+  const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 3
+  if (ok) return true
+  ElMessage.warning(
+    `该道路数据请一次性上传 3 个文件：${baseName}.las、`
+    + `${baseName}.dxf、${baseName}_路面.dxf`
+  )
+  return false
+}
+
+/**
+ * 校验两个同名不同扩展名文件。
+ *
+ * @param {string[]} baseNames - 去掉扩展名后的文件名
+ * @param {File[]} files - 用户选择的文件
+ * @returns {string} 错误信息，通过时为空串
+ */
+const getPairFileError = (baseNames, files) => {
+  if (new Set(baseNames).size !== 1) {
+    return '2 个文件的名称必须相同，仅扩展名不同'
+  }
+  const exts = files.map(f => f.name.split('.').pop().toLowerCase())
+  if (new Set(exts).size !== exts.length) {
+    return '2 个文件的扩展名必须各不相同'
+  }
+  return ''
+}
+
+/**
+ * 校验 1～2 个文件的通用规则（风机基础及非路面道路工序）。
+ *
+ * @param {object} item - 当前上传行配置
+ * @param {string} baseName - 主文件名（不含扩展名）
+ * @param {string[]} baseNames - 去掉扩展名后的文件名
+ * @param {File[]} files - 用户选择的文件
+ * @returns {boolean} 校验通过为 true
+ */
+const validateOneOrTwoFiles = (item, baseName, baseNames, files) => {
+  if (files.length === 3) {
+    ElMessage.error('该数据类型只需上传 1 或 2 个文件，请勿上传 3 个')
+    return false
+  }
+  if (files.length === 1) {
+    if (!canUploadSingle(item, baseName)) {
+      ElMessage.error('该数据类型需同时上传 2 个文件（文件名相同，格式不同）')
+      return false
+    }
+    return true
+  }
+  const pairError = getPairFileError(baseNames, files)
+  if (pairError) {
+    ElMessage.error(pairError)
+    return false
+  }
+  return true
+}
+
+/**
+ * 校验本次选择的施工数据文件是否符合上传规则。
+ *
+ * @param {object} item - 当前上传行配置
+ * @param {File[]} files - 用户选择的文件
+ * @returns {Promise<string|null>} 通过时返回主文件名，失败返回 null
+ */
+const validateSelectedFiles = async (item, files) => {
+  if (files.length > 3) {
+    ElMessage.error('最多同时选择 3 个文件')
+    return null
+  }
+  const { baseName, baseNames } = getPrimaryBaseName(files)
+  let statusName = ''
+  let processName = ''
+  if (files.length === 2 || files.length === 3) {
+    try {
+      const meta = await fetchFileTitleMeta(baseName, item.type)
+      statusName = meta.statusName
+      processName = meta.processName
+    } catch (err) {
+      ElMessage.error(err?.message || '解析文件标题失败，请稍后重试')
+      return null
+    }
+  }
+  const needTriple = isFinishedStatus(statusName) && needsPavementDxf(item, processName)
+  if (needTriple) {
+    return validatePavementFinishedFiles(baseName, files) ? baseName : null
+  }
+  return validateOneOrTwoFiles(item, baseName, baseNames, files) ? baseName : null
+}
+
+/**
+ * 将已通过校验的文件上传到 RustFS 并登记。
+ *
+ * @param {object} item - 当前上传行配置
+ * @param {File[]} files - 用户选择的文件
+ * @param {string} baseName - 主文件名（不含扩展名）
+ * @param {object} state - 该行的上传状态
+ * @returns {Promise<void>}
+ */
+const uploadSelectedFiles = async (item, files, baseName, state) => {
+  const credRes = await getKeyUrl({ projectName, type: item.type })
+  if (credRes.code !== 200) throw new Error('获取上传凭证失败')
+  const creds = credRes.data
+
+  for (let i = 0; i < files.length; i++) {
+    await uploadToRustfs(creds, files[i], (pct) => {
+      state.progress = Math.round((i * 100 + pct) / files.length)
+    })
+  }
+  state.progress = 100
+
+  await saveBigFile({
+    fileName:  baseName,
+    filePath:  `${creds.dir}/${baseName}`,
+    projectId: Number(projectId),
+    projectName,
+    fileType:  item.type
+  })
+
+  state.path    = `${creds.dir}/${baseName}`
+  state.hasData = true
+  state.count   = Math.max(state.count + 1, 1)
+
+  ElMessage.success('上传成功')
+  await loadItem(item.key, true)
+  if (fileDialogVisible.value && fileDialogItem.value?.key === item.key) {
+    await fileDialogRef.value?.refresh()
+  }
+}
+
+/**
+ * 处理文件选择变更：校验后上传进度/施工数据文件。
+ *
+ * @param {Event} e - input[type=file] 的 change 事件
+ * @returns {Promise<void>}
+ */
 const handleFileChange = async (e) => {
   const files = Array.from(e.target.files)
   const item  = currentUploadItem.value
   if (!item || !files.length) return
 
-  if (files.length > 3) {
-    ElMessage.error('最多同时选择 3 个文件')
-    return
-  }
+  const baseName = await validateSelectedFiles(item, files)
+  if (!baseName) return
 
-  const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, ''))
-  // 主文件名：排除 _路面 后缀后的名称
-  const baseName = baseNames.find(n => !n.endsWith('_路面')) || baseNames[0]
-
-  // 2 个或 3 个文件时，调用接口解析文件标题，判断是否完工
-  let statusName = ''
-  let processName = ''
-  if (files.length === 2 || files.length === 3) {
-    try {
-      const res = await parseFileTitle({ fileName: baseName, fileType: item.type })
-      if (res.code !== 200) {
-        ElMessage.error(res.msg || '解析文件标题失败')
-        return
-      }
-      statusName = parseStatusName(res.data || '')
-      processName = parseProcessName(res.data || '')
-    } catch (err) {
-      ElMessage.error('解析文件标题失败，请稍后重试')
-      return
-    }
-  }
-
-  // 状态名称包含“完工”即视为完工
-  const isFinished = statusName.includes('完工')
-
-  if (isFinished) {
-    const actualNames = files.map(f => f.name)
-    if (processName === '挡墙') {
-      // 挡墙完工：只需 fileName.las、fileName.dxf 两个文件
-      if (files.length !== 2) {
-        ElMessage.warning(`挡墙数据已完工，请一次性上传 2 个文件：${baseName}.las、${baseName}.dxf`)
-        return
-      }
-      const expected = [`${baseName}.las`, `${baseName}.dxf`]
-      const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 2
-      if (!ok) {
-        ElMessage.error(`挡墙完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf 两个文件`)
-        return
-      }
-    } else {
-      // 其他工序完工：必须一次性上传 fileName.las、fileName.dxf、fileName_路面.dxf 三个文件
-      if (files.length !== 3) {
-        ElMessage.warning(`该数据已完工，请一次性上传 3 个文件：${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf`)
-        return
-      }
-      const expected = [
-        `${baseName}.las`,
-        `${baseName}.dxf`,
-        `${baseName}_路面.dxf`
-      ]
-      const ok = expected.every(name => actualNames.includes(name)) && actualNames.length === 3
-      if (!ok) {
-        ElMessage.error(`完工数据必须一次性上传 ${baseName}.las、${baseName}.dxf、${baseName}_路面.dxf 三个文件`)
-        return
-      }
-    }
-  } else {
-    // 未完工（或未识别到“完工”）
-    if (files.length === 3) {
-      ElMessage.error('未完工数据只需上传 2 个文件，请勿上传 3 个')
-      return
-    }
-    if (files.length === 1) {
-      // 单文件规则（00 规则）
-      if (!canUploadSingle(item, baseName)) {
-        ElMessage.error('该数据类型需同时上传 2 个文件（文件名相同，格式不同）')
-        return
-      }
-    } else {
-      // 双文件：同名不同扩展名
-      if (new Set(baseNames).size !== 1) {
-        ElMessage.error('2 个文件的名称必须相同，仅扩展名不同')
-        return
-      }
-      const exts = files.map(f => f.name.split('.').pop().toLowerCase())
-      if (new Set(exts).size !== exts.length) {
-        ElMessage.error('2 个文件的扩展名必须各不相同')
-        return
-      }
-    }
-  }
-
-  const state    = getState(item.key)
+  const state = getState(item.key)
   state.uploading = true
   state.progress  = 0
-
   try {
-    const credRes = await getKeyUrl({ projectName, type: item.type })
-    if (credRes.code !== 200) throw new Error('获取上传凭证失败')
-    const creds = credRes.data
-
-    // 顺序上传，避免并发分片互相干扰
-    for (let i = 0; i < files.length; i++) {
-      await uploadToRustfs(creds, files[i], (pct) => {
-        state.progress = Math.round((i * 100 + pct) / files.length)
-      })
-    }
-    state.progress = 100
-
-    await saveBigFile({
-      fileName:  baseName,
-      filePath:  `${creds.dir}/${baseName}`,
-      projectId: Number(projectId),
-      projectName,
-      fileType:  item.type
-    })
-
-    state.path    = `${creds.dir}/${baseName}`
-    state.hasData = true
-    state.count   = Math.max(state.count + 1, 1)
-
-    ElMessage.success('上传成功')
-    await loadItem(item.key, true)
-    if (fileDialogVisible.value && fileDialogItem.value?.key === item.key) {
-      await fileDialogRef.value?.refresh()
-    }
+    await uploadSelectedFiles(item, files, baseName, state)
   } catch (err) {
     ElMessage.error(err?.message || '上传失败，请稍后重试')
   } finally {
@@ -476,6 +579,11 @@ const handleFileChange = async (e) => {
  *   例: '/data/user/huadian/demo_project/origin/las'
  *     → Bucket = 'data'
  *     → Key    = 'user/huadian/demo_project/origin/las/filename.las'
+ *
+ * @param {object} creds - 上传凭证，含 accessKey、secretKey、dir
+ * @param {File} file - 待上传文件
+ * @param {function(number): void} onProgress - 单文件进度回调，参数为 0–100
+ * @returns {Promise<object>} SDK 上传完成结果
  */
 const uploadToRustfs = (creds, file, onProgress) => {
   const parts     = creds.dir.replace(/^\//, '').split('/')
