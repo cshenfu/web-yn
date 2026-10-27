@@ -352,7 +352,7 @@ const handleFileChange = async (e) => {
   let processName = ''
   if (files.length === 2 || files.length === 3) {
     try {
-      const res = await parseFileTitle({ fileName: baseName, fileType: 1 })
+      const res = await parseFileTitle({ fileName: baseName, fileType: item.type })
       if (res.code !== 200) {
         ElMessage.error(res.msg || '解析文件标题失败')
         return
