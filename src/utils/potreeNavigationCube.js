@@ -8,6 +8,20 @@ import {
 
 const CUBE_GAP_PX = 8
 const FALLBACK_HEADER_PX = 72
+const FACE_SIZE = 128
+const LABEL_FONT = '700 76px "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif'
+const LABEL_COLOR = '#F8F9FB'
+
+// 与顶栏菜单同一套蓝：上浅下深，前略亮，左右后依次收一点。
+// 下、后从平面背面看，要先水平翻转；左、右还要按 UV 旋转。
+const FACE_APPEARANCE = [
+  { mesh: 'top', label: '上', fill: '#8FCBFF', turn: 0, flipX: false },
+  { mesh: 'bottom', label: '下', fill: '#0E569E', turn: 0, flipX: true },
+  { mesh: 'front', label: '前', fill: '#3B93F6', turn: 0, flipX: false },
+  { mesh: 'back', label: '后', fill: '#2176D6', turn: 0, flipX: true },
+  { mesh: 'left', label: '左', fill: '#4A9EF2', turn: 90, flipX: true },
+  { mesh: 'right', label: '右', fill: '#5AAFF8', turn: -90, flipX: false },
+]
 
 const FACE_SETTERS = [
   ['setFrontView', 'F'],
@@ -81,6 +95,104 @@ function renderNavigationCubeOverlay(viewer) {
 }
 
 /**
+ * 画一面的高光和细边，靠近顶栏按钮的玻璃边。
+ *
+ * @param {CanvasRenderingContext2D} ctx - 贴图画布
+ * @returns {void}
+ */
+function paintFaceSheen(ctx) {
+  const shade = ctx.createLinearGradient(0, 0, 0, FACE_SIZE)
+  shade.addColorStop(0, 'rgba(255,255,255,0.32)')
+  shade.addColorStop(0.46, 'rgba(255,255,255,0)')
+  shade.addColorStop(1, 'rgba(6,40,96,0.2)')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, FACE_SIZE, FACE_SIZE)
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)'
+  ctx.lineWidth = 5
+  ctx.strokeRect(3.5, 3.5, FACE_SIZE - 7, FACE_SIZE - 7)
+}
+
+/**
+ * 把汉字画到贴图中心，并按该面的 UV 旋转。
+ *
+ * @param {CanvasRenderingContext2D} ctx - 贴图画布
+ * @param {string} label - 面上的字
+ * @param {number} turn - 顺时针旋转角度
+ * @param {boolean} flipX - 是否先水平翻转，抵消背面观看的镜像
+ * @returns {void}
+ */
+function paintFaceLabel(ctx, label, turn, flipX) {
+  ctx.fillStyle = LABEL_COLOR
+  ctx.font = LABEL_FONT
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.save()
+  ctx.translate(FACE_SIZE / 2, FACE_SIZE / 2)
+  if (flipX) ctx.scale(-1, 1)
+  ctx.rotate((turn * Math.PI) / 180)
+  ctx.fillText(label, 0, 2)
+  ctx.restore()
+}
+
+/**
+ * 生成单面贴图：底色、高光和汉字。
+ *
+ * @param {string} label - 面上的字
+ * @param {string} fill - 底色
+ * @param {number} turn - 顺时针旋转角度
+ * @param {boolean} flipX - 是否先水平翻转
+ * @returns {HTMLCanvasElement} 贴图画布
+ */
+function createFaceCanvas(label, fill, turn, flipX) {
+  const canvas = document.createElement('canvas')
+  canvas.width = FACE_SIZE
+  canvas.height = FACE_SIZE
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = fill
+  ctx.fillRect(0, 0, FACE_SIZE, FACE_SIZE)
+  paintFaceSheen(ctx)
+  paintFaceLabel(ctx, label, turn, flipX)
+  return canvas
+}
+
+/**
+ * 等 Potree 贴图加载完后，换成自定义画面。
+ *
+ * @param {object} mesh - 立方体的一个面
+ * @param {HTMLCanvasElement} canvas - 新贴图
+ * @returns {void}
+ */
+function paintFaceTexture(mesh, canvas) {
+  const paint = () => {
+    const map = mesh?.material?.map
+    if (!map) return false
+    map.image = canvas
+    map.needsUpdate = true
+    mesh.material.needsUpdate = true
+    return true
+  }
+  if (paint()) return
+  let tries = 0
+  const timer = window.setInterval(() => {
+    tries += 1
+    if (paint() || tries >= 40) window.clearInterval(timer)
+  }, 50)
+}
+
+/**
+ * 把六个面改成顶栏同色系，并写上上下左右前后。
+ *
+ * @param {object} cube - Potree.NavigationCube
+ * @returns {void}
+ */
+function applyNavigationCubeAppearance(cube) {
+  FACE_APPEARANCE.forEach((face) => {
+    const canvas = createFaceCanvas(face.label, face.fill, face.turn, face.flipX)
+    paintFaceTexture(cube[face.mesh], canvas)
+  })
+}
+
+/**
  * 把立方体点面和六个标准视角方法接到平滑飞行。
  *
  * @param {object} viewer - Potree.Viewer 实例
@@ -108,6 +220,7 @@ export function enablePotreeNavigationCube(viewer) {
   cube.screenOffsetTop = readCubeOffsetTop()
   cube.externalRender = true
   cube.visible = true
+  applyNavigationCubeAppearance(cube)
   viewer.addEventListener('render.pass.end', () => {
     renderNavigationCubeOverlay(viewer)
   })
