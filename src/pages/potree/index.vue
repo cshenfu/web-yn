@@ -846,18 +846,28 @@ const foundationPathOptions = computed(() => {
   }))
 })
 
+// 风机基础工序 code → 名称：历史数据 step 可能存的是旧名称，统一按 code 显示
+const FOUNDATION_PROCESS_NAME_MAP = {
+  1: '土石方',
+  2: '垫层',
+  3: '绑扎钢筋',
+  4: '浇筑模板',
+  5: '混凝土基础',
+  6: '基础回填',
+  7: '平台恢复',
+}
+
 // ② 施工工序从第一个方案的 constructionSequence 中获取，
 //    土石方只用于基础数据配置，不在这里作为可选工序展示
 const foundationProcessOptions = computed(() => {
   const firstType = _getTurbineFoundationTypes()[0]
 
   return (firstType?.constructionSequence ?? [])
-    .filter(item => item?.step !== '土石方')
     .map(item => ({
-      label: item.step,
-      value: item.roadProcessCode,
+      label: FOUNDATION_PROCESS_NAME_MAP[item?.roadProcessCode] ?? item?.step,
+      value: item?.roadProcessCode,
     }))
-    .filter(item => item.value != null)
+    .filter(item => item.value != null && item.label && item.label !== '土石方')
 })
 
 // ② 路段名称选项（当前类型下）

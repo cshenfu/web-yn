@@ -183,24 +183,29 @@ const PROCESS_CODE_MAP = {
   '土石方':     1,
   '垫层':       2,
   '绑扎钢筋':   3,
-  '教主模板':   4,
+  '浇筑模板':   4,
   '混凝土基础': 5,
   '基础回填':   6,
-  '平台回复':   7,
+  '平台恢复':   7,
 }
 const PROCESS_CODE_REVERSE_MAP = Object.fromEntries(
   Object.entries(PROCESS_CODE_MAP).map(([k, v]) => [v, k])
 )
+// 历史数据中 step 存的是旧名称（错别字），回显时做一次归一化
+const PROCESS_KEY_ALIAS_MAP = {
+  '教主模板': '浇筑模板',
+  '平台回复': '平台恢复',
+}
 
 // ─── 工序选项 ─────────────────────────────────────────────────
 const fanBaseProcessOptions = [
   { key: '土石方',     needThickness: false },
   { key: '垫层',       needThickness: true  },
   { key: '绑扎钢筋',   needThickness: false },
-  { key: '教主模板',   needThickness: false },
+  { key: '浇筑模板',   needThickness: false },
   { key: '混凝土基础', needThickness: false },
   { key: '基础回填',   needThickness: false },
-  { key: '平台回复',   needThickness: false },
+  { key: '平台恢复',   needThickness: false },
 ]
 
 // ─── 文件 DTO（普通对象，不参与响应式，不触发 watch）────────────
@@ -398,16 +403,21 @@ const getTurbineInfo = async () => {
         if (item.earthworkVolumeStr?.length) parsed.parsedEarthwork = item.earthworkVolumeStr
         if (item.keyData)                    parsed.parsedKeyData   = item.keyData
 
-        // 施工工序回显
-        const processes = (item.constructionSequence || []).map((seq) => {
-          const key = seq.step || PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || ''
-          const opt = fanBaseProcessOptions.find(p => p.key === key)
-          return {
+        // 施工工序回显：优先按 roadProcessCode 映射，避免历史数据里的旧 step 名称覆盖新名称
+        const seenKeys = new Set()
+        const processes = (item.constructionSequence || []).reduce((list, seq) => {
+          const rawKey = PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || seq.step || ''
+          const key    = PROCESS_KEY_ALIAS_MAP[rawKey] || rawKey
+          const opt    = fanBaseProcessOptions.find(p => p.key === key)
+          if (!opt || seenKeys.has(key)) return list
+          seenKeys.add(key)
+          list.push({
             key,
-            needThickness: opt?.needThickness ?? false,
+            needThickness: opt.needThickness,
             thickness:     seq.thickness != null ? String(seq.thickness) : '',
-          }
-        })
+          })
+          return list
+        }, [])
 
         return {
           id:            localId,
