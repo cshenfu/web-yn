@@ -1,7 +1,18 @@
 <template>
   <div class="project-manage-page">
-    <div class="list-panel map-side-panel" :class="{ collapsed: isCollapsed }">
-      <SideCollapseBtn :collapsed="isCollapsed" @toggle="toggleCollapse" />
+    <div class="hero-panel" :class="{ 'is-inactive': !isCollapsed }">
+      <OverviewHeroPanel @consult="handleConsult" @start="handleStartUse" />
+    </div>
+
+    <div
+      class="list-panel map-side-panel"
+      :class="{ 'is-list-hidden': isCollapsed }"
+    >
+      <SideCollapseBtn
+        v-show="!isCollapsed"
+        :collapsed="false"
+        @toggle="toggleCollapse"
+      />
 
       <ProjectListPanel
         :data-list="projectList"
@@ -41,6 +52,7 @@ import { ElMessage } from 'element-plus'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import LayerControlPanel from '@/components/layerControlPanel/index.vue'
 import ProjectListPanel from './components/ProjectListPanel.vue'
+import OverviewHeroPanel from './components/OverviewHeroPanel.vue'
 import ProjectMapPopup from './components/ProjectMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
@@ -60,7 +72,7 @@ const {
 
 const loading = ref(false)
 const loadingMore = ref(false)
-const isCollapsed = ref(false)
+const isCollapsed = ref(true)
 const isFirstActivate = ref(true)
 /** 页面处于激活状态时才写回共享地图标记、挂载选中项目的图层 */
 const isPageActive = ref(false)
@@ -225,6 +237,17 @@ const loadMore = () => {
 }
 
 /**
+ * 展开左侧项目列表，隐藏品牌介绍面板。
+ *
+ * @returns {void}
+ */
+const expandProjectList = () => {
+  if (!isCollapsed.value) return
+  isCollapsed.value = false
+  resizeMapViewSoon()
+}
+
+/**
  * 选中列表卡片并让地图飞到该项目，地图随之展示该项目的图层数据。
  *
  * @param {object} item - 项目数据
@@ -238,13 +261,14 @@ const handleSelect = (item) => {
 }
 
 /**
- * 点地图项目中心点：选中对应项目、定位并弹出项目气泡窗。
+ * 点地图项目中心点：展开项目列表、选中对应项目、定位并弹出项目气泡窗。
  *
  * @param {{type: string, data: object}} payload - 标记点击参数
  * @returns {void}
  */
 const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
+  expandProjectList()
   selectedId.value = data.id
   popupProjectId.value = data.id
   focusProject(data)
@@ -260,13 +284,37 @@ const handleMapBlankClick = () => {
 }
 
 /**
- * 展开或收起左侧面板。
+ * 展开或收起左侧项目列表。收起时露出品牌介绍面板。
  *
  * @returns {void}
  */
 const toggleCollapse = () => {
   isCollapsed.value = !isCollapsed.value
   resizeMapViewSoon()
+}
+
+/**
+ * 「开始使用」：展开左侧项目列表，进入可操作状态。
+ *
+ * @returns {void}
+ */
+const handleStartUse = () => {
+  expandProjectList()
+}
+
+/**
+ * 「业务咨询」：展开列表并选中首个项目，地图飞到该项目。
+ *
+ * @returns {void}
+ */
+const handleConsult = () => {
+  const first = projectList.value[0]
+  if (!first) {
+    ElMessage.info('当前暂无项目数据')
+    return
+  }
+  expandProjectList()
+  handleSelect(first)
 }
 
 const { handleAction, handleCreateProject } = useProjectActions()
@@ -339,6 +387,22 @@ onDeactivated(releaseOverviewMapBindings)
   background: transparent;
 }
 
+.hero-panel {
+  pointer-events: auto;
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 15;
+  width: 750px;
+  max-width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.hero-panel.is-inactive {
+  pointer-events: none;
+}
+
 .list-panel {
   pointer-events: auto;
   position: absolute;
@@ -365,7 +429,7 @@ onDeactivated(releaseOverviewMapBindings)
   border-top-left-radius: 4px;
 }
 
-.list-panel.collapsed {
+.list-panel.is-list-hidden {
   transform: translateX(-100%);
   box-shadow: none;
 }
