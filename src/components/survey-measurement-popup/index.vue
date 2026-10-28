@@ -428,7 +428,7 @@ function buildPathOffsetSummary(stats, sampleName) {
         tone: passed ? undefined : 'fail',
       },
       { label: '偏移处数', scan: offsetCount ?? '-', merged: true },
-      { label: '偏移总面积', scan: formatNumber(stats?.offsetArea), merged: true },
+      { label: '偏移面积', scan: formatNumber(stats?.offsetArea), merged: true },
       {
         label: '校验结果',
         scan: stats?.surveypointStatus ?? '-',
