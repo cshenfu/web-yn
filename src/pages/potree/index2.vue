@@ -229,6 +229,7 @@ const _extractCallbackGroups = (responseData) => {
 
 /**
  * 从分组中解析 potree metadata.json 地址。
+ * 默认取 output_files 中最后一个有效地址。
  *
  * @param {Array} groups - callBackDTOList 分组
  * @returns {string|null} 点云地址
@@ -238,9 +239,10 @@ const _extractPotreeUrl = (groups) => {
     if (!Array.isArray(group)) continue
     const potreeEntry = group.find((entry) => entry?.code === 'potree')
     if (!potreeEntry) continue
-    const potreeFile = (potreeEntry.output_files ?? []).find(
+    const files = (potreeEntry.output_files ?? []).filter(
       (file) => typeof file === 'string' && file.trim(),
     )
+    const potreeFile = files[files.length - 1]
     if (!potreeFile) continue
     const base = potreeFile.replace(/\/+$/, '')
     return base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
