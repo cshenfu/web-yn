@@ -177,7 +177,18 @@ const _GEOM_TYPE_MAP = {
   longitudinal_elevation: 'Point',
   center_offset:          'LineString',
   path_offset:            'Polygon',
+  wall_overlay:           'Polygon',
 }
+
+/** 面状指标：按 coordinates 嵌套深度区分 Polygon / MultiPolygon */
+const _POLYGON_CODES = new Set(['path_offset', 'wall_overlay'])
+
+/** 挡墙工序指标：长度卡 / 工程量卡都要同时铺挡墙叠图 */
+const WALL_LAYER_INDICATORS = new Set([
+  'wall_length',
+  'wall_material_qty',
+  'wall_overlay',
+])
 
 /**
  * code → 第四个下拉框选项映射（potree 不出现在下拉框中）
@@ -193,6 +204,9 @@ const _FD_CODE_TO_OPTION = {
   rebar:                  { label: '钢筋质量', value: 'rebar'                  },
   building_area:          { label: '建筑面积', value: 'building_area'          },
   retaining_wall:         { label: '挡墙',     value: 'retaining_wall'         },
+  wall_length:            { label: '长度',     value: 'wall_length'            },
+  wall_material_qty:      { label: '材料工程量', value: 'wall_material_qty'     },
+  wall_overlay:           { label: '挡墙叠图', value: 'wall_overlay'           },
 }
 
 /**
@@ -291,8 +305,7 @@ const _buildRoadData = (grouped) => {
         type: 'FeatureCollection',
         features: (entry.geometry ?? []).map(item => {
           let actualType = geomType
-          if (code === 'path_offset') {
-            // 判断是 Polygon 还是 MultiPolygon
+          if (_POLYGON_CODES.has(code)) {
             actualType = typeof item.coordinates?.[0]?.[0]?.[0] === 'number'
               ? 'Polygon'
               : 'MultiPolygon'
@@ -300,7 +313,7 @@ const _buildRoadData = (grouped) => {
           return {
             type:       'Feature',
             geometry:   { type: actualType, coordinates: item.coordinates },
-            properties: item.properties,
+            properties: item.properties ?? {},
           }
         }),
       },
@@ -715,6 +728,9 @@ const resolveLegendData = (indicator) => {
   if (indicator === 'earthwork') {
     return _buildEarthworkData(currentGroupedData.value)?.cutFillZones ?? null
   }
+  if (WALL_LAYER_INDICATORS.has(indicator)) {
+    return ROAD_DATA.wall_overlay?.geojson ?? null
+  }
   return ROAD_DATA[indicator]?.geojson ?? null
 }
 
@@ -876,6 +892,14 @@ const applyModuleProcess = async (processCode) => {
  */
 const getEntityDisplayName = () => getSelectOptionLabel(entityOptions, selectedEntity.value)
 
+const SUMMARY_CODE_MAP = {
+  earthwork: 'earthwork_volume',
+  building_area: 'building_area',
+  retaining_wall: 'retaining_wall',
+  wall_length: 'wall_length',
+  wall_material_qty: 'wall_material_qty',
+}
+
 /**
  * 汇总类指标的对比数据。
  *
@@ -883,9 +907,6 @@ const getEntityDisplayName = () => getSelectOptionLabel(entityOptions, selectedE
  * @returns {object|null} 对比指标
  */
 const getSummaryStats = (indicator) => {
-  if (indicator === 'earthwork') {
-    return currentGroupedData.value?.earthwork_volume?.comparisonIndicators ?? null
-  }
   if (indicator === 'center_offset') {
     return ROAD_DATA.center_offset?.geojson?.features?.[0]?.properties
       ?? ROAD_DATA.center_offset?.comparisonIndicators?.[0]
@@ -894,13 +915,9 @@ const getSummaryStats = (indicator) => {
   if (indicator === 'path_offset') {
     return ROAD_DATA.path_offset?.comparisonIndicators?.[0] ?? null
   }
-  if (indicator === 'building_area') {
-    return currentGroupedData.value?.building_area?.comparisonIndicators ?? null
-  }
-  if (indicator === 'retaining_wall') {
-    return currentGroupedData.value?.retaining_wall?.comparisonIndicators ?? null
-  }
-  return null
+  const code = SUMMARY_CODE_MAP[indicator]
+  if (!code) return null
+  return currentGroupedData.value?.[code]?.comparisonIndicators ?? null
 }
 
 /**
@@ -954,6 +971,10 @@ const applyIndicatorLayers = (val) => {
   } else if (val === 'dimension') loadDimensionLayer()
   else if (val === 'rebar') loadRebarLayer()
   else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
+  else if (WALL_LAYER_INDICATORS.has(val)) {
+    loadWallOverlayMeshes()
+    if (val !== 'wall_overlay') showSummaryCard(val)
+  }
 }
 
 /**
@@ -1376,6 +1397,36 @@ const loadPathOffsetMeshes = (geojson) => {
       }
     },
   })
+}
+
+/**
+ * 施工挡墙铺在下层、设计挡墙铺在上层，避免大面挡住条带。
+ *
+ * @param {Array} features - 挡墙 GeoJSON features
+ * @returns {Array} 排序后的 features
+ */
+const sortWallOverlayFeatures = (features) => {
+  const order = { constructionWall: 0, designWall: 1 }
+  return [...features].sort((a, b) => {
+    const oa = order[a.properties?.featureType] ?? 0
+    const ob = order[b.properties?.featureType] ?? 0
+    return oa - ob
+  })
+}
+
+/**
+ * 把挡墙叠图面片铺到 Potree overlay canvas。
+ *
+ * @returns {void}
+ */
+const loadWallOverlayMeshes = () => {
+  const geojson = ROAD_DATA.wall_overlay?.geojson
+  if (!viewer || !geojson?.features?.length) return
+  pathOffsetMeshes = buildPathOffsetMeshes(
+    { ...geojson, features: sortWallOverlayFeatures(geojson.features) },
+    viewer,
+    { allowedLabels: null, showAreaLabel: false },
+  )
 }
 
 const clearPathOffsetMeshes = () => {

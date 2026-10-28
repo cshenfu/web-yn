@@ -18,6 +18,9 @@ const LEGEND_TITLES = {
   center_offset:          '长度图例',
   path_offset:            '路径偏移图例',
   earthwork:              '土石方图例',
+  wall_overlay:           '挡墙叠图图例',
+  wall_length:            '挡墙叠图图例',
+  wall_material_qty:      '挡墙叠图图例',
 }
 
 const PATH_OFFSET_LABELS = ['施工道路', '设计道路', '重叠道路面']
@@ -91,6 +94,25 @@ function buildPathOffsetItems(geojson) {
 }
 
 /**
+ * 挡墙叠图图例项：按 label 去重，颜色优先取 properties.color。
+ *
+ * @param {object|null} geojson - 挡墙叠图 GeoJSON
+ * @returns {Array<{label: string, color: string, type: string}>} 图例项
+ */
+function buildWallOverlayItems(geojson) {
+  const items = []
+  const seen = new Set()
+  for (const feature of geojson?.features ?? []) {
+    const label = feature.properties?.label
+    if (!label || seen.has(label)) continue
+    seen.add(label)
+    const color = feature.properties?.color ?? FEATURE_STYLE[label]?.color ?? '#FF8800'
+    items.push({ label, color, type: 'area' })
+  }
+  return items
+}
+
+/**
  * 土石方图例项：只列出数据中实际存在的挖方 / 填方，颜色优先取 zone.color。
  *
  * @param {Array|null} zones - cutFillZones 数组
@@ -111,6 +133,9 @@ const ITEM_BUILDERS = {
   center_offset:          buildCenterLineItems,
   path_offset:            buildPathOffsetItems,
   earthwork:              buildEarthworkItems,
+  wall_overlay:           buildWallOverlayItems,
+  wall_length:            buildWallOverlayItems,
+  wall_material_qty:      buildWallOverlayItems,
 }
 
 /**

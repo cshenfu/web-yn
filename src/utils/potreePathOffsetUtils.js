@@ -554,97 +554,125 @@
    '设计道路': { color: '#3A7BD5', opacity: 0.55 },
    '施工道路': { color: '#E74C3C', opacity: 0.55 },
    '重叠道路面':    { color: '#27AE60', opacity: 0.55 },
+   '设计挡墙': { color: '#EAB308', opacity: 0.55 },
+   '施工挡墙': { color: '#1F6BFF', opacity: 0.55 },
  }
  
  /**
-  * 构建路径偏移面网格，渲染到独立 overlay canvas（始终在点云之上）
-  * 同时在每个面的重心处添加面积标注 Sprite。
+  * 解析面片绘制选项。
+  *
+  * @param {object} [options] - 可选配置
+  * @param {Set<string>|null} [options.allowedLabels] - 允许的 label；null 表示不过滤
+  * @param {boolean} [options.showAreaLabel] - 是否绘制面积文字，默认 true
+  * @returns {{labelFilter: Set<string>|null, showAreaLabel: boolean}} 解析结果
+  */
+ function resolveOverlayOptions(options) {
+   const labelFilter = options?.allowedLabels === undefined
+     ? ALLOWED_LABELS
+     : options.allowedLabels
+   return {
+     labelFilter,
+     showAreaLabel: options?.showAreaLabel !== false,
+   }
+ }
+
+ /**
+  * 为单个 Polygon 创建 overlay 面片，可选面积标注。
+  *
+  * @param {Array} ring - 外环坐标
+  * @param {object} feature - GeoJSON feature
+  * @param {string} colorHex - 填充色
+  * @param {number} opacity - 透明度
+  * @param {boolean} showAreaLabel - 是否绘制面积文字
+  * @returns {object|null} 可 dispose 的对象
+  */
+ function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel) {
+   if (!ring?.length) return null
+   const origin = ring[0]
+   const geometry = buildPolygonGeometry(ring, origin)
+   if (!geometry) return null
+   const material = new THREE.MeshBasicMaterial({
+     color: new THREE.Color(colorHex),
+     side: THREE.DoubleSide,
+     transparent: true,
+     opacity,
+     depthWrite: false,
+     depthTest: false,
+   })
+   const mesh = new THREE.Mesh(geometry, material)
+   mesh.position.set(origin[0], origin[1], origin[2] ?? 0)
+   mesh.frustumCulled = false
+   _overlayScene.add(mesh)
+   const obj = {
+     mesh, geometry, material,
+     labelMesh: null, labelGeo: null, labelMat: null, labelTex: null,
+   }
+   if (showAreaLabel) attachAreaLabel(obj, feature, ring)
+   return obj
+ }
+
+ /**
+  * 给面片附加面积文字，失败不影响面片。
+  *
+  * @param {object} obj - 面片对象
+  * @param {object} feature - GeoJSON feature
+  * @param {Array} ring - 外环坐标
+  * @returns {void}
+  */
+ function attachAreaLabel(obj, feature, ring) {
+   try {
+     const areaM2 = feature.properties?.area != null
+       ? feature.properties.area
+       : computePolygonArea(ring)
+     const centroid = computePolygonCentroid(ring)
+     const { labelMesh, labelGeo, labelMat, labelTex } = makeAreaLabel(
+       feature.properties?.label,
+       areaM2,
+     )
+     labelMesh.position.set(centroid.x, centroid.y, centroid.z + Z_OFFSET + 0.2)
+     _overlayScene.add(labelMesh)
+     obj.labelMesh = labelMesh
+     obj.labelGeo = labelGeo
+     obj.labelMat = labelMat
+     obj.labelTex = labelTex
+   } catch (e) {
+     console.warn('[PathOffset] 面积标注创建失败（面片正常显示）:', e)
+   }
+ }
+
+ /**
+  * 构建路径偏移 / 挡墙叠图面网格，渲染到独立 overlay canvas。
   *
   * @param {object} geojson - 含 Polygon/MultiPolygon 特征的 GeoJSON
-  * @param {object} viewer  - Potree Viewer 实例
+  * @param {object} viewer - Potree Viewer 实例
+  * @param {object} [options] - 可选配置
+  * @param {Set<string>|null} [options.allowedLabels] - 允许的 label；null 表示不过滤
+  * @param {boolean} [options.showAreaLabel] - 是否绘制面积文字，默认 true
   * @returns {Array} objects - 用于后续 dispose 的对象数组
   */
- export function buildPathOffsetMeshes(geojson, viewer) {
+ export function buildPathOffsetMeshes(geojson, viewer, options = {}) {
    if (!viewer || !geojson?.features?.length) return []
- 
    _initOverlay(viewer)
    if (!_overlayScene) return []
- 
+   const { labelFilter, showAreaLabel } = resolveOverlayOptions(options)
    const objects = []
- 
    for (const feature of geojson.features) {
      const label = feature.properties?.label
-     console.log('[PathOffset] feature label:', label, '| allowed:', ALLOWED_LABELS.has(label))
-     if (!ALLOWED_LABELS.has(label)) continue
- 
+     if (labelFilter && !labelFilter.has(label)) continue
      const geoType = feature.geometry?.type
-     console.log('[PathOffset] geoType:', geoType, '| coords length:', feature.geometry?.coordinates?.length)
      if (geoType !== 'Polygon' && geoType !== 'MultiPolygon') continue
- 
-     const polygons =
-       geoType === 'Polygon'
-         ? [feature.geometry.coordinates]
-         : feature.geometry.coordinates
- 
-     const style    = FEATURE_STYLE[label] ?? { color: '#FF8800', opacity: 0.55 }
+     const polygons = geoType === 'Polygon'
+       ? [feature.geometry.coordinates]
+       : feature.geometry.coordinates
+     const style = FEATURE_STYLE[label] ?? { color: '#FF8800', opacity: 0.55 }
      const colorHex = feature.properties?.color ?? style.color
-     const opacity  = style.opacity
- 
      for (const polyRings of polygons) {
-       const ring = polyRings[0]
-       if (!ring?.length) continue
- 
-       const origin   = ring[0]
-       const geometry = buildPolygonGeometry(ring, origin)
-       if (!geometry) continue
- 
-       const material = new THREE.MeshBasicMaterial({
-         color:       new THREE.Color(colorHex),
-         side:        THREE.DoubleSide,
-         transparent: true,
-         opacity,
-         depthWrite:  false,
-         depthTest:   false,
-       })
- 
-       const mesh = new THREE.Mesh(geometry, material)
-       mesh.position.set(origin[0], origin[1], origin[2] ?? 0)
-       mesh.frustumCulled = false
- 
-       _overlayScene.add(mesh)
- 
-       // ★ 面片先存入，保证面片一定渲染，标注出错不影响面片
-       const obj = { mesh, geometry, material,
-                     labelMesh: null, labelGeo: null, labelMat: null, labelTex: null }
-       objects.push(obj)
- 
-       // ★ 标注用独立 try-catch，出错只影响文字，绝不影响面片
-       try {
-         // 优先用后端返回的 area 字段，没有则用鞋带公式计算
-         // ⚠️ 如果字段名不是 area，请改成实际字段名，例如 areaValue / surfaceArea
-         const areaM2 = feature.properties?.area != null
-           ? feature.properties.area
-           : computePolygonArea(ring)
- 
-         const centroid = computePolygonCentroid(ring)
- 
-         // PlaneGeometry 朝向 +Z（朝上），自然平铺在水平路面上
-         const { labelMesh, labelGeo, labelMat, labelTex } = makeAreaLabel(label, areaM2)
- 
-         // Z 轴略高于面片，避免 Z-fighting
-         labelMesh.position.set(centroid.x, centroid.y, centroid.z + Z_OFFSET + 0.2)
-         _overlayScene.add(labelMesh)
- 
-         obj.labelMesh = labelMesh
-         obj.labelGeo  = labelGeo
-         obj.labelMat  = labelMat
-         obj.labelTex  = labelTex
-       } catch (e) {
-         console.warn('[PathOffset] 面积标注创建失败（面片正常显示）:', e)
-       }
+       const obj = addOverlayPolygon(
+         polyRings[0], feature, colorHex, style.opacity, showAreaLabel,
+       )
+       if (obj) objects.push(obj)
      }
    }
- 
    _startRenderLoop(viewer)
    return objects
  }

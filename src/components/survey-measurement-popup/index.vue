@@ -259,9 +259,13 @@ const summaryModel = computed(() => {
   if (props.indicator === 'earthwork') {
     return buildEarthworkSummary(props.stats, props.sampleName)
   }
-  if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall') {
+  if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall'
+      || props.indicator === 'wall_length') {
     const title = props.indicator === 'retaining_wall' ? '挡墙' : '长度'
     return buildLengthSummary(props.stats, props.sampleName, title)
+  }
+  if (props.indicator === 'wall_material_qty') {
+    return buildLengthSummary(props.stats, props.sampleName, '材料工程量', '工程量')
   }
   if (props.indicator === 'path_offset') {
     return buildPathOffsetSummary(props.stats, props.sampleName)
@@ -366,14 +370,15 @@ function buildEarthworkSummary(stats, sampleName) {
 }
 
 /**
- * 组装长度 / 挡墙白卡行。
+ * 组装长度 / 挡墙 / 材料工程量白卡行。
  *
  * @param {object|null} stats - 对比指标或要素属性
  * @param {string} sampleName - 采样列文案
  * @param {string} title - 卡片标题
+ * @param {string} [scanLabel='长度'] - 扫描行标签
  * @returns {object} 白卡模型
  */
-function buildLengthSummary(stats, sampleName, title) {
+function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
   const passed = isStatusPass(stats)
   return {
     title,
@@ -381,8 +386,8 @@ function buildLengthSummary(stats, sampleName, title) {
     failed: !passed,
     rows: filterQualificationRows([
       {
-        label: '长度',
-        scan: formatNumber(stats?.surveypointLength),
+        label: scanLabel,
+        scan: formatNumber(stats?.surveypointLength ?? stats?.measurement),
         design: formatNumber(stats?.designValue),
       },
       {
