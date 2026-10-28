@@ -18,16 +18,14 @@ const MAP_ROUTE_NAMES = [
 
 /**
  * 计算左侧悬浮面板占用的宽度，地图用该值把地球放到右侧可视区中心。
+ * 面板收起后不再为三角按钮留白，按钮叠在地图上，避免左侧露出底图缝。
  *
  * @param {HTMLElement|null|undefined} panelEl 侧栏面板根节点
  * @returns {number} 左侧需要让出的像素宽度
  */
 export function computeMapSidePanelInset(panelEl) {
   if (!panelEl) return 0
-  if (panelEl.classList.contains('collapsed')) {
-    const btn = panelEl.querySelector('.collapse-btn')
-    return btn ? Math.round(btn.getBoundingClientRect().width) : 0
-  }
+  if (panelEl.classList.contains('collapsed')) return 0
   return Math.round(panelEl.getBoundingClientRect().width)
 }
 

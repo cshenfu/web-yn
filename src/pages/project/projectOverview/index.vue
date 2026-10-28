@@ -1,16 +1,19 @@
 <template>
   <div class="project-manage-page">
-    <div class="hero-panel" :class="{ 'is-inactive': !isCollapsed }">
+    <div v-show="heroVisible" class="hero-panel">
       <OverviewHeroPanel @start="handleStartUse" />
     </div>
 
     <div
       class="list-panel map-side-panel"
-      :class="{ 'is-list-hidden': isCollapsed }"
+      :class="{
+        'is-list-hidden': isCollapsed,
+        collapsed: isCollapsed && !heroVisible,
+      }"
     >
       <SideCollapseBtn
-        v-show="!isCollapsed"
-        :collapsed="false"
+        v-show="!heroVisible"
+        :collapsed="isCollapsed"
         @toggle="toggleCollapse"
       />
 
@@ -72,6 +75,8 @@ const {
 
 const loading = ref(false)
 const loadingMore = ref(false)
+/** 品牌介绍是否仍在展示；进入项目列表后隐藏，收起列表时不再挡地图 */
+const heroVisible = ref(true)
 const isCollapsed = ref(true)
 const isFirstActivate = ref(true)
 /** 页面处于激活状态时才写回共享地图标记、挂载选中项目的图层 */
@@ -237,13 +242,13 @@ const loadMore = () => {
 }
 
 /**
- * 展开左侧项目列表，隐藏品牌介绍面板。
+ * 展开左侧项目列表，并关掉品牌介绍，避免收起列表后仍挡住地图。
  *
  * @returns {void}
  */
 const expandProjectList = () => {
-  if (!isCollapsed.value) return
-  isCollapsed.value = false
+  heroVisible.value = false
+  if (isCollapsed.value) isCollapsed.value = false
   resizeMapViewSoon()
 }
 
@@ -284,7 +289,7 @@ const handleMapBlankClick = () => {
 }
 
 /**
- * 展开或收起左侧项目列表。收起时露出品牌介绍面板。
+ * 展开或收起左侧项目列表。收起后地图铺满，不再露出品牌介绍。
  *
  * @returns {void}
  */
@@ -382,10 +387,6 @@ onDeactivated(releaseOverviewMapBindings)
   max-width: 100%;
   height: 100%;
   box-sizing: border-box;
-}
-
-.hero-panel.is-inactive {
-  pointer-events: none;
 }
 
 .list-panel {
