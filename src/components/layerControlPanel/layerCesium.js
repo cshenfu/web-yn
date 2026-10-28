@@ -7,9 +7,12 @@ import {
   BUILD_STYLE,
   DESIGN_STYLE,
   FAN_MODEL_COLORS,
+  FAN_MODEL_MAX_DISTANCE,
   FAN_MODEL_MIN_PIXEL_SIZE,
   FAN_MODEL_SCALE,
   FAN_MODEL_URL,
+  FAN_STATUS_ICONS,
+  FAN_STATUS_ICON_SIZE,
   FEATURE_MAX_DISTANCE,
   HIGHLIGHT_STYLE,
   LABEL_MAX_DISTANCE,
@@ -199,8 +202,37 @@ function fanStatusColor(status, opacity) {
 }
 
 /**
+ * 按施工状态取风机图标。小比例尺（相机较远）时显示。
+ *
+ * @param {string|null|undefined} status - pending / doing / done
+ * @returns {object} billboard 配置
+ */
+function fanStatusBillboard(status) {
+  const image = FAN_STATUS_ICONS[status] || FAN_STATUS_ICONS.pending
+  const { width, height } = FAN_STATUS_ICON_SIZE
+  return {
+    image,
+    width,
+    height,
+    verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    scaleByDistance: new Cesium.NearFarScalar(
+      FAN_MODEL_MAX_DISTANCE,
+      1,
+      FEATURE_MAX_DISTANCE,
+      0.8,
+    ),
+    distanceDisplayCondition: new Cesium.DistanceDisplayCondition(
+      FAN_MODEL_MAX_DISTANCE,
+      FEATURE_MAX_DISTANCE,
+    ),
+  }
+}
+
+/**
  * 风机三维模型配置。原点在塔筒底部，站在坐标点上。
  * runAnimations 播放 glTF 里的 rotorSpin（约 12 转/分）。
+ * 仅在相机靠近后显示，远距改用状态图标。
  *
  * @param {object} color - Cesium.Color
  * @returns {object} model 配置
@@ -213,7 +245,7 @@ function fanStatusModel(color) {
     color,
     colorBlendMode: Cesium.ColorBlendMode.REPLACE,
     runAnimations: true,
-    distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, FEATURE_MAX_DISTANCE),
+    distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, FAN_MODEL_MAX_DISTANCE),
   }
 }
 
@@ -239,7 +271,7 @@ function fanNameLabel(name) {
 }
 
 /**
- * 风机施工状态模型：蓝=未开工、黄=施工中、绿=已完成。
+ * 风机施工状态：远距用蓝/黄/绿三张图，近距用同色三维模型。
  *
  * @param {object} item - LayerItem
  * @param {object} position - Cartesian3
@@ -251,16 +283,19 @@ function buildFanStatusEntity(item, position) {
     options: {
       position,
       model: fanStatusModel(fanStatusColor(item.status, 1)),
+      billboard: fanStatusBillboard(item.status),
       label: fanNameLabel(item.name),
     },
     paint: (entity, opacity) => {
       entity.model.color = fanStatusColor(item.status, opacity)
+      entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
     },
   }
 }
 
 /**
- * 构建施工几何实体：风机为染色模型，线为状态色实线，面为状态色填充 + 实线边。
+ * 构建施工几何实体：风机近距为染色模型、远距为状态图，线为状态色实线，
+ * 面为状态色填充 + 实线边。
  *
  * @param {object} item - LayerItem
  * @param {object} geometry - 几何
@@ -293,7 +328,7 @@ function buildBuildEntity(item, geometry) {
 }
 
 /**
- * 名称标签实体配置。风机名称跟施工状态模型走，这里不再单独画。
+ * 名称标签实体配置。风机名称跟风机实体走，这里不再单独画。
  *
  * @param {object} item - LayerItem
  * @returns {object|null} 实体配置，无锚点或无需标签时为 null
@@ -371,15 +406,30 @@ export class LayerScene {
   }
 
   /**
-   * 是否有正在显示的风机模型。
+   * 相机是否近到可以看到该风机三维模型。
    *
-   * @returns {boolean} 有可见风机时为 true
+   * @param {object} entity - 风机实体
+   * @returns {boolean} 在模型显示距离内为 true
+   */
+  isFanModelInRange(entity) {
+    const position = entity.position?.getValue(this.viewer.clock.currentTime)
+    if (!position) return false
+    const distance = Cesium.Cartesian3.distance(this.viewer.camera.positionWC, position)
+    return distance < FAN_MODEL_MAX_DISTANCE
+  }
+
+  /**
+   * 是否有正在近距显示的风机三维模型。远距只出状态图，不必驱动叶片动画。
+   *
+   * @returns {boolean} 有可见风机模型时为 true
    */
   hasVisibleFan() {
     return ['design', 'build'].some((key) => {
       const source = this.sources[key]
       if (!source?.show) return false
-      return source.entities.values.some((entity) => entity.show && entity._layerPanel?.isFan)
+      return source.entities.values.some((entity) => (
+        entity.show && entity._layerPanel?.isFan && this.isFanModelInRange(entity)
+      ))
     })
   }
 
