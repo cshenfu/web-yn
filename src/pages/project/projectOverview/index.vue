@@ -1,7 +1,7 @@
 <template>
   <div class="project-manage-page">
     <div class="hero-panel" :class="{ 'is-inactive': !isCollapsed }">
-      <OverviewHeroPanel @consult="handleConsult" @start="handleStartUse" />
+      <OverviewHeroPanel @start="handleStartUse" />
     </div>
 
     <div
@@ -300,21 +300,6 @@ const toggleCollapse = () => {
  */
 const handleStartUse = () => {
   expandProjectList()
-}
-
-/**
- * 「业务咨询」：展开列表并选中首个项目，地图飞到该项目。
- *
- * @returns {void}
- */
-const handleConsult = () => {
-  const first = projectList.value[0]
-  if (!first) {
-    ElMessage.info('当前暂无项目数据')
-    return
-  }
-  expandProjectList()
-  handleSelect(first)
 }
 
 const { handleAction, handleCreateProject } = useProjectActions()

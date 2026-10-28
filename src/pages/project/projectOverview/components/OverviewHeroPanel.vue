@@ -1,7 +1,6 @@
 <template>
   <div class="overview-hero">
     <div class="overview-hero__space"></div>
-    <div class="overview-hero__stars"></div>
 
     <section class="overview-hero__content">
       <div class="overview-hero__eyebrow">
@@ -13,13 +12,6 @@
         聚焦新能源项目建设期的工程基建场景，通过 数智化监测系统实现施工过程数据化采集、异常识别与智能预警，构建标准化、可视化、可回溯的工程管理体系。
       </p>
       <div class="overview-hero__actions">
-        <button
-          type="button"
-          class="overview-hero__primary"
-          @click="$emit('consult')"
-        >
-          业务咨询
-        </button>
         <button
           type="button"
           class="overview-hero__secondary"
@@ -38,7 +30,7 @@
 </template>
 
 <script setup>
-defineEmits(['consult', 'start'])
+defineEmits(['start'])
 </script>
 
 <style scoped>
@@ -51,51 +43,17 @@ defineEmits(['consult', 'start'])
   isolation: isolate;
 }
 
-.overview-hero__space,
-.overview-hero__stars {
+.overview-hero__space {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-}
-
-.overview-hero__space {
   z-index: 0;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(1, 5, 13, 0.98) 0%,
-      rgba(1, 6, 16, 0.94) 52%,
-      rgba(0, 3, 10, 0.92) 100%
-    ),
-    url('@/assets/img/home/taikong.jpeg') center / cover no-repeat,
-    radial-gradient(circle at 62% 45%, #09245d 0, #020816 48%, #01040a 100%);
-}
-
-.overview-hero__stars {
-  z-index: 1;
-  opacity: 0.56;
-  background-image:
-    radial-gradient(
-      circle at 12% 32%,
-      rgba(153, 207, 255, 0.8) 0 1px,
-      transparent 1.6px
-    ),
-    radial-gradient(
-      circle at 28% 78%,
-      rgba(255, 255, 255, 0.75) 0 1px,
-      transparent 1.5px
-    ),
-    radial-gradient(
-      circle at 39% 18%,
-      rgba(78, 158, 255, 0.8) 0 1px,
-      transparent 1.6px
-    ),
-    radial-gradient(
-      circle at 76% 26%,
-      rgba(255, 255, 255, 0.65) 0 1px,
-      transparent 1.6px
-    );
-  background-size: 210px 190px, 230px 230px, 180px 210px, 250px 220px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(1, 5, 13, 0.72) 0%,
+    rgba(1, 6, 16, 0.48) 52%,
+    rgba(0, 3, 10, 0.16) 100%
+  );
 }
 
 .overview-hero__content {
@@ -164,13 +122,6 @@ defineEmits(['consult', 'start'])
   font-size: 13px;
 }
 
-.overview-hero__primary {
-  border: 0;
-  background: linear-gradient(135deg, #0574ff, #114bd8);
-  box-shadow: 0 0 22px rgba(19, 124, 255, 0.38);
-  font-weight: 700;
-}
-
 .overview-hero__secondary {
   border: 1px solid rgba(190, 213, 255, 0.32);
   background: rgba(255, 255, 255, 0.08);
@@ -180,8 +131,6 @@ defineEmits(['consult', 'start'])
   display: flex;
   gap: 20px;
   margin-top: 29px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(173, 204, 255, 0.13);
   color: rgba(221, 233, 255, 0.6);
   font-size: 11px;
 }

@@ -11,7 +11,11 @@
 
     <main
       class="layout-main"
-      :class="{ 'is-map-route': showSharedMap, 'is-data-overview': isDataOverview }"
+      :class="{
+        'is-map-route': showSharedMap,
+        'is-data-overview': isDataOverview,
+        'is-overview': isOverview,
+      }"
       :style="{ '--map-safe-left': `${mapSafeLeft}px` }"
     >
       <CesiumMap
@@ -75,6 +79,7 @@ const {
 } = useVisualizationNav()
 
 const isDataOverview = computed(() => route.name === 'cesium')
+const isOverview = computed(() => route.name === 'projectOverview')
 const headMenus = computed(() => (
   isDataOverview.value ? visualizationMenus : PROJECT_MENUS
 ))
@@ -177,6 +182,16 @@ onBeforeUnmount(() => {
 .layout-main.is-map-route {
   height: calc(100vh - var(--app-header-height, 56px));
   overflow: clip;
+}
+
+/* 星空铺满主区域，品牌面板显示左侧裁切，地球外缘与面板共用同一张图 */
+.layout-main.is-overview {
+  background: #05070f url('@/assets/img/home/aiearth-starfield.jpg') center / cover
+    no-repeat;
+}
+
+.layout-main.is-overview :deep(.cesium-map-container) {
+  background: transparent;
 }
 
 .layout-map {
