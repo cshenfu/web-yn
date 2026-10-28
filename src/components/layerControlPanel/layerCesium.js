@@ -6,8 +6,10 @@ import * as Cesium from 'cesium'
 import {
   BUILD_STYLE,
   DESIGN_STYLE,
-  FAN_STATUS_ICONS,
-  FAN_STATUS_ICON_SIZE,
+  FAN_MODEL_COLORS,
+  FAN_MODEL_MIN_PIXEL_SIZE,
+  FAN_MODEL_SCALE,
+  FAN_MODEL_URL,
   FEATURE_MAX_DISTANCE,
   HIGHLIGHT_STYLE,
   LABEL_MAX_DISTANCE,
@@ -185,27 +187,38 @@ function buildDesignEntity(item, geometry) {
 }
 
 /**
- * 按施工状态取风机图标。
+ * 风机模型染色。同一份 fengche.glb 按状态换漫反射。
  *
  * @param {string|null|undefined} status - pending / doing / done
- * @returns {object} billboard 配置
+ * @param {number} opacity - 透明度 0–1
+ * @returns {object} Cesium.Color
  */
-function fanStatusBillboard(status) {
-  const image = FAN_STATUS_ICONS[status] || FAN_STATUS_ICONS.pending
-  const { width, height } = FAN_STATUS_ICON_SIZE
+function fanStatusColor(status, opacity) {
+  const css = FAN_MODEL_COLORS[status] || FAN_MODEL_COLORS.pending
+  return Cesium.Color.fromCssColorString(css).withAlpha(opacity)
+}
+
+/**
+ * 风机三维模型配置。原点在塔筒底部，站在坐标点上。
+ * runAnimations 播放 glTF 里的 rotorSpin（约 12 转/分）。
+ *
+ * @param {object} color - Cesium.Color
+ * @returns {object} model 配置
+ */
+function fanStatusModel(color) {
   return {
-    image,
-    width,
-    height,
-    verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-    disableDepthTestDistance: Number.POSITIVE_INFINITY,
-    scaleByDistance: new Cesium.NearFarScalar(1_000, 1.4, FEATURE_MAX_DISTANCE, 0.8),
+    uri: FAN_MODEL_URL,
+    scale: FAN_MODEL_SCALE,
+    minimumPixelSize: FAN_MODEL_MIN_PIXEL_SIZE,
+    color,
+    colorBlendMode: Cesium.ColorBlendMode.REPLACE,
+    runAnimations: true,
     distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, FEATURE_MAX_DISTANCE),
   }
 }
 
 /**
- * 风机名称标签，锚在图标底部下方。
+ * 风机名称标签，锚在模型底部下方。
  *
  * @param {string} name - 风机编号
  * @returns {object} label 配置
@@ -226,27 +239,28 @@ function fanNameLabel(name) {
 }
 
 /**
- * 风机施工状态图标：黄=施工中、蓝=未开工、绿=已完成。
+ * 风机施工状态模型：蓝=未开工、黄=施工中、绿=已完成。
  *
  * @param {object} item - LayerItem
  * @param {object} position - Cartesian3
- * @returns {{options: object, paint: Function}} 实体配置与着色函数
+ * @returns {{options: object, paint: Function, isFan: boolean}} 实体配置与着色函数
  */
 function buildFanStatusEntity(item, position) {
   return {
+    isFan: true,
     options: {
       position,
-      billboard: fanStatusBillboard(item.status),
+      model: fanStatusModel(fanStatusColor(item.status, 1)),
       label: fanNameLabel(item.name),
     },
     paint: (entity, opacity) => {
-      entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
+      entity.model.color = fanStatusColor(item.status, opacity)
     },
   }
 }
 
 /**
- * 构建施工几何实体：风机为状态图标，线为状态色实线，面为状态色填充 + 实线边。
+ * 构建施工几何实体：风机为染色模型，线为状态色实线，面为状态色填充 + 实线边。
  *
  * @param {object} item - LayerItem
  * @param {object} geometry - 几何
@@ -279,7 +293,7 @@ function buildBuildEntity(item, geometry) {
 }
 
 /**
- * 名称标签实体配置。风机名称跟施工状态图标走，这里不再单独画。
+ * 名称标签实体配置。风机名称跟施工状态模型走，这里不再单独画。
  *
  * @param {object} item - LayerItem
  * @returns {object|null} 实体配置，无锚点或无需标签时为 null
@@ -305,7 +319,7 @@ function buildLabelOptions(item) {
 }
 
 /**
- * 高亮实体：线 / 面边用宽光晕 + 白色细线；风机用状态图标本身表示，不再加圆点。
+ * 高亮实体：线 / 面边用宽光晕 + 白色细线；风机用状态模型本身表示，不再加圆点。
  *
  * @param {object} geometry - 几何
  * @returns {Array<object>} 实体配置
@@ -338,6 +352,7 @@ export class LayerScene {
     this.visiblePredicate = () => true
     this.clickHandler = null
     this.removePostRender = null
+    this.removeFanSpin = null
   }
 
   /**
@@ -350,15 +365,33 @@ export class LayerScene {
       this.sources[key] = new Cesium.CustomDataSource(name)
       await this.viewer.dataSources.add(this.sources[key])
     }
+    this.removeFanSpin = this.viewer.scene.preUpdate.addEventListener(() => {
+      if (this.hasVisibleFan()) this.requestRender()
+    })
   }
 
   /**
-   * 请求重绘一帧。
+   * 是否有正在显示的风机模型。
+   *
+   * @returns {boolean} 有可见风机时为 true
+   */
+  hasVisibleFan() {
+    return ['design', 'build'].some((key) => {
+      const source = this.sources[key]
+      if (!source?.show) return false
+      return source.entities.values.some((entity) => entity.show && entity._layerPanel?.isFan)
+    })
+  }
+
+  /**
+   * 请求重绘一帧。有可见风机时让时钟走动，叶片动画才能往下播。
    *
    * @returns {void}
    */
   requestRender() {
-    if (!this.viewer.isDestroyed()) this.viewer.scene.requestRender()
+    if (this.viewer.isDestroyed()) return
+    this.viewer.clock.shouldAnimate = this.hasVisibleFan()
+    this.viewer.scene.requestRender()
   }
 
   /**
@@ -368,18 +401,19 @@ export class LayerScene {
    * @param {object} item - LayerItem
    * @param {object} options - 实体配置
    * @param {Function} [paint] - 着色函数 (entity, opacity) => void
+   * @param {boolean} [isFan=false] - 是否为风机模型，用于设计和施工互斥
    * @returns {object} Entity
    */
-  addEntity(key, item, options, paint) {
+  addEntity(key, item, options, paint, isFan = false) {
     const entity = this.sources[key].entities.add(options)
-    entity._layerPanel = { itemId: item.id, paint, isFan: Boolean(options.billboard) }
+    entity._layerPanel = { itemId: item.id, paint, isFan: Boolean(isFan) }
     paint?.(entity, this.opacity[key] ?? 1)
     entity.show = this.isEntityShown(key, entity)
     return entity
   }
 
   /**
-   * 实体是否显示。施工数据打开时隐藏设计风机，避免与施工状态图标重叠。
+   * 实体是否显示。施工数据打开时隐藏设计风机，避免与施工状态模型重叠。
    *
    * @param {string} key - 数据源 key
    * @param {object} entity - Entity
@@ -412,7 +446,7 @@ export class LayerScene {
   addBuildEntities(item) {
     item.build.forEach((geometry) => {
       const built = buildBuildEntity(item, geometry)
-      this.addEntity('build', item, built.options, built.paint)
+      this.addEntity('build', item, built.options, built.paint, built.isFan)
     })
   }
 
@@ -426,7 +460,7 @@ export class LayerScene {
     item.design.forEach((geometry) => {
       const built = buildDesignEntity(item, geometry)
       if (!built) return
-      this.addEntity('design', item, built.options, built.paint)
+      this.addEntity('design', item, built.options, built.paint, built.isFan)
     })
     const label = buildLabelOptions(item)
     if (label) this.addEntity('label', item, label)
@@ -590,8 +624,11 @@ export class LayerScene {
     this.clickHandler = null
     this.removePostRender?.()
     this.removePostRender = null
+    this.removeFanSpin?.()
+    this.removeFanSpin = null
     if (this.viewer.isDestroyed()) return
     Object.values(this.sources).forEach((ds) => this.viewer.dataSources.remove(ds, true))
+    this.sources = {}
     this.requestRender()
   }
 }
