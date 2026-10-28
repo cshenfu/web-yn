@@ -1,6 +1,19 @@
 <template>
   <div class="cesium-map-container" :style="{ height: mapHeight }">
     <div ref="viewerContainer" class="cesium-viewer-inner"></div>
+    <button
+      type="button"
+      class="map-home-btn"
+      title="恢复全景"
+      aria-label="恢复全景"
+      @click="flyToHomeView"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 11.5 12 4l8 7.5" />
+        <path d="M6.5 10.2V20h11V10.2" />
+      </svg>
+    </button>
     <slot></slot>
   </div>
 </template>
@@ -39,9 +52,10 @@ import {
 import { createHorizonVisibilityTester, flyToFanPoint } from '@/utils/cesiumProjectFanUtils'
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
-  DEFAULT_CAMERA_HEIGHT,
+  applyDefaultHomeView,
   applyOpaqueGlobeScene,
   createManageViewerOptions,
+  flyToDefaultHomeView,
 } from '@/utils/cesiumViewerScene'
 import { createCesiumOverlayApi } from './overlayApi'
 
@@ -137,14 +151,7 @@ const applyBaseImageryLayers = () => {
  * @returns {void}
  */
 const placeInitialCamera = (instance) => {
-  instance.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(
-      props.center[0],
-      props.center[1],
-      DEFAULT_CAMERA_HEIGHT,
-    ),
-    duration: 0,
-  })
+  applyDefaultHomeView(instance.camera, Cesium, props.center[0], props.center[1])
 }
 
 /**
@@ -491,6 +498,24 @@ const markRotateIdle = () => {
 }
 
 /**
+ * 飞回刚进入系统时的全景视角，并允许空闲后恢复自转。
+ *
+ * @returns {void}
+ */
+const flyToHomeView = () => {
+  if (!viewer.value) return
+  isProjectFocused = false
+  rotateState.lastInteractAt = Date.now()
+  flyToDefaultHomeView(
+    viewer.value,
+    Cesium,
+    props.center[0],
+    props.center[1],
+    { complete: markRotateIdle },
+  )
+}
+
+/**
  * 将相机飞到指定项目并停止自转。
  *
  * @param {object} item 项目数据，需含 id
@@ -644,6 +669,7 @@ defineExpose({
   flyToRoadCenterLines,
   focusRoadLine,
   focusFanPoint,
+  flyToHomeView,
   resizeMapView,
   getViewer,
 })
@@ -667,5 +693,33 @@ defineExpose({
 :deep(.cesium-widget canvas) {
   width: 100% !important;
   height: 100% !important;
+}
+
+.map-home-btn {
+  position: absolute;
+  top: var(--map-home-offset-top, 16px);
+  right: 16px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  color: #081422;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.map-home-btn:hover {
+  color: #1677ff;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.map-home-btn svg {
+  display: block;
 }
 </style>

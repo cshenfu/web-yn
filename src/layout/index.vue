@@ -226,6 +226,7 @@ onBeforeUnmount(() => {
 }
 
 .layout-main.is-data-overview .layout-map {
+  --map-home-offset-top: calc(var(--app-header-height, 72px) + 17px);
   transition: none;
 }
 

@@ -12,6 +12,9 @@ export const MIN_ZOOM_DISTANCE = 100
 /** 地图初始化固定相机高度，单位米 */
 export const DEFAULT_CAMERA_HEIGHT = 11_000_000
 
+/** 恢复全景飞行时长，单位秒 */
+export const HOME_FLY_DURATION = 1.5
+
 /** zoom 换算的基准高度：zoom 5 对应 5,000,000m，与初始化高度解耦 */
 const ZOOM5_HEIGHT_METERS = 5_000_000
 
@@ -26,6 +29,71 @@ export const CITY_VIEW_ZOOM = 10
  */
 export function zoomToHeight(zoom) {
   return ZOOM5_HEIGHT_METERS / Math.pow(1.8, zoom - 5)
+}
+
+/**
+ * 进入系统时的默认相机目的地。
+ *
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {number} lng 经度
+ * @param {number} lat 纬度
+ * @returns {object} Cartesian3
+ */
+export function createDefaultHomeDestination(CesiumLib, lng, lat) {
+  return CesiumLib.Cartesian3.fromDegrees(lng, lat, DEFAULT_CAMERA_HEIGHT)
+}
+
+/**
+ * 进入系统时的默认相机参数：固定高度、正北、垂直俯视。
+ *
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {number} lng 经度
+ * @param {number} lat 纬度
+ * @returns {{destination: object, orientation: object}} flyTo / setView 参数
+ */
+export function getDefaultHomeCameraOptions(CesiumLib, lng, lat) {
+  return {
+    destination: createDefaultHomeDestination(CesiumLib, lng, lat),
+    orientation: {
+      heading: 0,
+      pitch: CesiumLib.Math.toRadians(-90),
+      roll: 0,
+    },
+  }
+}
+
+/**
+ * 立即把相机放到进入系统时的全景视角。
+ *
+ * @param {object} camera Cesium.Camera
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {number} lng 经度
+ * @param {number} lat 纬度
+ * @returns {void}
+ */
+export function applyDefaultHomeView(camera, CesiumLib, lng, lat) {
+  camera.setView(getDefaultHomeCameraOptions(CesiumLib, lng, lat))
+}
+
+/**
+ * 飞回进入系统时的全景视角。
+ *
+ * @param {object} viewer Cesium.Viewer
+ * @param {object} CesiumLib Cesium 命名空间
+ * @param {number} lng 经度
+ * @param {number} lat 纬度
+ * @param {{duration?: number, complete?: Function}} [options] 飞行选项
+ * @returns {boolean} 已发起飞行时为 true
+ */
+export function flyToDefaultHomeView(viewer, CesiumLib, lng, lat, options = {}) {
+  if (!viewer) return false
+  viewer.camera.cancelFlight()
+  viewer.camera.flyTo({
+    ...getDefaultHomeCameraOptions(CesiumLib, lng, lat),
+    duration: options.duration ?? HOME_FLY_DURATION,
+    complete: options.complete,
+  })
+  return true
 }
 
 /**
