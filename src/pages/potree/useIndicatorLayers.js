@@ -1,0 +1,682 @@
+/**
+ * 点云叠加层：按对比指标铺设 / 清理宽度、厚度、纵断、挡墙等图层。
+ */
+
+import { ref } from 'vue'
+import { buildIndicatorLegend } from '@/utils/indicatorLegendUtils.js'
+import {
+  waitForPointCloudReady,
+  buildWidthMeasures,
+  disposeWidthMeasures,
+  hitTestWidthMeasures,
+} from '@/utils/potreeWidthUtils.js'
+import {
+  buildThicknessSpheres,
+  disposeThicknessSpheres,
+  hitTestThicknessSpheres,
+} from '@/utils/potreeThicknessUtils.js'
+import {
+  buildPathOffsetMeshes,
+  disposePathOffsetMeshes,
+} from '@/utils/potreePathOffsetUtils.js'
+import {
+  buildEarthworkMeshes,
+  disposeEarthworkMeshes,
+} from '@/utils/potreeHighlight.js'
+import {
+  buildFoundationDimensionMeshes,
+  disposeFoundationDimensionMeshes,
+} from '@/utils/potreeFoundationDimensionUtils.js'
+import {
+  buildCenterLines,
+  disposeCenterLines,
+  COMPARE_COLORS as CENTER_LINE_COLORS,
+} from '@/utils/potreeCenterLineUtils.js'
+import {
+  buildLongitudinalElevationLines,
+  disposeLongitudinalElevationLines,
+  hitTestLongitudinalElevationPoints,
+} from '@/utils/potreeLongitudinglElevationUtils.js'
+import {
+  buildRebarLines,
+  disposeRebarLines,
+  hitTestRebarLines,
+} from '@/utils/potreeRebarUtils.js'
+import {
+  WALL_LAYER_INDICATORS,
+  buildEarthworkData,
+} from './processData.js'
+import {
+  bindOverlayClick,
+  computeFeatureCenter,
+  findNearestCenter,
+} from './overlayInteraction.js'
+
+const SUMMARY_CODE_MAP = {
+  earthwork: 'earthwork_volume',
+  building_area: 'building_area',
+  retaining_wall: 'retaining_wall',
+  wall_length: 'wall_length',
+  wall_material_qty: 'wall_material_qty',
+}
+
+/**
+ * 施工挡墙铺在下层、设计挡墙铺在上层，避免大面挡住条带。
+ *
+ * @param {Array} features - 挡墙 GeoJSON features
+ * @returns {Array} 排序后的 features
+ */
+function sortWallOverlayFeatures(features) {
+  const order = { constructionWall: 0, designWall: 1 }
+  return [...features].sort((a, b) => {
+    const oa = order[a.properties?.featureType] ?? 0
+    const ob = order[b.properties?.featureType] ?? 0
+    return oa - ob
+  })
+}
+
+/**
+ * 管理 9 类指标图层的加载、点击与清理。
+ *
+ * @param {object} options - 依赖
+ * @param {() => object|null} options.getViewer - 取 Potree Viewer
+ * @param {() => number} options.getSceneGroundZ - 点云地面 Z
+ * @param {object} options.popupApi - 测量弹框 API
+ * @param {() => object} options.getRoadData - 规范化图层数据
+ * @param {() => object|null} options.getGroupedData - 聚合接口数据
+ * @param {() => object|null} options.getFoundationData - 风机基础条目
+ * @param {() => string} options.getEntityDisplayName - 当前实体展示名
+ * @returns {object} 图层 API
+ */
+export function useIndicatorLayers(options) {
+  const {
+    getViewer,
+    getSceneGroundZ,
+    popupApi,
+    getRoadData,
+    getGroupedData,
+    getFoundationData,
+    getEntityDisplayName,
+  } = options
+
+  const indicatorLegend = ref(null)
+
+  let widthMeasures = []
+  let widthClickBinding = null
+  let widthRebuildTimer = null
+  let widthFeatureCenters = []
+
+  let thicknessSpheres = []
+  let thicknessClickBinding = null
+  let thicknessFeatureCenters = []
+
+  let pathOffsetMeshes = []
+  let earthworkMeshObjects = []
+  let earthClickBinding = null
+  let centerLineObjects = []
+
+  let longitudinalHandle = null
+  let longitudinalClickBinding = null
+  let longitudinalFeatureCenters = []
+
+  let foundationDimensionObjects = []
+  let foundationRebarObjects = []
+  let rebarClickBinding = null
+
+  /**
+   * 打开采样点锚点弹框，并跟踪最近 feature 中心。
+   *
+   * @param {object} params - 弹框参数
+   * @param {MouseEvent} params.event - 点击事件
+   * @param {object} params.cam - 相机
+   * @param {DOMRect} params.rect - 画布矩形
+   * @param {string} params.indicator - 指标值
+   * @param {object|null} params.stats - 对比指标
+   * @param {object} params.props - feature properties
+   * @param {Array} params.centers - 候选锚点
+   * @returns {void}
+   */
+  const openSurveyHitPopup = (params) => {
+    const { event, cam, rect, indicator, stats, props, centers } = params
+    popupApi.measurePopup.value = {
+      visible: true,
+      x: event.clientX,
+      y: event.clientY,
+      indicator,
+      stats,
+      feature: { properties: props },
+    }
+    const nearest = findNearestCenter(
+      centers,
+      event.clientX,
+      event.clientY,
+      cam,
+      rect,
+    )
+    if (nearest) popupApi.startTracking(nearest)
+  }
+
+  /**
+   * 绑定宽度 / 厚度这类「命中 properties + 最近中心」的点击。
+   *
+   * @param {object} spec - 命中配置
+   * @param {function} spec.hitTest - overlay hitTest
+   * @param {string} spec.indicator - 指标值
+   * @param {() => object|null} spec.getStats - 对比数据
+   * @param {() => Array} spec.getCenters - 锚点列表
+   * @returns {{unbind: function}|null} 解绑句柄
+   */
+  const bindSurveyLayerClick = (spec) => {
+    const viewer = getViewer()
+    const gl = viewer?.renderer?.domElement
+    if (!gl) return null
+    return bindOverlayClick(gl, {
+      getViewer,
+      requireCamera: true,
+      hitTest: spec.hitTest,
+      onHit: (props, event, ctx) => openSurveyHitPopup({
+        event,
+        cam: ctx.cam,
+        rect: ctx.rect,
+        indicator: spec.indicator,
+        stats: spec.getStats(),
+        props,
+        centers: spec.getCenters(),
+      }),
+      onMiss: () => popupApi.close(),
+    })
+  }
+
+  /**
+   * 取指标图例所需的图层数据。
+   *
+   * @param {string} indicator - 对比指标值
+   * @returns {object|Array|null} 土石方为 cutFillZones，其余为 GeoJSON
+   */
+  const resolveLegendData = (indicator) => {
+    if (indicator === 'earthwork') {
+      return buildEarthworkData(getGroupedData())?.cutFillZones ?? null
+    }
+    if (WALL_LAYER_INDICATORS.has(indicator)) {
+      return getRoadData().wall_overlay?.geojson ?? null
+    }
+    return getRoadData()[indicator]?.geojson ?? null
+  }
+
+  /**
+   * 汇总类指标的对比数据。
+   *
+   * @param {string} indicator - 指标值
+   * @returns {object|null} 对比指标
+   */
+  const getSummaryStats = (indicator) => {
+    const road = getRoadData()
+    if (indicator === 'center_offset') {
+      return road.center_offset?.geojson?.features?.[0]?.properties
+        ?? road.center_offset?.comparisonIndicators?.[0]
+        ?? null
+    }
+    if (indicator === 'path_offset') {
+      return road.path_offset?.comparisonIndicators?.[0] ?? null
+    }
+    const code = SUMMARY_CODE_MAP[indicator]
+    if (!code) return null
+    return getGroupedData()?.[code]?.comparisonIndicators ?? null
+  }
+
+  /**
+   * 打开画布中部白色结果卡。
+   *
+   * @param {string} indicator - 指标值
+   * @returns {void}
+   */
+  const showSummaryCard = (indicator) => {
+    const stats = getSummaryStats(indicator)
+    if (!stats) return
+    popupApi.measurePopup.value = {
+      visible: true,
+      x: 0,
+      y: 0,
+      indicator,
+      stats,
+      feature: null,
+      placement: 'center',
+      sampleName: getEntityDisplayName(),
+    }
+  }
+
+  /**
+   * 延迟重建宽度线，等点云节点补齐后再贴地。
+   *
+   * @param {object} geojson - 宽度 GeoJSON
+   * @returns {void}
+   */
+  const scheduleWidthRebuild = (geojson) => {
+    widthRebuildTimer = setTimeout(async () => {
+      widthRebuildTimer = null
+      if (!getViewer() || !geojson?.features?.length) return
+      await waitForPointCloudReady(3000)
+      const viewer = getViewer()
+      if (!viewer) return
+      disposeWidthMeasures(widthMeasures, viewer)
+      widthMeasures = buildWidthMeasures(
+        geojson,
+        viewer,
+        getSceneGroundZ(),
+        3,
+        0.5,
+      )
+    }, 3000)
+  }
+
+  /**
+   * 铺设道路宽度线段并绑定点选。
+   *
+   * @param {object} geojson - 宽度 GeoJSON
+   * @returns {Promise<void>}
+   */
+  const loadWidthLines = async (geojson) => {
+    if (!getViewer() || !geojson?.features?.length) return
+    await waitForPointCloudReady(5000)
+    const viewer = getViewer()
+    if (!viewer) return
+    widthMeasures = buildWidthMeasures(
+      geojson,
+      viewer,
+      getSceneGroundZ(),
+      3,
+      0.5,
+    )
+    widthFeatureCenters = geojson.features.map((f) => computeFeatureCenter(f))
+    widthClickBinding = bindSurveyLayerClick({
+      indicator: 'road_width',
+      getStats: () => getRoadData().width?.comparisonIndicators?.[0] ?? null,
+      getCenters: () => widthFeatureCenters,
+      hitTest: (event, { cam, rect }) => hitTestWidthMeasures(
+        widthMeasures,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        cam,
+        rect,
+      ),
+    })
+    scheduleWidthRebuild(geojson)
+  }
+
+  /**
+   * 清理宽度线段与点击。
+   *
+   * @returns {void}
+   */
+  const clearWidthLines = () => {
+    if (widthRebuildTimer !== null) {
+      clearTimeout(widthRebuildTimer)
+      widthRebuildTimer = null
+    }
+    widthClickBinding?.unbind()
+    widthClickBinding = null
+    widthFeatureCenters = []
+    disposeWidthMeasures(widthMeasures, getViewer())
+    widthMeasures = []
+    popupApi.close()
+  }
+
+  /**
+   * 铺设厚度球体并绑定点选。
+   *
+   * @param {object} geojson - 厚度 GeoJSON
+   * @returns {void}
+   */
+  const loadThicknessSpheres = (geojson) => {
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    thicknessSpheres = buildThicknessSpheres(geojson, viewer)
+    thicknessFeatureCenters = geojson.features.map((f) =>
+      computeFeatureCenter(f),
+    )
+    thicknessClickBinding = bindSurveyLayerClick({
+      indicator: 'road_thickness',
+      getStats: () => getRoadData().thickness?.comparisonIndicators?.[0]
+        ?? null,
+      getCenters: () => thicknessFeatureCenters,
+      hitTest: (event, { cam, rect }) => hitTestThicknessSpheres(
+        thicknessSpheres,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        cam,
+        rect,
+      ),
+    })
+  }
+
+  /**
+   * 清理厚度球体与点击。
+   *
+   * @returns {void}
+   */
+  const clearThicknessSpheres = () => {
+    thicknessClickBinding?.unbind()
+    thicknessClickBinding = null
+    thicknessFeatureCenters = []
+    disposeThicknessSpheres(thicknessSpheres, getViewer())
+    thicknessSpheres = []
+    popupApi.close()
+  }
+
+  /**
+   * 铺设路径偏移面。
+   *
+   * @param {object} geojson - 路径偏移 GeoJSON
+   * @returns {void}
+   */
+  const loadPathOffsetMeshes = (geojson) => {
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    pathOffsetMeshes = buildPathOffsetMeshes(geojson, viewer, {
+      onFeatureClick: (feature, screenX, screenY) => {
+        popupApi.measurePopup.value = {
+          visible: true,
+          x: screenX,
+          y: screenY,
+          indicator: 'path_offset',
+          stats: getRoadData().path_offset?.comparisonIndicators?.[0] ?? null,
+          feature,
+        }
+      },
+    })
+  }
+
+  /**
+   * 把挡墙叠图面片铺到 Potree overlay canvas。
+   *
+   * @returns {void}
+   */
+  const loadWallOverlayMeshes = () => {
+    const geojson = getRoadData().wall_overlay?.geojson
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    pathOffsetMeshes = buildPathOffsetMeshes(
+      { ...geojson, features: sortWallOverlayFeatures(geojson.features) },
+      viewer,
+      { allowedLabels: null, showAreaLabel: false },
+    )
+  }
+
+  /**
+   * 清理路径偏移 / 挡墙面片。
+   *
+   * @returns {void}
+   */
+  const clearPathOffsetMeshes = () => {
+    disposePathOffsetMeshes(pathOffsetMeshes, getViewer())
+    pathOffsetMeshes = []
+    popupApi.close()
+  }
+
+  /**
+   * 铺设土石方面，空白点击关闭弹框。
+   *
+   * @param {Array} cutFillZones - 填挖方面
+   * @returns {void}
+   */
+  const loadEarthworkMeshes = (cutFillZones) => {
+    const viewer = getViewer()
+    if (!viewer || !cutFillZones?.length) return
+    const gl = viewer.renderer.domElement
+    earthClickBinding = bindOverlayClick(gl, {
+      getViewer,
+      hitTest: () => null,
+      onHit: () => {},
+      onMiss: () => popupApi.close(),
+    })
+    earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
+      onZoneClick: () => showSummaryCard('earthwork'),
+    })
+  }
+
+  /**
+   * 清理土石方面与空白点击。
+   *
+   * @returns {void}
+   */
+  const clearEarthworkMeshes = () => {
+    earthClickBinding?.unbind()
+    earthClickBinding = null
+    disposeEarthworkMeshes(earthworkMeshObjects, getViewer())
+    earthworkMeshObjects = []
+  }
+
+  /**
+   * 铺设道路中心线。
+   *
+   * @param {object} geojson - 中心线 GeoJSON
+   * @returns {void}
+   */
+  const loadCenterLines = (geojson) => {
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    centerLineObjects = buildCenterLines(geojson, viewer, CENTER_LINE_COLORS)
+  }
+
+  /**
+   * 清理道路中心线。
+   *
+   * @returns {void}
+   */
+  const clearCenterLines = () => {
+    disposeCenterLines(centerLineObjects, getViewer())
+    centerLineObjects = []
+  }
+
+  /**
+   * 铺设纵断高程点线并绑定点选。
+   *
+   * @param {object} geojson - 纵断高程 GeoJSON
+   * @returns {void}
+   */
+  const loadLongitudinalElevation = (geojson) => {
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    longitudinalHandle = buildLongitudinalElevationLines(
+      viewer,
+      geojson.features,
+    )
+    longitudinalFeatureCenters = geojson.features.map((f) =>
+      computeFeatureCenter(f),
+    )
+    longitudinalClickBinding = bindSurveyLayerClick({
+      indicator: 'longitudinal_elevation',
+      getStats: () =>
+        getRoadData().longitudinal_elevation?.comparisonIndicators?.[0]
+        ?? null,
+      getCenters: () => longitudinalFeatureCenters,
+      hitTest: (event, { viewer: v, downX, downY }) =>
+        hitTestLongitudinalElevationPoints(
+          v,
+          longitudinalHandle,
+          event,
+          downX,
+          downY,
+        ),
+    })
+  }
+
+  /**
+   * 清理纵断高程与点击。
+   *
+   * @returns {void}
+   */
+  const clearLongitudinalElevation = () => {
+    longitudinalClickBinding?.unbind()
+    longitudinalClickBinding = null
+    longitudinalFeatureCenters = []
+    disposeLongitudinalElevationLines(getViewer(), longitudinalHandle)
+    longitudinalHandle = null
+    popupApi.close()
+  }
+
+  /**
+   * 风机基坑尺寸线。
+   *
+   * @returns {void}
+   */
+  const loadDimensionLayer = () => {
+    const entry = getFoundationData()?.dimension
+    const viewer = getViewer()
+    if (!entry || !viewer) return
+    foundationDimensionObjects = buildFoundationDimensionMeshes(
+      entry.geometry,
+      viewer,
+      {
+        onFeatureClick: (_feature, screenX, screenY) => {
+          popupApi.measurePopup.value = {
+            visible: true,
+            x: screenX,
+            y: screenY,
+            indicator: 'foundation_dimension',
+            stats: null,
+            feature: entry,
+            placement: 'anchor',
+            sampleName: getEntityDisplayName(),
+          }
+        },
+      },
+    )
+  }
+
+  /**
+   * 清理基坑尺寸线。
+   *
+   * @returns {void}
+   */
+  const clearFoundationDimensionMeshes = () => {
+    disposeFoundationDimensionMeshes(foundationDimensionObjects, getViewer())
+    foundationDimensionObjects = []
+    popupApi.close()
+  }
+
+  /**
+   * 钢筋矢量与点选。
+   *
+   * @param {object} entry - rebar 指标条目
+   * @returns {void}
+   */
+  const loadFoundationRebarLines = (entry) => {
+    const viewer = getViewer()
+    if (!viewer || !entry?.geometry?.length) return
+    foundationRebarObjects = buildRebarLines(entry.geometry, viewer, {
+      color: '#20E06A',
+      opacity: 1,
+    })
+    if (!foundationRebarObjects.length) return
+    const gl = viewer.renderer.domElement
+    rebarClickBinding = bindOverlayClick(gl, {
+      getViewer,
+      hitTest: (event, { viewer: v, rect }) => hitTestRebarLines(
+        foundationRebarObjects,
+        v,
+        event.clientX,
+        event.clientY,
+        rect,
+      ),
+      onHit: (hit, event) => {
+        popupApi.measurePopup.value = {
+          visible: true,
+          x: event.clientX,
+          y: event.clientY,
+          indicator: 'rebar',
+          stats: entry.comparisonIndicators ?? null,
+          feature: { properties: hit.properties },
+        }
+        popupApi.startTracking(hit.center)
+      },
+      onMiss: () => popupApi.close(),
+    })
+  }
+
+  /**
+   * 钢筋矢量。
+   *
+   * @returns {void}
+   */
+  const loadRebarLayer = () => {
+    const entry = getFoundationData()?.rebar
+    if (!entry?.geometry?.length) return
+    loadFoundationRebarLines(entry)
+  }
+
+  /**
+   * 清理钢筋线与点击。
+   *
+   * @returns {void}
+   */
+  const clearFoundationRebarLines = () => {
+    rebarClickBinding?.unbind()
+    rebarClickBinding = null
+    disposeRebarLines(foundationRebarObjects, getViewer())
+    foundationRebarObjects = []
+    popupApi.close()
+  }
+
+  /**
+   * 清理所有叠加层。
+   *
+   * @returns {void}
+   */
+  const clearAllLayers = () => {
+    clearWidthLines()
+    clearCenterLines()
+    clearThicknessSpheres()
+    clearPathOffsetMeshes()
+    clearEarthworkMeshes()
+    clearLongitudinalElevation()
+    clearFoundationDimensionMeshes()
+    clearFoundationRebarLines()
+    popupApi.close()
+    indicatorLegend.value = null
+  }
+
+  /**
+   * 按指标铺对应图层；手选指标只换图层，不卸点云。
+   *
+   * @param {string|null} val - 指标值
+   * @returns {void}
+   */
+  const applyIndicatorLayers = (val) => {
+    clearAllLayers()
+    popupApi.close()
+    if (!val) return
+    const road = getRoadData()
+    indicatorLegend.value = buildIndicatorLegend(val, resolveLegendData(val))
+    if (val === 'road_width') loadWidthLines(road.width?.geojson)
+    else if (val === 'road_thickness' || val === 'thickness') {
+      loadThicknessSpheres(road.thickness?.geojson)
+    } else if (val === 'longitudinal_elevation') {
+      if (road.longitudinal_elevation?.geojson) {
+        loadLongitudinalElevation(road.longitudinal_elevation.geojson)
+      }
+    } else if (val === 'center_offset') {
+      if (road.center_offset?.geojson) loadCenterLines(road.center_offset.geojson)
+      showSummaryCard('center_offset')
+    } else if (val === 'path_offset') {
+      if (road.path_offset?.geojson) loadPathOffsetMeshes(road.path_offset.geojson)
+      showSummaryCard('path_offset')
+    } else if (val === 'earthwork') {
+      const earthData = buildEarthworkData(getGroupedData())
+      if (earthData?.cutFillZones?.length) loadEarthworkMeshes(earthData.cutFillZones)
+      showSummaryCard('earthwork')
+    } else if (val === 'dimension') loadDimensionLayer()
+    else if (val === 'rebar') loadRebarLayer()
+    else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
+    else if (WALL_LAYER_INDICATORS.has(val)) {
+      loadWallOverlayMeshes()
+      if (val !== 'wall_overlay') showSummaryCard(val)
+    }
+  }
+
+  return {
+    indicatorLegend,
+    clearAllLayers,
+    applyIndicatorLayers,
+  }
+}

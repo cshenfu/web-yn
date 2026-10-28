@@ -1,0 +1,409 @@
+/**
+ * Potree Viewer 生命周期：创建、点云加载卸载、LRU 与相机记忆。
+ */
+
+import { ref } from 'vue'
+import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
+import { enablePotreeNavigationCube } from '@/utils/potreeNavigationCube.js'
+import {
+  fitPointCloudNorth45,
+  stopStandardViewFlight,
+} from '@/utils/potreeViewFitUtils.js'
+import { EMPTY_CLOUD_HINT } from './processData.js'
+
+const POINT_BUDGET = 7_700_000
+const LRU_KEEP_PTS = 400_000
+const LRU_CLEAN_MS = 8_000
+
+/**
+ * 从 LRU 链表摘掉一个节点。
+ *
+ * @param {object} lru - Potree.lru
+ * @param {object} node - 链表节点
+ * @returns {void}
+ */
+function unlinkLruNode(lru, node) {
+  if (node.prev) node.prev.next = node.next
+  if (node.next) node.next.prev = node.prev
+  if (lru.first === node) lru.first = node.next
+  if (lru.last === node) lru.last = node.prev
+}
+
+/**
+ * 释放单个 geometry 节点占用的 GPU 缓冲。
+ *
+ * @param {object} geom - geometryNode
+ * @returns {number} 释放的点数
+ */
+function disposeGeomNode(geom) {
+  const pts = geom.numPoints ?? 0
+  if (geom.geometry) {
+    geom.geometry.dispose()
+    geom.geometry = null
+  }
+  geom.loaded = false
+  return pts
+}
+
+/**
+ * 按点数上限淘汰旧 octree 节点。
+ *
+ * @param {number} [keepPoints] - 保留点数上限
+ * @returns {void}
+ */
+function evictOldBinNodes(keepPoints = LRU_KEEP_PTS) {
+  if (typeof Potree === 'undefined' || !Potree.lru) return
+  const lru = Potree.lru
+  let node = lru.last
+  while (node && lru.numPoints > keepPoints) {
+    const prev = node.prev
+    const geom = node.geometryNode
+    if (geom) {
+      const pts = disposeGeomNode(geom)
+      lru.numPoints = Math.max(0, lru.numPoints - pts)
+      unlinkLruNode(lru, node)
+      if (geom.id && lru.items) delete lru.items[geom.id]
+    }
+    node = prev
+  }
+}
+
+/**
+ * 探测 metadata.json 是否可解析，避免 404/HTML 让加载圈一直转。
+ *
+ * @param {string} url - metadata.json 地址
+ * @returns {Promise<boolean>} 可加载时为 true
+ */
+async function probePotreeUrl(url) {
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return false
+    const data = await res.json()
+    return !!data
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 管理 Potree Viewer、点云加载与 LRU。
+ *
+ * @param {object} options - 配置
+ * @param {() => string} options.getPageType - 当前模块类型
+ * @param {() => (Function|undefined)} options.getClearLayers - 卸载点云时清理图层
+ * @returns {object} Viewer API
+ */
+export function usePotreeViewer({ getPageType, getClearLayers }) {
+  const cloudLoading = ref(false)
+  const cloudEmptyHint = ref('')
+
+  let viewer = null
+  let currentPointCloud = null
+  let shapeNode = null
+  let sceneGroundZ = 0
+  let savedCameraState = null
+  let lastCloudRoadKey = null
+  let cloudLoadSeq = 0
+  let visibilityHandler = null
+  let lruCleanupTimer = null
+
+  /**
+   * 取当前 Viewer。
+   *
+   * @returns {object|null} Potree Viewer
+   */
+  const getViewer = () => viewer
+
+  /**
+   * 当前是否挂着点云。
+   *
+   * @returns {boolean} 有点云时为 true
+   */
+  const hasPointCloud = () => !!currentPointCloud
+
+  /**
+   * 点云包围盒最低 Z，供宽度线贴地。
+   *
+   * @returns {number} 地面 Z
+   */
+  const getSceneGroundZ = () => sceneGroundZ
+
+  /**
+   * 上一次成功加载点云对应的实体标识。
+   *
+   * @returns {string|null} 模块::实体值
+   */
+  const getLastCloudRoadKey = () => lastCloudRoadKey
+
+  /**
+   * 记录当前点云所属实体，供换工序时判断是否保相机。
+   *
+   * @param {string|null} key - 模块::实体值
+   * @returns {void}
+   */
+  const setLastCloudRoadKey = (key) => {
+    lastCloudRoadKey = key
+  }
+
+  /**
+   * 丢掉已保存的相机，下次加载会重新拟合。
+   *
+   * @returns {void}
+   */
+  const clearSavedCamera = () => {
+    savedCameraState = null
+  }
+
+  /**
+   * 清空实体-点云对应关系。
+   *
+   * @returns {void}
+   */
+  const clearLastCloudRoadKey = () => {
+    lastCloudRoadKey = null
+  }
+
+  /**
+   * 保存当前相机 yaw / pitch / radius。
+   *
+   * @returns {void}
+   */
+  const saveCameraState = () => {
+    const view = viewer?.scene?.view
+    if (!view) return
+    savedCameraState = {
+      position: view.position.clone(),
+      yaw: view.yaw,
+      pitch: view.pitch,
+      radius: view.radius,
+    }
+  }
+
+  /**
+   * 把上次保存的相机写回 Viewer，并清空记忆。
+   *
+   * @returns {void}
+   */
+  const restoreCameraState = () => {
+    const view = viewer?.scene?.view
+    if (!view || !savedCameraState) return
+    view.position.copy(savedCameraState.position)
+    view.yaw = savedCameraState.yaw
+    view.pitch = savedCameraState.pitch
+    view.radius = savedCameraState.radius
+    savedCameraState = null
+  }
+
+  /**
+   * 拟合新点云视角：有记忆则恢复，道路用北偏 45°，其余 fitToScreen。
+   *
+   * @returns {void}
+   */
+  const applyLoadedCloudView = () => {
+    if (savedCameraState) {
+      restoreCameraState()
+      return
+    }
+    if (getPageType() === 'road') {
+      requestAnimationFrame(() => {
+        if (viewer) fitPointCloudNorth45(viewer)
+      })
+      return
+    }
+    viewer.fitToScreen()
+  }
+
+  /**
+   * 启动周期性 LRU 清理。
+   *
+   * @returns {void}
+   */
+  const startLruCleanup = () => {
+    stopLruCleanup()
+    lruCleanupTimer = setInterval(
+      () => evictOldBinNodes(LRU_KEEP_PTS),
+      LRU_CLEAN_MS,
+    )
+  }
+
+  /**
+   * 停止周期性 LRU 清理。
+   *
+   * @returns {void}
+   */
+  const stopLruCleanup = () => {
+    if (!lruCleanupTimer) return
+    clearInterval(lruCleanupTimer)
+    lruCleanupTimer = null
+  }
+
+  /**
+   * 清空 Potree LRU 缓存并短暂把点预算打到 0 以逼渲染器释放。
+   *
+   * @returns {void}
+   */
+  const flushBinCache = () => {
+    if (typeof Potree === 'undefined' || !Potree.lru) return
+    let node = Potree.lru.first
+    while (node) {
+      const next = node.next
+      if (node.geometryNode) disposeGeomNode(node.geometryNode)
+      node = next
+    }
+    Potree.lru.numPoints = 0
+    Potree.lru.first = null
+    Potree.lru.last = null
+    Potree.lru.items = {}
+    if (!viewer) return
+    viewer.setPointBudget(0)
+    requestAnimationFrame(() => viewer?.setPointBudget(POINT_BUDGET))
+  }
+
+  /**
+   * 把已加载的点云挂到场景并拟合视角。
+   *
+   * @param {object} event - Potree.loadPointCloud 回调事件
+   * @param {number} seq - 本次加载序号
+   * @param {() => void} [onReady] - 加载完成回调
+   * @returns {void}
+   */
+  const onPointCloudLoaded = (event, seq, onReady) => {
+    if (seq !== cloudLoadSeq) {
+      event.pointcloud?.material?.dispose?.()
+      return
+    }
+    currentPointCloud = event.pointcloud
+    viewer.scene.addPointCloud(currentPointCloud)
+    const mat = currentPointCloud.material
+    mat.size = 1
+    mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
+    applyLoadedCloudView()
+    startLruCleanup()
+    const worldBb = currentPointCloud.boundingBox
+      ?.clone()
+      .applyMatrix4(currentPointCloud.matrixWorld)
+    if (worldBb) sceneGroundZ = worldBb.min.z
+    cloudLoading.value = false
+    onReady?.()
+  }
+
+  /**
+   * 卸载当前点云并作废进行中的加载。
+   *
+   * @returns {void}
+   */
+  const unloadPointCloud = () => {
+    cloudLoadSeq += 1
+    if (!viewer) return
+    cloudLoading.value = false
+    getClearLayers()?.()
+    stopLruCleanup()
+    viewer.scene.pointclouds.forEach((pc) => {
+      if (pc.material) pc.material.dispose()
+      viewer.scene.scenePointCloud.remove(pc)
+    })
+    viewer.scene.pointclouds = []
+    flushBinCache()
+    if (shapeNode) {
+      viewer.scene.scene.remove(shapeNode)
+      shapeNode = null
+    }
+    currentPointCloud = null
+  }
+
+  /**
+   * 加载点云；过期回调直接丢弃，避免切模块后旧点云回写。
+   *
+   * @param {string} url - metadata.json 地址
+   * @param {() => void} [onReady] - 加载完成回调
+   * @returns {void}
+   */
+  const loadPointCloud = (url, onReady) => {
+    if (!viewer || !url) return
+    if (currentPointCloud) {
+      saveCameraState()
+      unloadPointCloud()
+    }
+    const seq = ++cloudLoadSeq
+    cloudLoading.value = true
+    probePotreeUrl(url).then((ok) => {
+      if (seq !== cloudLoadSeq) return
+      if (!ok) {
+        cloudLoading.value = false
+        cloudEmptyHint.value = EMPTY_CLOUD_HINT
+        return
+      }
+      Potree.loadPointCloud(url, 'pointcloud', (event) => {
+        onPointCloudLoaded(event, seq, onReady)
+      })
+    })
+  }
+
+  /**
+   * 标签页切走时暂停渲染，切回时恢复。
+   *
+   * @returns {void}
+   */
+  const bindVisibilityHandler = () => {
+    visibilityHandler = () => {
+      if (!viewer) return
+      document.hidden ? viewer.pause?.() : viewer.resume?.()
+    }
+    document.addEventListener('visibilitychange', visibilityHandler)
+  }
+
+  /**
+   * 在指定容器创建 Viewer。
+   *
+   * @param {HTMLElement} el - #potree_render_area
+   * @returns {void}
+   */
+  const createViewer = (el) => {
+    viewer = new Potree.Viewer(el)
+    viewer.setEDLEnabled(true)
+    viewer.setFOV(60)
+    viewer.setPointBudget(POINT_BUDGET)
+    viewer.loadSettingsFromURL()
+    viewer.setBackground('none')
+    viewer.scene.scene.background = null
+    applyLeftPanRightRotate(viewer)
+    enablePotreeNavigationCube(viewer)
+    if (typeof Potree !== 'undefined' && Potree.Global) {
+      Potree.Global.maxNodesLoading = 4
+    }
+    bindVisibilityHandler()
+  }
+
+  /**
+   * 销毁 Viewer 与监听，释放渲染器。
+   *
+   * @returns {void}
+   */
+  const destroy = () => {
+    stopLruCleanup()
+    unloadPointCloud()
+    if (visibilityHandler) {
+      document.removeEventListener('visibilitychange', visibilityHandler)
+      visibilityHandler = null
+    }
+    stopStandardViewFlight(viewer)
+    viewer?.renderer?.dispose?.()
+    viewer = null
+  }
+
+  return {
+    cloudLoading,
+    cloudEmptyHint,
+    getViewer,
+    hasPointCloud,
+    getSceneGroundZ,
+    getLastCloudRoadKey,
+    setLastCloudRoadKey,
+    clearSavedCamera,
+    clearLastCloudRoadKey,
+    createViewer,
+    loadPointCloud,
+    unloadPointCloud,
+    destroy,
+  }
+}
