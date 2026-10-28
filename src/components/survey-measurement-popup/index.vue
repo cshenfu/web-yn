@@ -53,7 +53,7 @@
             <td
               class="smp__td smp__td--point"
               :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
-              rowspan="4"
+              :rowspan="surveyPointRowSpan"
             >#{{ p.surveypointName }}</td>
             <td class="smp__td smp__td--label">{{ meta.scanLabel }}</td>
             <td
@@ -70,11 +70,11 @@
               :class="{ 'smp__td--alert': cardFailed }"
             >{{ p.deviationValue }}{{ meta.deviationUnit }}</td>
           </tr>
-          <tr>
+          <tr v-if="SHOW_QUALIFICATION_FIELDS">
             <td class="smp__td smp__td--label">合格值</td>
             <td class="smp__td smp__td--qualify" colspan="2">{{ qualifiedRange }}</td>
           </tr>
-          <tr>
+          <tr v-if="SHOW_QUALIFICATION_FIELDS">
             <td class="smp__td smp__td--label">校验结果</td>
             <td
               class="smp__td smp__td--result"
@@ -176,6 +176,10 @@
 <script setup>
 import { computed } from 'vue'
 import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
+import {
+  SHOW_QUALIFICATION_FIELDS,
+  filterQualificationRows,
+} from '@/utils/potreeIndicatorCardConfig.js'
 
 const SURVEY_INDICATORS = new Set([
   'road_width',
@@ -273,10 +277,11 @@ const cardTitle = computed(() => {
   return summaryModel.value?.title || props.indicator
 })
 
+const surveyPointRowSpan = SHOW_QUALIFICATION_FIELDS ? 4 : 2
+
 const cardFailed = computed(() => {
   if (isSurveyPoint.value) return !isPass.value
-  const last = summaryModel.value?.rows?.at(-1)
-  return last?.tone === 'fail'
+  return !!summaryModel.value?.failed
 })
 
 const anchorStyle = computed(() => {
@@ -339,7 +344,8 @@ function buildEarthworkSummary(stats, sampleName) {
   return {
     title: '土石方',
     sample: sampleName || '-',
-    rows: [
+    failed: !passed,
+    rows: filterQualificationRows([
       { label: '土方开挖', scan: formatNumber(scanCut), design: formatNumber(designCut) },
       { label: '土方回填', scan: formatNumber(scanFill), design: formatNumber(designFill) },
       {
@@ -355,7 +361,7 @@ function buildEarthworkSummary(stats, sampleName) {
         merged: true,
         tone: passed ? 'pass' : 'fail',
       },
-    ],
+    ]),
   }
 }
 
@@ -372,7 +378,8 @@ function buildLengthSummary(stats, sampleName, title) {
   return {
     title,
     sample: sampleName || '-',
-    rows: [
+    failed: !passed,
+    rows: filterQualificationRows([
       {
         label: '长度',
         scan: formatNumber(stats?.surveypointLength),
@@ -390,7 +397,7 @@ function buildLengthSummary(stats, sampleName, title) {
         merged: true,
         tone: passed ? 'pass' : 'fail',
       },
-    ],
+    ]),
   }
 }
 
@@ -407,7 +414,8 @@ function buildPathOffsetSummary(stats, sampleName) {
   return {
     title: '路径偏移',
     sample: sampleName || '-',
-    rows: [
+    failed: !passed,
+    rows: filterQualificationRows([
       {
         label: '面积',
         scan: formatNumber(stats?.constructionArea ?? stats?.surveypointArea),
@@ -427,7 +435,7 @@ function buildPathOffsetSummary(stats, sampleName) {
         merged: true,
         tone: passed ? 'pass' : 'fail',
       },
-    ],
+    ]),
   }
 }
 
@@ -443,7 +451,8 @@ function buildAreaSummary(stats, sampleName) {
   return {
     title: '建筑面积',
     sample: sampleName || '-',
-    rows: [
+    failed: !passed,
+    rows: filterQualificationRows([
       {
         label: '建筑面积',
         scan: formatNumber(stats?.surveypointArea),
@@ -461,7 +470,7 @@ function buildAreaSummary(stats, sampleName) {
         merged: true,
         tone: passed ? 'pass' : 'fail',
       },
-    ],
+    ]),
   }
 }
 

@@ -54,7 +54,7 @@
                 </td>
               </tr>
             </template>
-            <tr class="summary-row">
+            <tr v-if="SHOW_QUALIFICATION_FIELDS" class="summary-row">
               <td></td>
               <td>合格值</td>
               <td colspan="4">{{ qualificationBasis }}</td>
@@ -69,7 +69,7 @@
               <td>根数差值</td>
               <td colspan="4">{{ countDeviation }}</td>
             </tr>
-            <tr class="summary-row">
+            <tr v-if="SHOW_QUALIFICATION_FIELDS" class="summary-row">
               <td></td>
               <td>校验结果</td>
               <td
@@ -88,6 +88,7 @@
   <script setup>
   import { computed } from 'vue'
   import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
+  import { SHOW_QUALIFICATION_FIELDS } from '@/utils/potreeIndicatorCardConfig.js'
   
   const props = defineProps({
     visible: { type: Boolean, default: false },

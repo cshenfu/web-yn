@@ -20,7 +20,11 @@
         </thead>
         <tbody>
           <tr>
-            <td rowspan="5" class="sampling-cell" :class="passed ? 'pass' : 'fail'">
+            <td
+              :rowspan="earthworkRowSpan"
+              class="sampling-cell"
+              :class="passed ? 'pass' : 'fail'"
+            >
               {{ roadName }}
             </td>
             <td class="label-cell">土方开挖</td>
@@ -36,11 +40,11 @@
             <td class="label-cell">偏差率</td>
             <td colspan="2" class="merged-cell" :class="{ fail: !passed }">{{ deviationRateStr }}</td>
           </tr>
-          <tr>
+          <tr v-if="SHOW_QUALIFICATION_FIELDS">
             <td class="label-cell">合格值</td>
             <td colspan="2" class="merged-cell">±2%</td>
           </tr>
-          <tr>
+          <tr v-if="SHOW_QUALIFICATION_FIELDS">
             <td class="label-cell">校验结果</td>
             <td colspan="2" :class="['merged-cell', 'result-cell', passed ? 'pass' : 'fail']">
               <span class="result-wrap">
@@ -80,6 +84,9 @@
 <script setup>
 import { computed } from 'vue'
 import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
+import { SHOW_QUALIFICATION_FIELDS } from '@/utils/potreeIndicatorCardConfig.js'
+
+const earthworkRowSpan = SHOW_QUALIFICATION_FIELDS ? 5 : 3
 
 const props = defineProps({
   visible:        { type: Boolean, default: false },
