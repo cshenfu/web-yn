@@ -307,6 +307,21 @@ function formatNumber(val, digits = 2) {
 }
 
 /**
+ * 数值格式化后拼接单位；空值 / '-' 不拼。
+ *
+ * @param {*} val - 原始值
+ * @param {string} [unit] - 单位
+ * @param {number} [digits=2] - 小数位
+ * @returns {string} 带单位文本
+ */
+function formatWithUnit(val, unit, digits = 2) {
+  if (val == null || val === '') return '-'
+  const text = formatNumber(val, digits)
+  if (text === '-' || !unit) return text
+  return `${text}${unit}`
+}
+
+/**
  * 转成数字，非法时按 0。
  *
  * @param {*} val - 原始值
@@ -345,16 +360,25 @@ function buildEarthworkSummary(stats, sampleName) {
   const rate = designTotal === 0 ? 0 : deviation / designTotal
   const passed = Math.abs(rate) <= 0.02
   const sign = deviation >= 0 ? '+' : ''
+  const volUnit = stats?.volumeUnit ?? stats?.unit ?? 'm³'
   return {
     title: '土石方',
     sample: sampleName || '-',
     failed: !passed,
     rows: filterQualificationRows([
-      { label: '土方开挖', scan: formatNumber(scanCut), design: formatNumber(designCut) },
-      { label: '土方回填', scan: formatNumber(scanFill), design: formatNumber(designFill) },
+      {
+        label: '土方开挖',
+        scan: formatWithUnit(scanCut, volUnit),
+        design: formatWithUnit(designCut, volUnit),
+      },
+      {
+        label: '土方回填',
+        scan: formatWithUnit(scanFill, volUnit),
+        design: formatWithUnit(designFill, volUnit),
+      },
       {
         label: '偏差',
-        scan: `${sign}${formatNumber(deviation)}`,
+        scan: `${sign}${formatWithUnit(deviation, volUnit)}`,
         merged: true,
         tone: passed ? undefined : 'fail',
       },
@@ -380,6 +404,8 @@ function buildEarthworkSummary(stats, sampleName) {
  */
 function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
   const passed = isStatusPass(stats)
+  const lenUnit = stats?.lengthUnit ?? stats?.unit ?? 'm'
+  const devUnit = stats?.deviationUnit ?? stats?.unit ?? 'm'
   return {
     title,
     sample: sampleName || '-',
@@ -387,12 +413,15 @@ function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
     rows: filterQualificationRows([
       {
         label: scanLabel,
-        scan: formatNumber(stats?.surveypointLength ?? stats?.measurement),
-        design: formatNumber(stats?.designValue),
+        scan: formatWithUnit(
+          stats?.surveypointLength ?? stats?.measurement,
+          lenUnit,
+        ),
+        design: formatWithUnit(stats?.designValue, lenUnit),
       },
       {
         label: '偏差',
-        scan: formatNumber(stats?.deviationValue),
+        scan: formatWithUnit(stats?.deviationValue, devUnit),
         merged: true,
         tone: passed ? undefined : 'fail',
       },
@@ -416,6 +445,8 @@ function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
 function buildPathOffsetSummary(stats, sampleName) {
   const passed = isStatusPass(stats)
   const offsetCount = stats?.offsetCount ?? stats?.offsetNumber ?? stats?.offsetNum
+  const areaUnit = stats?.areaUnit ?? stats?.unit ?? '㎡'
+  const devUnit = stats?.deviationUnit ?? stats?.unit ?? '㎡'
   return {
     title: '路径偏移',
     sample: sampleName || '-',
@@ -423,17 +454,27 @@ function buildPathOffsetSummary(stats, sampleName) {
     rows: filterQualificationRows([
       {
         label: '面积',
-        scan: formatNumber(stats?.constructionArea ?? stats?.surveypointArea),
-        design: formatNumber(stats?.designArea ?? stats?.designValue),
+        scan: formatWithUnit(
+          stats?.constructionArea ?? stats?.surveypointArea,
+          areaUnit,
+        ),
+        design: formatWithUnit(
+          stats?.designArea ?? stats?.designValue,
+          areaUnit,
+        ),
       },
       {
         label: '偏差',
-        scan: formatNumber(stats?.deviationValue),
+        scan: formatWithUnit(stats?.deviationValue, devUnit),
         merged: true,
         tone: passed ? undefined : 'fail',
       },
       { label: '偏移处数', scan: offsetCount ?? '-', merged: true },
-      { label: '偏移面积', scan: formatNumber(stats?.offsetArea), merged: true },
+      {
+        label: '偏移面积',
+        scan: formatWithUnit(stats?.offsetArea, areaUnit),
+        merged: true,
+      },
       {
         label: '校验结果',
         scan: stats?.surveypointStatus ?? '-',
@@ -453,6 +494,8 @@ function buildPathOffsetSummary(stats, sampleName) {
  */
 function buildAreaSummary(stats, sampleName) {
   const passed = isStatusPass(stats)
+  const areaUnit = stats?.areaUnit ?? stats?.unit ?? '㎡'
+  const devUnit = stats?.deviationUnit ?? stats?.unit ?? '㎡'
   return {
     title: '建筑面积',
     sample: sampleName || '-',
@@ -460,12 +503,12 @@ function buildAreaSummary(stats, sampleName) {
     rows: filterQualificationRows([
       {
         label: '建筑面积',
-        scan: formatNumber(stats?.surveypointArea),
-        design: formatNumber(stats?.designValue),
+        scan: formatWithUnit(stats?.surveypointArea, areaUnit),
+        design: formatWithUnit(stats?.designValue, areaUnit),
       },
       {
         label: '偏差',
-        scan: formatNumber(stats?.deviationValue),
+        scan: formatWithUnit(stats?.deviationValue, devUnit),
         merged: true,
         tone: passed ? undefined : 'fail',
       },

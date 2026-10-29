@@ -104,7 +104,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed ,watch} from 'vue'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -116,6 +116,21 @@ const props = defineProps({
 defineEmits(['close'])
 
 const stats = computed(() => props.comparisonIndicator ?? {})
+
+// 👇 临时打印，确认接口字段后再删
+watch(
+  () => props.comparisonIndicator,
+  (val) => {
+    if (!val) return
+    console.log('【rebar 完整数据】', JSON.parse(JSON.stringify(val)))
+    console.log('【rebar subIndicators】', JSON.parse(JSON.stringify(val.subIndicators)))
+    if (val.subIndicators?.[0]) {
+      console.log('【scanSpecs[0]】', JSON.parse(JSON.stringify(val.subIndicators[0].scanSpecs?.[0])))
+      console.log('【designSpecs[0]】', JSON.parse(JSON.stringify(val.subIndicators[0].designSpecs?.[0])))
+    }
+  },
+  { immediate: true },
+)
 const sampleName = computed(() => stats.value.sampleName ?? '风机钢筋笼')
 const qualificationBasis = computed(() => stats.value.qualificationBasis ?? '设计值')
 const statusText = computed(() => stats.value.surveypointStatus ?? '-')

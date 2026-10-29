@@ -51,6 +51,8 @@ import {
   bindOverlayClick,
   computeFeatureCenter,
   findNearestCenter,
+  getActiveCamera,
+  project,
 } from './overlayInteraction.js'
 
 const SUMMARY_CODE_MAP = {
@@ -156,7 +158,7 @@ export function useIndicatorLayers(options) {
 
   let pathOffsetMeshes = []
   let earthworkMeshObjects = []
-  let earthClickBinding = null
+  let earthBgClickBinding = null
   let centerLineObjects = []
 
   let longitudinalHandle = null
@@ -166,6 +168,152 @@ export function useIndicatorLayers(options) {
   let foundationDimensionObjects = []
   let foundationRebarObjects = []
   let rebarClickBinding = null
+
+  // ── 土石方填挖方气泡窗 ────────────────────────────────────
+  /**
+   * 气泡窗状态：visible / 屏幕坐标 / 类型 / 标签 / 预格式化数值文本。
+   * valueText 由 openEarthworkZone 拼好，模板直接渲染即可。
+   */
+  const earthworkZone = ref({
+    visible: false,
+    x: 0,
+    y: 0,
+    type: '',
+    label: '',
+    valueText: '-',
+  })
+  let zoneTagCenter = null
+  let zoneTagAnimId = null
+
+  /**
+   * 停止土石方气泡的 rAF 跟随。
+   *
+   * @returns {void}
+   */
+  const stopZoneTagTracking = () => {
+    if (zoneTagAnimId == null) return
+    cancelAnimationFrame(zoneTagAnimId)
+    zoneTagAnimId = null
+  }
+
+  /**
+   * 让土石方气泡跟随一个世界坐标点移动（复用 index2.vue 的 tick 逻辑）。
+   *
+   * @param {import('three').Vector3} worldPos - 填挖方区域质心
+   * @returns {void}
+   */
+  const startZoneTagTracking = (worldPos) => {
+    zoneTagCenter = worldPos
+    stopZoneTagTracking()
+    /**
+     * 每帧把质心投影到屏幕，刷新气泡位置。
+     *
+     * @returns {void}
+     */
+    const tick = () => {
+      const viewer = getViewer()
+      if (!viewer || !earthworkZone.value.visible || !zoneTagCenter) return
+      const cam = getActiveCamera(viewer)
+      if (!cam) return
+      const gl = viewer.renderer.domElement
+      const r = gl.getBoundingClientRect()
+      const p = project(zoneTagCenter, cam, r.width, r.height)
+      if (!p.behind) {
+        earthworkZone.value.x = r.left + p.x
+        earthworkZone.value.y = r.top + p.y - 90
+      }
+      zoneTagAnimId = requestAnimationFrame(tick)
+    }
+    zoneTagAnimId = requestAnimationFrame(tick)
+  }
+
+  /**
+   * 关闭土石方气泡并停止跟随。
+   *
+   * @returns {void}
+   */
+  const closeEarthworkZone = () => {
+    stopZoneTagTracking()
+    zoneTagCenter = null
+    earthworkZone.value.visible = false
+  }
+
+  /**
+   * 打开土石方气泡：优先体积（m³），兜底面积（m²）。
+   *
+   * @param {object} zone - 命中区域（{ ...properties, geometry }）
+   * @param {number} [screenX] - 点击屏幕 X
+   * @param {number} [screenY] - 点击屏幕 Y
+   * @returns {void}
+   */
+  const openEarthworkZone = (zone, screenX, screenY) => {
+    const type = zone?.type ?? zone?.featureType ?? zone?.zoneType ?? ''
+    const isCut = type === 'cut' || type === 'excavation' || type === '挖方'
+    const label = zone?.label ?? (isCut ? '挖方' : '填方')
+
+    let value = null
+    let unit = ''
+    if (zone?.volume != null) {
+      value = zone.volume
+      unit = zone.volumeUnit ?? zone.unit ?? 'm³'
+    } else if (zone?.volumeValue != null) {
+      value = zone.volumeValue
+      unit = zone.volumeUnit ?? zone.unit ?? 'm³'
+    } else if (zone?.value != null) {
+      value = zone.value
+      unit = zone.unit ?? 'm³'
+    } else if (zone?.area != null) {
+      value = zone.area
+      unit = zone.areaUnit ?? zone.unit ?? 'm²'
+    }
+
+    let valueText = '-'
+    if (value != null && value !== '') {
+      const n = Number(value)
+      const text = Number.isFinite(n) ? n.toFixed(2) : String(value)
+      valueText = unit ? `${text} ${unit}` : text
+    }
+
+    earthworkZone.value = {
+      visible: true,
+      x: screenX ?? 0,
+      y: (screenY ?? 0) - 90,
+      type: isCut ? 'cut' : 'fill',
+      label,
+      valueText,
+    }
+
+    const center = computeFeatureCenter({ geometry: zone?.geometry })
+    if (center) startZoneTagTracking(center)
+  }
+
+  /**
+   * 绑定 canvas「按下 → 单击」空白关闭气泡；拖动超过 5px 不关闭。
+   *
+   * @param {HTMLCanvasElement} gl - 渲染画布
+   * @returns {void}
+   */
+  const bindEarthworkBgClick = (gl) => {
+    if (earthBgClickBinding) earthBgClickBinding.unbind()
+    let downX = 0
+    let downY = 0
+    const onDown = (e) => {
+      downX = e.clientX
+      downY = e.clientY
+    }
+    const onClick = (e) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return
+      closeEarthworkZone()
+    }
+    gl.addEventListener('mousedown', onDown)
+    gl.addEventListener('click', onClick)
+    earthBgClickBinding = {
+      unbind() {
+        gl.removeEventListener('mousedown', onDown)
+        gl.removeEventListener('click', onClick)
+      },
+    }
+  }
 
   /**
    * 打开采样点锚点弹框，并跟踪最近 feature 中心。
@@ -256,9 +404,16 @@ export function useIndicatorLayers(options) {
   const getSummaryStats = (indicator) => {
     const road = getRoadData()
     if (indicator === 'center_offset') {
-      return road.center_offset?.geojson?.features?.[0]?.properties
-        ?? road.center_offset?.comparisonIndicators?.[0]
-        ?? null
+      const props = road.center_offset?.geojson?.features?.[0]?.properties
+      if (props) {
+        return {
+          ...props,
+          unit: props.unit
+            ?? road.center_offset?.comparisonIndicators?.[0]?.unit
+            ?? null,
+        }
+      }
+      return road.center_offset?.comparisonIndicators?.[0] ?? null
     }
     if (indicator === 'path_offset') {
       return road.path_offset?.comparisonIndicators?.[0] ?? null
@@ -458,7 +613,7 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 铺设土石方面，等待点云就绪后再绘制，防止高度错位。
+   * 铺设土石方面，等待点云就绪后再绘制；点击填挖方区域弹气泡窗。
    *
    * @param {Array} cutFillZones - 填挖方面
    * @returns {Promise<void>}
@@ -467,29 +622,32 @@ export function useIndicatorLayers(options) {
     const viewer = getViewer()
     if (!viewer || !cutFillZones?.length) return
 
-    // 👇 核心修复：等待点云加载完成，计算好 sceneGroundZ
+    // 等点云加载完成，保证贴地高度与 sceneGroundZ 就绪
     await waitForPointCloudReady(3000)
-    if (!getViewer()) return
+    const v = getViewer()
+    if (!v) return
 
-    // 👇 如果需要点云点击空白关闭，可以保留；如果不需要，按之前的建议删掉
-    // const gl = viewer.renderer.domElement
-    // earthClickBinding = bindOverlayClick(gl, ...)
+    // 画布空白点击关闭气泡（拖动不关闭）
+    bindEarthworkBgClick(v.renderer.domElement)
 
-    earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, getViewer(), {
-      onZoneClick: () => showSummaryCard('earthwork'),
+    earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, v, {
+      onZoneClick: (zone, screenX, screenY) => {
+        openEarthworkZone(zone, screenX, screenY)
+      },
     })
   }
 
   /**
-   * 清理土石方面与空白点击。
+   * 清理土石方面、背景点击与气泡窗。
    *
    * @returns {void}
    */
   const clearEarthworkMeshes = () => {
-    earthClickBinding?.unbind()
-    earthClickBinding = null
+    earthBgClickBinding?.unbind()
+    earthBgClickBinding = null
     disposeEarthworkMeshes(earthworkMeshObjects, getViewer())
     earthworkMeshObjects = []
+    closeEarthworkZone()
   }
 
   /**
@@ -645,7 +803,6 @@ export function useIndicatorLayers(options) {
     })
   }
 
-  // ── 钢筋层切换 ──
   /**
    * 切到指定钢筋层：清旧线 → 切点云（组相同直接回调）→ 重画钢筋线。
    *
@@ -710,7 +867,7 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 清理所有叠加层。
+   * 清理所有叠加层（含土石方气泡窗）。
    *
    * @returns {void}
    */
@@ -724,6 +881,7 @@ export function useIndicatorLayers(options) {
     clearFoundationDimensionMeshes()
     clearFoundationRebarLines()
     popupApi.close()
+    closeEarthworkZone()
     indicatorLegend.value = null
   }
 
@@ -767,6 +925,9 @@ export function useIndicatorLayers(options) {
 
   return {
     indicatorLegend,
+    // ── 土石方填挖方气泡窗 ──
+    earthworkZone,
+    closeEarthworkZone,
     clearAllLayers,
     applyIndicatorLayers,
     // ── 钢筋层切换 ──

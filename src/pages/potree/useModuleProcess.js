@@ -337,7 +337,70 @@ export function useModuleProcess(options) {
     
     return null
   }
+/**
+ * 吊装平台土石方的「扫描开挖 / 扫描回填」语义与风机基础相反，
+ * 交换两值；设计值、偏差值、其他模块完全不动。
+ *
+ * 偏差在数学上等于 (a+b)-(c+d)，交换后结果不变，所以汇总卡的
+ * "偏差"行仍然正确。
+ *
+ * @param {object} grouped - parseApiData 返回的按 code 聚合数据
+ * @returns {void}
+ */
+const swapLiftingEarthworkScanValues = (grouped) => {
+  if (currentPageType.value !== 'lifting') return
+  const ci = grouped?.earthwork_volume?.comparisonIndicators
+  if (!ci) return
+  const scanCut = ci.excavationScanValue
+  const scanFill = ci.backfillScanValue
+  if (scanCut == null && scanFill == null) return
+  ci.excavationScanValue = scanFill
+  ci.backfillScanValue = scanCut
+}
+/**
+ * 吊装平台土石方的「挖方 / 填方」语义与风机基础相反。
+ * 在解析阶段一次性交换：
+ *   1) comparisonIndicators 的扫描开挖 / 扫描回填；
+ *   2) 每个 zone 的 type / featureType / label，
+ *      让点云面颜色与气泡窗文案跟着换。
+ *
+ * 设计值、偏差值（(a+b)-(c+d) 交换后不变）、zone 的 volume / area
+ * 均不动；其他模块（road / foundation / booster）直接 return。
+ *
+ * @param {object} grouped - parseApiData 返回的按 code 聚合数据
+ * @returns {void}
+ */
+const swapLiftingEarthworkSemantics = (grouped) => {
+  if (currentPageType.value !== 'lifting') return
+  const entry = grouped?.earthwork_volume
+  if (!entry) return
 
+  // 1) 汇总卡：扫描开挖 ↔ 扫描回填
+  const ci = entry.comparisonIndicators
+  if (ci) {
+    const scanCut = ci.excavationScanValue
+    const scanFill = ci.backfillScanValue
+    if (scanCut != null || scanFill != null) {
+      ci.excavationScanValue = scanFill
+      ci.backfillScanValue = scanCut
+    }
+  }
+
+  // 2) 点云面 & 气泡窗：type / featureType / label 互换
+  for (const item of entry.geometry ?? []) {
+    const p = item?.properties
+    if (!p) continue
+
+    if (p.type === 'cut') p.type = 'fill'
+    else if (p.type === 'fill') p.type = 'cut'
+
+    if (p.featureType === 'cut') p.featureType = 'fill'
+    else if (p.featureType === 'fill') p.featureType = 'cut'
+
+    if (p.label === '挖方') p.label = '填方'
+    else if (p.label === '填方') p.label = '挖方'
+  }
+}
   const applyParsedProcessData = (grouped, potreeUrl) => {
     currentGroupedData.value = grouped
     roadData = buildRoadData(grouped)
@@ -375,12 +438,13 @@ export function useModuleProcess(options) {
   }
 
   const loadProcessData = async (seq, processCode) => {
-    const res = await fetchModuleProcessData(processCode)
-    if (seq !== processLoadSeq) return
-    const { grouped, potreeUrl } = parseApiData(res)
-    applyParsedProcessData(grouped, potreeUrl)
-    applyDefaultIndicator(moduleSelection.value)
-  }
+  const res = await fetchModuleProcessData(processCode)
+  if (seq !== processLoadSeq) return
+  const { grouped, potreeUrl } = parseApiData(res)
+  swapLiftingEarthworkSemantics(grouped)   // ← 替换上一轮的 swapLiftingEarthworkScanValues
+  applyParsedProcessData(grouped, potreeUrl)
+  applyDefaultIndicator(moduleSelection.value)
+}
 
   const handleProcessLoadError = (seq, entityKey, err) => {
     if (seq !== processLoadSeq) return

@@ -53,8 +53,8 @@
       :sample-name="measurePopup.sampleName"
       @close="closeMeasurePopup"
     />
-    <!-- 钢筋面板：左侧固定面板，数据驱动显示（与天梁版一致） -->
-        <!-- 钢筋面板：左侧固定面板 -->
+
+    <!-- 钢筋面板：左侧固定面板 -->
     <RebarPanel
       v-if="rebarPanelVisible"
       :visible="true"
@@ -63,6 +63,22 @@
       :comparison-indicator="rebarPanelComparisonIndicator"
       @close="closeRebarPanel"
     />
+
+    <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
+    <div
+      v-if="earthworkZone.visible"
+      class="zone-tag"
+      :style="{ left: earthworkZone.x + 'px', top: earthworkZone.y + 'px', position: 'fixed' }"
+    >
+      <div
+        class="zone-tag__bar"
+        :style="{ background: earthworkZone.type === 'cut' ? '#266FFF' : '#FF4444' }"
+      ></div>
+      <div class="zone-tag__content">
+        <div class="zone-tag__label">{{ earthworkZone.label }}</div>
+        <div class="zone-tag__area">{{ earthworkZone.valueText }}</div>
+      </div>
+    </div>
 
     <IndicatorLegend
       :visible="!!indicatorLegend"
@@ -186,7 +202,7 @@ const {
 
 const { cloudLoading, cloudEmptyHint } = viewerApi
 const { measurePopup, close: closeMeasurePopup } = popupApi
-const { indicatorLegend } = layersApi
+const { indicatorLegend, earthworkZone } = layersApi
 
 const backToProject = () => {
   const { projectId, projectName, from } = route.query
@@ -246,4 +262,24 @@ onUnmounted(() => {
   backdrop-filter: blur(4px);
   pointer-events: none;
 }
+
+/* ── 土石方气泡窗（原样搬自 index2.vue）────────────── */
+.zone-tag {
+  z-index: 2000;
+  display: flex;
+  align-items: stretch;
+  background: rgba(15, 23, 42, 0.88);
+  border-radius: 6px;
+  overflow: hidden;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  min-width: 120px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.zone-tag__bar     { width: 4px; flex-shrink: 0; }
+.zone-tag__content { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
+.zone-tag__label   { font-size: 13px; font-weight: 600; color: #f1f5f9; line-height: 1.2; }
+.zone-tag__area    { font-size: 12px; color: #94a3b8; line-height: 1.2; }
 </style>
