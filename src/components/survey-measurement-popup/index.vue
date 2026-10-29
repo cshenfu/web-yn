@@ -26,15 +26,15 @@
       </div>
       <div class="smp__stat">
         <span class="smp__stat-label">最小值：</span>
-        <span class="smp__stat-num">{{ stats.minValue }}{{ stats.unit }}</span>
+        <span class="smp__stat-num">{{ stats.minValue }}{{ meta.summaryUnit }}</span>
       </div>
       <div class="smp__stat">
         <span class="smp__stat-label">最大值：</span>
-        <span class="smp__stat-num">{{ stats.maxValue }}{{ stats.unit }}</span>
+        <span class="smp__stat-num">{{ stats.maxValue }}{{ meta.summaryUnit }}</span>
       </div>
       <div class="smp__stat">
         <span class="smp__stat-label">均值：</span>
-        <span class="smp__stat-num">{{ stats.meanValue }}{{ stats.unit }}</span>
+        <span class="smp__stat-num">{{ stats.meanValue }}{{ meta.summaryUnit }}</span>
       </div>
     </div>
 
@@ -59,8 +59,8 @@
             <td
               class="smp__td smp__td--scan"
               :class="{ 'smp__td--alert': cardFailed }"
-            >{{ scanValue }}{{ meta.unit }}</td>
-            <td class="smp__td">{{ p.designValue }}{{ meta.unit }}</td>
+            >{{ scanValue }}{{ meta.pointUnit }}</td>
+            <td class="smp__td">{{ p.designValue }}{{ meta.pointUnit }}</td>
           </tr>
           <tr>
             <td class="smp__td smp__td--label">偏差</td>
@@ -200,41 +200,77 @@ const props = defineProps({
 
 defineEmits(['close'])
 
+/**
+ * 采样点类指标的单位兜底。
+ * - summaryUnit：顶部 最小值/最大值/均值（汇总级，stats.unit 优先）
+ * - pointUnit：表格 扫描 / 设计（采样点级，META_MAP 优先）
+ * - deviationUnit：表格 偏差（properties.deviationValueUnit 优先）
+ *
+ * 纵断高程：汇总 m，采样点 mm（接口 properties 未给高程单位，按约定写死 mm）。
+ */
 const META_MAP = {
   road_width: {
     title: '宽度',
     scanLabel: '宽度',
     scanField: 'surveypointWidth',
-    unit: 'mm',
-    deviationUnit: 'mm',
+    summaryUnit: 'm',
+    pointUnit: 'm',
+    deviationUnit: 'm',
   },
   road_thickness: {
     title: '厚度',
     scanLabel: '厚度',
     scanField: 'surveypointThickness',
-    unit: 'mm',
+    summaryUnit: 'mm',
+    pointUnit: 'mm',
     deviationUnit: 'mm',
   },
   longitudinal_elevation: {
     title: '纵断高程',
     scanLabel: '高程',
     scanField: 'surveypointElevation',
-    unit: 'm',
+    summaryUnit: 'm',
+    pointUnit: 'mm',
     deviationUnit: 'mm',
   },
 }
 
 const isSurveyPoint = computed(() => SURVEY_INDICATORS.has(props.indicator))
 
-const meta = computed(() => META_MAP[props.indicator] ?? {
-  title: props.indicator,
-  scanLabel: '扫描值',
-  scanField: '',
-  unit: '',
-  deviationUnit: '',
-})
-
+/**
+ * 当前采样点 feature.properties（兼容直接传 feature 对象）。
+ * 必须定义在 meta 之前，meta 要读它来取偏差 / 合格值单位。
+ */
 const p = computed(() => props.feature?.properties ?? props.feature ?? null)
+
+/**
+ * 采样点卡片元数据。
+ * 单位优先级：
+ *   - summaryUnit：stats.unit → META_MAP.summaryUnit
+ *   - pointUnit：META_MAP.pointUnit → stats.unit
+ *   - deviationUnit：properties.deviationValueUnit → stats.deviationUnit → META_MAP.deviationUnit
+ */
+const meta = computed(() => {
+  const base = META_MAP[props.indicator] ?? {
+    title: props.indicator,
+    scanLabel: '扫描值',
+    scanField: '',
+    summaryUnit: '',
+    pointUnit: '',
+    deviationUnit: '',
+  }
+  const pointDevUnit =
+    p.value?.deviationValueUnit ?? p.value?.deviationUnit
+  return {
+    ...base,
+    summaryUnit: props.stats?.unit || base.summaryUnit,
+    pointUnit: base.pointUnit || props.stats?.unit,
+    deviationUnit:
+      pointDevUnit
+      || props.stats?.deviationUnit
+      || base.deviationUnit,
+  }
+})
 
 const scanValue = computed(() => {
   if (!p.value || !meta.value.scanField) return '-'
@@ -246,12 +282,21 @@ const isPass = computed(() => {
   return status === '合格' || status === '通过'
 })
 
+/**
+ * 合格值展示。
+ * 容差单位优先取 feature.properties.ToleranceValueUnit，
+ * 无则退回 meta.deviationUnit（容差和偏差同单位）。
+ */
 const qualifiedRange = computed(() => {
   if (!p.value) return '-'
   const lo = p.value.lowerToleranceValue
   const hi = p.value.upperToleranceValue
-  if (lo != null && hi != null) return `${lo} ~ ${hi}mm`
-  return '大于等于设计值'
+  if (lo == null || hi == null) return '大于等于设计值'
+  const toleranceUnit =
+    p.value.ToleranceValueUnit
+    ?? p.value.toleranceValueUnit
+    ?? meta.value.deviationUnit
+  return `${lo} ~ ${hi}${toleranceUnit}`
 })
 
 const summaryModel = computed(() => {
