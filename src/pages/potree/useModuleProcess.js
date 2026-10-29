@@ -38,7 +38,16 @@ const SURVEY_PANEL_INDICATORS = new Set([
   'road_thickness',
   'longitudinal_elevation',
 ])
-
+/**
+ * 需要在下拉框中隐藏的实体名称配置。
+ * 后续需要隐藏其他模块的数据，直接往对应数组里加字符串即可。
+ */
+const HIDDEN_ENTITY_CONFIG = {
+  road: ['X19'],         // 道路：隐藏 X19
+  foundation: [],        // 风机基础：暂无隐藏
+  lifting: [],           // 吊装平台：暂无隐藏
+  booster: [],           // 升压站：暂无隐藏
+}
 const _toMetadataUrl = (file) => {
   if (!file) return null
   const base = String(file).replace(/\/+$/, '')
@@ -112,9 +121,24 @@ export function useModuleProcess(options) {
     }
   }
 
-  const entityOptions = computed(() =>
-    buildTaskEntityOptions(existTaskData.value, currentPageType.value),
-  )
+    /**
+   * 当前模块的实体下拉选项（已根据配置隐藏指定项）。
+   *
+   * @returns {Array<{label: string, value: *}>} 实体选项
+   */
+  const entityOptions = computed(() => {
+    // 1. 获取原始选项
+    const options = buildTaskEntityOptions(existTaskData.value, currentPageType.value)
+    
+    // 2. 获取当前模块需要隐藏的名单
+    const hiddenList = HIDDEN_ENTITY_CONFIG[currentPageType.value] ?? []
+    
+    // 3. 如果隐藏名单为空，直接返回全部
+    if (!hiddenList.length) return options
+    
+    // 4. 过滤掉被隐藏的项（以 option.value 匹配，通常 targetName 就是 value）
+    return options.filter((item) => !hiddenList.includes(item.value))
+  })
 
   const processOptions = computed(() => {
     if (!selectedEntity.value) return []
@@ -235,17 +259,15 @@ export function useModuleProcess(options) {
     })
   }
 
-    /**
+      /**
    * 请求风机基础工序成果。
-   *
-   * @param {string|number|null} processCode - 工序 code
-   * @param {string} [deviceName] - 设备名，默认取 selectedEntity（供吊装平台借调时使用）
-   * @returns {Promise<object>} 接口响应
+   * 现在原接口已经返回了完整的 subIndicators，无需额外拼装。
    */
   const fetchFoundationProcessData = (processCode, deviceName = selectedEntity.value) => {
     const rawProjectId = route.query.projectId
     const projectId = Number(rawProjectId)
     const rawCode = Number(processCode)
+    
     return api.getDeviceData({
       projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
       deviceName: deviceName,
