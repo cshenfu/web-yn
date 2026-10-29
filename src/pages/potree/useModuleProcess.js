@@ -118,6 +118,15 @@ export function useModuleProcess(options) {
 
   const processOptions = computed(() => {
     if (!selectedEntity.value) return []
+    
+    // 👇 吊装平台特殊处理：固定提供“原始地貌”和“土石方”两个选项
+    if (currentPageType.value === 'lifting') {
+      return [
+        { label: '原始地貌', value: 0 },
+        { label: '土石方', value: 1 }
+      ]
+    }
+
     return buildTaskProcessOptions(
       existTaskData.value,
       currentPageType.value,
@@ -226,28 +235,84 @@ export function useModuleProcess(options) {
     })
   }
 
-  const fetchFoundationProcessData = (processCode) => {
+    /**
+   * 请求风机基础工序成果。
+   *
+   * @param {string|number|null} processCode - 工序 code
+   * @param {string} [deviceName] - 设备名，默认取 selectedEntity（供吊装平台借调时使用）
+   * @returns {Promise<object>} 接口响应
+   */
+  const fetchFoundationProcessData = (processCode, deviceName = selectedEntity.value) => {
     const rawProjectId = route.query.projectId
     const projectId = Number(rawProjectId)
     const rawCode = Number(processCode)
     return api.getDeviceData({
       projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
-      deviceName: selectedEntity.value,
+      deviceName: deviceName,
       processCode: Number.isFinite(rawCode) ? rawCode : processCode,
       previousProcessFlag: true,
     })
   }
 
-  const fetchModuleProcessData = (processCode) => {
+  const fetchModuleProcessData = async (processCode) => {
     const page = currentPageType.value
+    
     if (page === 'road') return fetchRoadProcessData(processCode)
     if (page === 'foundation') return fetchFoundationProcessData(processCode)
+    
     if (page === 'lifting') {
+      const codeNum = Number(processCode)
+      
+      // 拦截：如果是吊装平台的“原始地貌(0)”或“土石方(1)”
+      if (codeNum === 0 || codeNum === 1) {
+        const liftingName = selectedEntity.value // 比如 P04
+        if (!liftingName) return null
+
+        // 1. 将 P 替换为 F，找对应的风机（P04 -> F04）
+        const foundationName = liftingName.replace(/^P/i, 'F')
+        
+        const deviceList = existTaskData.value?.deviceList ?? []
+        const matchedDevice = deviceList.find(d => d.targetName === foundationName)
+        
+        if (!matchedDevice) {
+          ElMessage.warning(`未找到对应的风机基础 ${foundationName} 数据`)
+          return null
+        }
+
+        let targetProcessCode = null
+
+        // 2. 根据吊装平台选中的工序，映射风机基础的工序
+        if (codeNum === 0) {
+          // 原始地貌 -> 找风机的原始地貌
+          const originProcess = matchedDevice.processList?.find(
+            p => p.name === '原始地貌' || p.code === 0
+          )
+          if (originProcess) targetProcessCode = originProcess.code
+        } else if (codeNum === 1) {
+          // 土石方 -> 找风机的基础回填
+          const backfillProcess = matchedDevice.processList?.find(
+            p => p.name === '基础回填' || p.code === 6
+          )
+          if (backfillProcess) targetProcessCode = backfillProcess.code
+        }
+
+        if (targetProcessCode === null) {
+          ElMessage.warning(`风机基础 ${foundationName} 暂无对应的工序数据`)
+          return null
+        }
+
+        // 3. 借用风机的对应工序数据返回
+        return fetchFoundationProcessData(targetProcessCode, foundationName)
+      }
+      
+      // 如果以后有别的工序（非 0 和 1），则走原来的逻辑
       return getLiftingProcessData(selectedEntity.value, processCode)
     }
+    
     if (page === 'booster') {
       return getBoosterProcessData(selectedEntity.value, processCode)
     }
+    
     return null
   }
 

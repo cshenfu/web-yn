@@ -458,24 +458,26 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 铺设土石方面，空白点击关闭弹框。
+   * 铺设土石方面，等待点云就绪后再绘制，防止高度错位。
    *
    * @param {Array} cutFillZones - 填挖方面
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  const loadEarthworkMeshes = (cutFillZones) => {
+  const loadEarthworkMeshes = async (cutFillZones) => {
     const viewer = getViewer()
     if (!viewer || !cutFillZones?.length) return
+
+    // 👇 核心修复：等待点云加载完成，计算好 sceneGroundZ
+    await waitForPointCloudReady(3000)
+    if (!getViewer()) return
+
+    // 👇 如果需要点云点击空白关闭，可以保留；如果不需要，按之前的建议删掉
     // const gl = viewer.renderer.domElement
-    // earthClickBinding = bindOverlayClick(gl, {
-    //   getViewer,
-    //   hitTest: () => null,
-    //   onHit: () => {},
-    //   onMiss: () => popupApi.close(),
-    // })
-    // earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
-    //   onZoneClick: () => showSummaryCard('earthwork'),
-    // })
+    // earthClickBinding = bindOverlayClick(gl, ...)
+
+    earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, getViewer(), {
+      onZoneClick: () => showSummaryCard('earthwork'),
+    })
   }
 
   /**
