@@ -13,15 +13,15 @@
         <span class="smp__stat-num">{{ stats.totalSamples }}</span>
       </div>
       <div class="smp__stat">
-        <span class="smp__stat-label">合格数：</span>
+        <span class="smp__stat-label">符合数：</span>
         <span class="smp__stat-num">{{ stats.qualifiedSamples }}</span>
       </div>
       <div class="smp__stat">
-        <span class="smp__stat-label">不合格数：</span>
+        <span class="smp__stat-label">偏差数：</span>
         <span class="smp__stat-num">{{ stats.unqualifiedSamples }}</span>
       </div>
       <div class="smp__stat">
-        <span class="smp__stat-label">合格率：</span>
+        <span class="smp__stat-label">偏差率：</span>
         <span class="smp__stat-num">{{ stats.qualificationRate }}%</span>
       </div>
       <div class="smp__stat">

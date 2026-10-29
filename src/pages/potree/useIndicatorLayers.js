@@ -466,16 +466,16 @@ export function useIndicatorLayers(options) {
   const loadEarthworkMeshes = (cutFillZones) => {
     const viewer = getViewer()
     if (!viewer || !cutFillZones?.length) return
-    const gl = viewer.renderer.domElement
-    earthClickBinding = bindOverlayClick(gl, {
-      getViewer,
-      hitTest: () => null,
-      onHit: () => {},
-      onMiss: () => popupApi.close(),
-    })
-    earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
-      onZoneClick: () => showSummaryCard('earthwork'),
-    })
+    // const gl = viewer.renderer.domElement
+    // earthClickBinding = bindOverlayClick(gl, {
+    //   getViewer,
+    //   hitTest: () => null,
+    //   onHit: () => {},
+    //   onMiss: () => popupApi.close(),
+    // })
+    // earthworkMeshObjects = buildEarthworkMeshes(cutFillZones, viewer, {
+    //   onZoneClick: () => showSummaryCard('earthwork'),
+    // })
   }
 
   /**

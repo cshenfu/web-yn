@@ -41,6 +41,7 @@
       @row-click="onSurveyRowClick"
     />
 
+    <!-- 统一采样点弹框（rebar 除外，rebar 走左侧固定面板） -->
     <SurveyMeasurementPopup
       :visible="measurePopup.visible && measurePopup.indicator !== 'rebar'"
       :x="measurePopup.x"
@@ -52,13 +53,15 @@
       :sample-name="measurePopup.sampleName"
       @close="closeMeasurePopup"
     />
-
+    <!-- 钢筋面板：左侧固定面板，数据驱动显示（与天梁版一致） -->
+        <!-- 钢筋面板：左侧固定面板 -->
     <RebarPanel
-      :visible="measurePopup.visible && measurePopup.indicator === 'rebar'"
-      :x="measurePopup.x"
-      :y="measurePopup.y"
-      :comparison-indicator="measurePopup.stats"
-      @close="closeMeasurePopup"
+      v-if="rebarPanelVisible"
+      :visible="true"
+      :x="16"
+      :y="145"
+      :comparison-indicator="rebarPanelComparisonIndicator"
+      @close="closeRebarPanel"
     />
 
     <IndicatorLegend
@@ -107,7 +110,6 @@ const entityTitle = computed(
 )
 const entityPlaceholder = computed(() => `请选择${entityTitle.value}`)
 
-// 延迟填充 getters，避免循环依赖
 const dataGetters = {
   getRoadData: () => ({}),
   getGroupedData: () => null,
@@ -148,7 +150,6 @@ const processApi = useModuleProcess({
   popupApi,
 })
 
-// 后置填充 getters
 dataGetters.getRoadData = processApi.getRoadData
 dataGetters.getGroupedData = () => processApi.currentGroupedData.value
 dataGetters.getFoundationData = () => processApi.foundationData.value
@@ -177,6 +178,9 @@ const {
   rebarLayerVisible,
   rebarLayerValue,
   onRebarLayerChange,
+  rebarPanelVisible,
+  rebarPanelComparisonIndicator,
+  closeRebarPanel,
   enterCurrentModule,
 } = processApi
 

@@ -45,13 +45,6 @@ const _toMetadataUrl = (file) => {
   return base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
 }
 
-/**
- * 钢筋层 → metadata URL 组。
- *
- * @param {object|null|undefined} potreeEntry - foundationData.potree
- * @param {'top'|'bottom'|'all'} layer
- * @returns {string[]}
- */
 const getRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
   const files = potreeEntry?.output_files
   if (Array.isArray(files) && files.length) {
@@ -88,6 +81,7 @@ export function useModuleProcess(options) {
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
   const foundationRebarLayer = ref('top')
+  const rebarPanelClosed = ref(false)
 
   let roadData = {}
   let moduleEnterSeq = 0
@@ -159,13 +153,6 @@ export function useModuleProcess(options) {
   })
 
   // ── 钢筋层切换 ────────────────────────────────────────
-  /**
-   * 钢筋层是否可见：仅风机基础 + 指标选项含 rebar。
-   *
-   * 用指标判断而不是工序 code，避免工序 code 为数字时永远 false。
-   *
-   * @returns {boolean}
-   */
   const rebarLayerVisible = computed(() => {
     if (currentPageType.value !== 'foundation') return false
     return indicatorOptions.value.some((o) => o.value === 'rebar')
@@ -176,6 +163,51 @@ export function useModuleProcess(options) {
     if (!layer || layer === foundationRebarLayer.value) return
     foundationRebarLayer.value = layer
     await layersApi.setFoundationRebarLayer?.(layer)
+  }
+
+  // ── 钢筋面板：简化判断，与天梁版对齐 ──────────────────
+  /**
+   * 钢筋面板显示条件：
+   *   1. 当前是风机基础
+   *   2. 用户没点关闭
+   *   3. 当前工序的数据里有 rebar（即接口返回了钢筋数据）
+   *
+   * 不再依赖 indicatorOptions（那依赖 currentGroupedData 完成计算），
+   * 避免"数据已到但面板条件因为时序滞后而 false"。
+   *
+   * @returns {boolean}
+   */
+  const rebarPanelVisible = computed(() => {
+    const visible =
+      currentPageType.value === 'foundation'
+      && !rebarPanelClosed.value
+      && !!foundationData.value?.rebar
+
+    // 排查用日志：正常跑通后可删
+    if (currentPageType.value === 'foundation') {
+      console.log('[rebar-panel] probe =', {
+        visible,
+        pageType: currentPageType.value,
+        closed: rebarPanelClosed.value,
+        hasRebar: !!foundationData.value?.rebar,
+        hasPotree: !!foundationData.value?.potree,
+        hasCurrentGroupedData: !!currentGroupedData.value,
+        groupedKeys: currentGroupedData.value
+          ? Object.keys(currentGroupedData.value)
+          : null,
+        process: selectedProcess.value,
+      })
+    }
+
+    return visible
+  })
+
+  const rebarPanelComparisonIndicator = computed(() =>
+    foundationData.value?.rebar?.comparisonIndicators ?? null,
+  )
+
+  const closeRebarPanel = () => {
+    rebarPanelClosed.value = true
   }
 
   const resetProcessViewToCurrent = () => {
@@ -219,14 +251,6 @@ export function useModuleProcess(options) {
     return null
   }
 
-  /**
-   * 写入解析结果并加载点云。
-   *
-   * 关键：钢筋数据存在时优先按层加载 top 点云，不再走兜底。
-   *
-   * @param {object} grouped - 按 code 聚合的指标
-   * @param {string|null} potreeUrl - parseApiData 出的单 URL
-   */
   const applyParsedProcessData = (grouped, potreeUrl) => {
     currentGroupedData.value = grouped
     roadData = buildRoadData(grouped)
@@ -297,6 +321,7 @@ export function useModuleProcess(options) {
     const seq = ++processLoadSeq
     selectedIndicator.value = null
     foundationRebarLayer.value = 'top'
+    rebarPanelClosed.value = false
     layersApi.clearAllLayers()
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
@@ -410,6 +435,7 @@ export function useModuleProcess(options) {
     foundationData.value = null
     currentGroupedData.value = null
     foundationRebarLayer.value = 'top'
+    rebarPanelClosed.value = false
     roadData = {}
     resetProcessViewToCurrent()
     viewerApi.cloudLoading.value = false
@@ -485,5 +511,8 @@ export function useModuleProcess(options) {
     rebarLayerVisible,
     rebarLayerValue: foundationRebarLayer,
     onRebarLayerChange,
+    rebarPanelVisible,
+    rebarPanelComparisonIndicator,
+    closeRebarPanel,
   }
 }

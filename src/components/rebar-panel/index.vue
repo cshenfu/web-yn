@@ -1,226 +1,241 @@
 <template>
-    <div
-      v-if="visible && rows.length"
-      class="rebar-panel"
-      :style="panelStyle"
-    >
-      <IndicatorCardHeader title="钢筋数据" @close="$emit('close')" />
-  
-      <div class="rebar-panel__table-wrap">
-        <table class="rebar-panel__table">
-          <thead>
-            <tr>
-              <th rowspan="2" class="sample-col">采样</th>
-              <th rowspan="2" class="indicator-col">指标</th>
-              <th colspan="2">扫描</th>
-              <th colspan="2">设计</th>
-            </tr>
-            <tr>
-              <th>直径</th>
-              <th>总根数</th>
-              <th>直径</th>
-              <th>总根数</th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="(group, groupIndex) in rows" :key="group.key">
-              <tr v-for="(row, rowIndex) in group.rows" :key="`${group.key}-${rowIndex}`">
-                <td
-                  v-if="groupIndex === 0 && rowIndex === 0"
-                  class="sample-cell"
-                  :class="{ 'is-fail': isFailed }"
-                  :rowspan="totalDetailRows"
-                >
-                  {{ sampleName }}
-                </td>
-                <td
-                  v-if="rowIndex === 0"
-                  class="indicator-cell"
-                  :rowspan="group.rows.length"
-                >
-                  {{ group.indicatorName }}
-                </td>
-                <td :class="{ 'is-fail': row.diameterFail }">
-                  {{ formatDiameter(row.scan?.diameterMm) }}
-                </td>
-                <td :class="{ 'is-fail': row.countFail }">
-                  {{ formatCount(row.scan?.count) }}
-                </td>
-                <td :class="{ 'is-fail': row.diameterFail }">
-                  {{ formatDiameter(row.design?.diameterMm) }}
-                </td>
-                <td :class="{ 'is-fail': row.countFail }">
-                  {{ formatCount(row.design?.count) }}
-                </td>
-              </tr>
-            </template>
-            <tr v-if="SHOW_QUALIFICATION_FIELDS" class="summary-row">
-              <td></td>
-              <td>合格值</td>
-              <td colspan="4">{{ qualificationBasis }}</td>
-            </tr>
-            <tr class="summary-row">
-              <td></td>
-              <td>直径差值</td>
-              <td colspan="4">{{ diameterDeviation }}</td>
-            </tr>
-            <tr class="summary-row">
-              <td></td>
-              <td>根数差值</td>
-              <td colspan="4">{{ countDeviation }}</td>
-            </tr>
-            <tr v-if="SHOW_QUALIFICATION_FIELDS" class="summary-row">
-              <td></td>
-              <td>校验结果</td>
-              <td
-                colspan="4"
-                :class="{ 'is-fail': isFailed, 'is-pass': !isFailed }"
-              >
-                {{ statusText }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+  <div v-if="visible" class="rebar-panel">
+    <!-- 头部 -->
+    <div class="rebar-panel__header">
+      <span class="rebar-panel__title">钢筋数据</span>
+      <button type="button" class="rebar-panel__close" aria-label="关闭" @click="$emit('close')">
+        <svg viewBox="0 0 14 14" width="14" height="14">
+          <path
+            d="M3 3l8 8M11 3l-8 8"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
     </div>
-  </template>
+
+    <!-- 数据表格 -->
+    <div class="rebar-panel__table-wrap">
+      <table class="rebar-panel__table">
+        <thead>
+          <tr>
+            <th class="rebar-panel__th" style="width: 45%;">指标</th>
+            <th class="rebar-panel__th" style="width: 55%;">数值</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="rebar-panel__td rebar-panel__td--label">合格值</td>
+            <td class="rebar-panel__td">{{ stats.qualificationBasis ?? '-' }}</td>
+          </tr>
+          <tr>
+            <td class="rebar-panel__td rebar-panel__td--label">直径差值</td>
+            <td class="rebar-panel__td">{{ formatValue(stats.diameterDeviationMm, 'mm') }}</td>
+          </tr>
+          <tr>
+            <td class="rebar-panel__td rebar-panel__td--label">根数差值</td>
+            <td class="rebar-panel__td">{{ stats.countDeviation ?? '-' }}</td>
+          </tr>
+          <tr v-if="stats.topScanVolumeM3 != null">
+            <td class="rebar-panel__td rebar-panel__td--label">上部体积</td>
+            <td class="rebar-panel__td">{{ stats.topScanVolumeM3 }} m³</td>
+          </tr>
+          <tr v-if="stats.bottomScanVolumeM3 != null">
+            <td class="rebar-panel__td rebar-panel__td--label">下部体积</td>
+            <td class="rebar-panel__td">{{ stats.bottomScanVolumeM3 }} m³</td>
+          </tr>
+          <tr>
+            <td class="rebar-panel__td rebar-panel__td--label">校验结果</td>
+            <td class="rebar-panel__td rebar-panel__td--result" :class="isFailed ? 'text-fail' : 'text-pass'">
+              <span class="rebar-panel__result">
+                <span class="rebar-panel__result-icon" aria-hidden="true">
+                  <svg v-if="isFailed" viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.6 4.6l4.8 4.8M9.4 4.6l-4.8 4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <svg v-else viewBox="0 0 14 14" width="14" height="14">
+                    <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    <path
+                      d="M4.2 7.1l1.9 1.9 3.7-3.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span>{{ statusText }}</span>
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+
+const props = defineProps({
+  visible: { type: Boolean, default: false },
+  x: { type: Number, default: 24 },
+  y: { type: Number, default: 24 },
+  comparisonIndicator: { type: Object, default: null },
+})
+
+defineEmits(['close'])
+
+const stats = computed(() => props.comparisonIndicator ?? {})
+const statusText = computed(() => stats.value.surveypointStatus ?? '-')
+const isFailed = computed(() => statusText.value !== '合格' && statusText.value !== '-')
+
+const formatValue = (val, unit = '') => {
+  if (val == null || val === '') return '-'
+  return `${val}${unit}`
+}
+</script>
+
+<style scoped>
+.rebar-panel {
+  /* 完全复用 smp 的设计语言变量 */
+  --smp-title: #26292E;
+  --smp-text: #081422;
+  --smp-muted: #80868D;
+  --smp-fail: #EB4444;
+  --smp-pass: #16BB87;
+  --smp-brand: #1677FF;
+  --smp-line: rgba(8, 20, 34, 0.04);
+
+  position: fixed;
+  left: 15px;
+  top: 150px;
+  z-index: 2000; /* 和 smp 层级保持一致 */
+  width: 394px;  /* 和 smp 宽度一致 */
+  box-sizing: border-box;
   
-  <script setup>
-  import { computed } from 'vue'
-  import IndicatorCardHeader from '@/components/indicator-card-header/index.vue'
-  import { SHOW_QUALIFICATION_FIELDS } from '@/utils/potreeIndicatorCardConfig.js'
-  
-  const props = defineProps({
-    visible: { type: Boolean, default: false },
-    x: { type: Number, default: 24 },
-    y: { type: Number, default: 24 },
-    comparisonIndicator: { type: Object, default: null },
-  })
-  
-  defineEmits(['close'])
-  
-  const stats = computed(() => props.comparisonIndicator ?? {})
-  const sampleName = computed(() => stats.value.sampleName ?? '风机钢筋笼')
-  const qualificationBasis = computed(() => stats.value.qualificationBasis ?? '设计值')
-  const statusText = computed(() => stats.value.surveypointStatus ?? '-')
-  const isFailed = computed(() => statusText.value === '不合格')
-  
-  const formatDiameter = (value) => {
-    if (value == null || value === '') return '-'
-    return `${value}mm`
-  }
-  
-  const formatCount = (value) => {
-    if (value == null || value === '') return '-'
-    return value
-  }
-  
-  const alignSpecs = (scanSpecs = [], designSpecs = []) => {
-    const length = Math.max(scanSpecs.length, designSpecs.length, 1)
-    return Array.from({ length }, (_, index) => {
-      const scan = scanSpecs[index] ?? null
-      const design = designSpecs[index] ?? null
-      return {
-        scan,
-        design,
-        // A row is highlighted only when both sides provide a value and differ.
-        diameterFail:
-          scan?.diameterMm != null &&
-          design?.diameterMm != null &&
-          Number(scan.diameterMm) !== Number(design.diameterMm),
-        countFail:
-          scan?.count != null &&
-          design?.count != null &&
-          Number(scan.count) !== Number(design.count),
-      }
-    })
-  }
-  
-  const rows = computed(() =>
-    (stats.value.rebarGroups ?? []).map((group, index) => ({
-      key: `${group.layer ?? 'layer'}-${group.rebarType ?? 'type'}-${index}`,
-      indicatorName: group.indicatorName ?? '-',
-      rows: alignSpecs(group.scanSpecs, group.designSpecs),
-    })),
-  )
-  
-  const totalDetailRows = computed(() =>
-    rows.value.reduce((total, group) => total + group.rows.length, 0),
-  )
-  
-  const diameterDeviation = computed(() => {
-    const value = stats.value.diameterDeviationMm
-    return value == null ? '-' : `${value}mm`
-  })
-  
-  const countDeviation = computed(() => {
-    const value = stats.value.countDeviation
-    return value == null ? '-' : value
-  })
-  
-  const panelStyle = computed(() => ({
-    left: `${Math.max(16, Math.min(props.x + 16, window.innerWidth - 720))}px`,
-    top: `${Math.max(16, Math.min(props.y + 16, window.innerHeight - 620))}px`,
-  }))
-  </script>
-  
-  <style scoped>
-  .rebar-panel {
-    --rp-line: rgba(8, 20, 34, 0.04);
-    position: fixed;
-    z-index: 2200;
-    width: min(640px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    overflow: hidden;
-    box-sizing: border-box;
-    color: #081422;
-    font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
-    background: linear-gradient(180deg, #F2F9FF 0%, rgba(242, 249, 255, 0.8) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    border-radius: 6px;
-    backdrop-filter: blur(4px);
-  }
-  
-  .rebar-panel__table-wrap {
-    max-height: calc(100vh - 120px);
-    margin: 16px;
-    overflow: auto;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.9);
-  }
-  
-  .rebar-panel__table {
-    width: 100%;
-    border-collapse: collapse;
-    border-style: hidden;
-    table-layout: fixed;
-    font-size: 12px;
-  }
-  
-  .rebar-panel__table th,
-  .rebar-panel__table td {
-    padding: 4px 16px;
-    line-height: 20px;
-    text-align: left;
-    vertical-align: middle;
-    border: 1px solid var(--rp-line);
-  }
-  
-  .rebar-panel__table th {
-    height: 30px;
-    font-weight: 400;
-    color: #26292E;
-    background: #F5F7FA;
-  }
-  
-  .sample-col { width: 19%; }
-  .indicator-col { width: 19%; }
-  .sample-cell {
-    text-align: center !important;
-    font-weight: 600;
-    color: #16BB87;
-  }
-  
-  .is-fail { color: #EB4444; }
-  .is-pass { color: #16BB87; font-weight: 600; }
-  </style>
+  /* 相同的半透明渐变毛玻璃背景 */
+  background: linear-gradient(
+    165.87deg,
+    rgba(242, 249, 255, 0.9) 6.82%,
+    rgba(242, 249, 255, 0.72) 93.59%
+  );
+  border-radius: 6px;
+  color: var(--smp-text);
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+}
+
+/* 头部 */
+.rebar-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px;
+  padding-bottom: 12px;
+}
+
+.rebar-panel__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--smp-title);
+}
+
+.rebar-panel__close {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--smp-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s;
+}
+
+.rebar-panel__close:hover {
+  color: var(--smp-text);
+}
+
+/* 表格容器 */
+.rebar-panel__table-wrap {
+  box-sizing: border-box;
+  margin: 0 16px 16px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+/* 表格本体 */
+.rebar-panel__table {
+  width: 100%;
+  border-collapse: collapse;
+  border-style: hidden;
+  table-layout: fixed;
+}
+
+.rebar-panel__th {
+  height: 30px;
+  background: #F5F7FA;
+  color: var(--smp-title);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  padding: 4px 16px;
+  border: 1px solid var(--smp-line);
+}
+
+.rebar-panel__td {
+  text-align: left;
+  padding: 4px 16px;
+  border: 1px solid var(--smp-line);
+  color: var(--smp-text);
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: middle;
+}
+
+.rebar-panel__td--label {
+  color: var(--smp-muted);
+}
+
+.rebar-panel__td--result {
+  font-weight: 600;
+}
+
+.text-pass {
+  color: var(--smp-pass) !important;
+}
+
+.text-fail {
+  color: var(--smp-fail) !important;
+}
+
+.rebar-panel__result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rebar-panel__result-icon {
+  display: flex;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.rebar-panel__result-icon svg {
+  display: block;
+}
+</style>
