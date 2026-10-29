@@ -72,18 +72,28 @@ function toMetadataUrl(potreeFile) {
 }
 
 /**
+ * 取 potree.output_files 最后一个有效地址，供默认点云渲染。
+ * 钢筋层切云仍按索引取 [0]/[1]，不走这里。
+ *
+ * @param {string[]|undefined|null} files - 原始目录数组
+ * @returns {string|null} metadata.json 地址
+ */
+function pickLastPotreeUrl(files) {
+  if (!Array.isArray(files) || !files.length) return null
+  return toMetadataUrl(files[files.length - 1])
+}
+
+/**
  * 把 callBackDTOList 拍平并按 code 聚合。
  *
  * 关键：potree 不再丢弃。
- * - grouped.potree.output_files 保留原始目录数组（供钢筋层按索引取）
- * - potreeUrls 返回全部 metadata 地址（[0] 作为兜底单 URL）
+ * grouped.potree.output_files 保留原始目录数组（供钢筋层按索引取）。
  *
  * @param {Array} groups - 二维/一维分组
- * @returns {{grouped: object, potreeUrls: string[]}}
+ * @returns {object} 按 code 聚合的指标
  */
 function collectGroups(groups) {
   const grouped = {}
-  const potreeUrls = []
   for (const entry of groups.flat(Infinity)) {
     if (!entry?.code) continue
 
@@ -91,15 +101,11 @@ function collectGroups(groups) {
       const files = (entry.output_files ?? []).filter(
         (f) => typeof f === 'string' && f.trim(),
       )
-      for (const f of files) {
-        const url = toMetadataUrl(f)
-        if (url && !potreeUrls.includes(url)) potreeUrls.push(url)
-      }
       if (!grouped.potree) {
         grouped.potree = {
           code: 'potree',
           name: entry.name,
-          output_files: files.slice(),   // 保留目录，供层索引
+          output_files: files.slice(),
           geometry: [],
           comparisonIndicators: null,
         }
@@ -117,19 +123,20 @@ function collectGroups(groups) {
       output_files: entry.output_files ?? [],
     }
   }
-  return { grouped, potreeUrls }
+  return grouped
 }
 
 /**
  * 解析工序成果。
+ * 默认点云取 potree.output_files 最后一条；钢筋层切云仍用完整列表。
  *
  * @param {object|null|undefined} responseData - 接口或 mock 响应
  * @returns {{grouped: object, potreeUrl: string|null}}
  */
 export function parseApiData(responseData) {
   const groups = extractCallbackGroups(responseData)
-  const { grouped, potreeUrls } = collectGroups(groups)
-  return { grouped, potreeUrl: potreeUrls[0] ?? null }
+  const grouped = collectGroups(groups)
+  return { grouped, potreeUrl: pickLastPotreeUrl(grouped.potree?.output_files) }
 }
 
 /**
