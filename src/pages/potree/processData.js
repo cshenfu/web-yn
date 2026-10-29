@@ -9,7 +9,6 @@ export const FOUNDATION_POINT_CLOUD_URL =
 /** 无点云时的轻提示 */
 export const EMPTY_CLOUD_HINT = '当前工序暂无点云'
 
-/** geometry type 映射（用于构建 GeoJSON feature） */
 const GEOM_TYPE_MAP = {
   width: 'LineString',
   thickness: 'Point',
@@ -19,19 +18,14 @@ const GEOM_TYPE_MAP = {
   wall_overlay: 'Polygon',
 }
 
-/** 面状指标：按 coordinates 嵌套深度区分 Polygon / MultiPolygon */
 const POLYGON_CODES = new Set(['path_offset', 'wall_overlay'])
 
-/** 挡墙工序指标：长度卡 / 工程量卡都要同时铺挡墙叠图 */
 export const WALL_LAYER_INDICATORS = new Set([
   'wall_length',
   'wall_material_qty',
   'wall_overlay',
 ])
 
-/**
- * code → 第四个下拉框选项映射（potree 不出现在下拉框中）
- */
 export const INDICATOR_CODE_TO_OPTION = {
   width: { label: '宽度', value: 'road_width' },
   thickness: { label: '厚度', value: 'road_thickness' },
@@ -49,10 +43,10 @@ export const INDICATOR_CODE_TO_OPTION = {
 }
 
 /**
- * 从接口响应中取出 callBackDTOList 或 fd_param 分组。
+ * 取 processCurrentData 的 callBackDTOList 或旧 fd_param 分组。
  *
- * @param {object|null|undefined} responseData - 接口或 mock 原始响应
- * @returns {Array} 分组列表
+ * @param {object|null|undefined} responseData - 接口或 mock 响应
+ * @returns {Array} 二维/一维分组
  */
 function extractCallbackGroups(responseData) {
   const candidates = [responseData, responseData?.data, responseData?.data?.data]
@@ -67,9 +61,9 @@ function extractCallbackGroups(responseData) {
 }
 
 /**
- * 把 output_files 中的目录规范成 metadata.json 地址。
+ * 目录 → metadata.json 地址。
  *
- * @param {string} potreeFile - 原始文件或目录地址
+ * @param {string} potreeFile - 原始目录
  * @returns {string} metadata.json 地址
  */
 function toMetadataUrl(potreeFile) {
@@ -78,41 +72,42 @@ function toMetadataUrl(potreeFile) {
 }
 
 /**
- * 从分组中解析 potree metadata.json 地址。
- * 默认取 output_files 中最后一个有效地址。
+ * 把 callBackDTOList 拍平并按 code 聚合。
  *
- * @param {Array} groups - callBackDTOList 分组
- * @returns {string|null} 点云地址
- */
-function extractPotreeUrl(groups) {
-  for (const group of groups) {
-    if (!Array.isArray(group)) continue
-    const potreeEntry = group.find((entry) => entry?.code === 'potree')
-    if (!potreeEntry) continue
-    const files = (potreeEntry.output_files ?? []).filter(
-      (file) => typeof file === 'string' && file.trim(),
-    )
-    const potreeFile = files[files.length - 1]
-    if (!potreeFile) continue
-    return toMetadataUrl(potreeFile)
-  }
-  return null
-}
-
-/**
- * 按 code 聚合非 potree 指标。
+ * 关键：potree 不再丢弃。
+ * - grouped.potree.output_files 保留原始目录数组（供钢筋层按索引取）
+ * - potreeUrls 返回全部 metadata 地址（[0] 作为兜底单 URL）
  *
- * @param {Array} groups - callBackDTOList 分组
- * @returns {object} code → 指标数据
+ * @param {Array} groups - 二维/一维分组
+ * @returns {{grouped: object, potreeUrls: string[]}}
  */
-function groupIndicatorEntries(groups) {
-  const dataGroup = groups.find((group) =>
-    Array.isArray(group)
-    && group.some((entry) => entry?.code && entry.code !== 'potree'),
-  ) ?? []
+function collectGroups(groups) {
   const grouped = {}
-  for (const entry of dataGroup) {
-    if (!entry?.code || entry.code === 'potree') continue
+  const potreeUrls = []
+  for (const entry of groups.flat(Infinity)) {
+    if (!entry?.code) continue
+
+    if (entry.code === 'potree') {
+      const files = (entry.output_files ?? []).filter(
+        (f) => typeof f === 'string' && f.trim(),
+      )
+      for (const f of files) {
+        const url = toMetadataUrl(f)
+        if (url && !potreeUrls.includes(url)) potreeUrls.push(url)
+      }
+      if (!grouped.potree) {
+        grouped.potree = {
+          code: 'potree',
+          name: entry.name,
+          output_files: files.slice(),   // 保留目录，供层索引
+          geometry: [],
+          comparisonIndicators: null,
+        }
+      }
+      continue
+    }
+
+    if (grouped[entry.code]) continue
     grouped[entry.code] = {
       code: entry.code,
       name: entry.name,
@@ -122,30 +117,23 @@ function groupIndicatorEntries(groups) {
       output_files: entry.output_files ?? [],
     }
   }
-  return grouped
+  return { grouped, potreeUrls }
 }
 
 /**
- * 解析工序成果：点云地址 + 按 code 聚合的指标。
+ * 解析工序成果。
  *
  * @param {object|null|undefined} responseData - 接口或 mock 响应
- * @returns {{grouped: object, potreeUrl: string|null}} 解析结果
+ * @returns {{grouped: object, potreeUrl: string|null}}
  */
 export function parseApiData(responseData) {
   const groups = extractCallbackGroups(responseData)
-  return {
-    grouped: groupIndicatorEntries(groups),
-    potreeUrl: extractPotreeUrl(groups),
-  }
+  const { grouped, potreeUrls } = collectGroups(groups)
+  return { grouped, potreeUrl: potreeUrls[0] ?? null }
 }
 
 /**
- * 按 coordinates 嵌套深度判断面状 geometry 类型。
- *
- * @param {string} code - 指标 code
- * @param {string} geomType - 默认 geometry 类型
- * @param {Array} coordinates - 坐标
- * @returns {string} Polygon 或 MultiPolygon 或原类型
+ * 面状指标 Polygon / MultiPolygon 判断。
  */
 function resolveGeometryType(code, geomType, coordinates) {
   if (!POLYGON_CODES.has(code)) return geomType
@@ -154,14 +142,6 @@ function resolveGeometryType(code, geomType, coordinates) {
     : 'MultiPolygon'
 }
 
-/**
- * 把单条 geometry 转成 GeoJSON Feature。
- *
- * @param {string} code - 指标 code
- * @param {string} geomType - 默认 geometry 类型
- * @param {object} item - 含 coordinates / properties 的条目
- * @returns {object} GeoJSON Feature
- */
 function buildGeoJsonFeature(code, geomType, item) {
   return {
     type: 'Feature',
@@ -201,10 +181,10 @@ export function buildRoadData(grouped) {
 }
 
 /**
- * grouped → 土石方数据，供 buildEarthworkMeshes 使用。
+ * grouped → 土石方数据。
  *
  * @param {object|null|undefined} grouped - 按 code 聚合的指标
- * @returns {object|null} 土石方图层数据
+ * @returns {object|null}
  */
 export function buildEarthworkData(grouped) {
   const entry = grouped?.earthwork_volume
@@ -222,10 +202,10 @@ export function buildEarthworkData(grouped) {
 }
 
 /**
- * 由聚合数据派生对比指标下拉选项，potree 不出现。
+ * 对比指标下拉选项。
  *
- * @param {object|null|undefined} grouped - 按 code 聚合的指标
- * @returns {Array<{label: string, value: string}>} 下拉选项
+ * @param {object|null|undefined} grouped
+ * @returns {Array<{label: string, value: string}>}
  */
 export function buildIndicatorOptions(grouped) {
   if (!grouped) return []
@@ -235,15 +215,18 @@ export function buildIndicatorOptions(grouped) {
 }
 
 /**
- * 风机基础图层所需的 dimension / rebar / earthwork 条目。
+ * 风机基础图层数据。
  *
- * @param {object} grouped - 按 code 聚合的指标
- * @returns {{earthwork: object|null, dimension: object|null, rebar: object|null}}
+ * 关键：返回 potree，供钢筋按层加载点云。
+ *
+ * @param {object} grouped
+ * @returns {{potree: object|null, earthwork: object|null, dimension: object|null, rebar: object|null}}
  */
 export function buildFoundationData(grouped) {
   return {
-    earthwork: grouped.earthwork_volume ?? null,
-    dimension: grouped.struct_dim ?? null,
-    rebar: grouped.rebar ?? null,
+    potree: grouped?.potree ?? null,
+    earthwork: grouped?.earthwork_volume ?? null,
+    dimension: grouped?.struct_dim ?? null,
+    rebar: grouped?.rebar ?? null,
   }
 }

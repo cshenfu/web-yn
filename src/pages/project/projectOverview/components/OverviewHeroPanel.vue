@@ -23,7 +23,7 @@
         </div>
         <div class="overview-hero__metrics">
           <span><b>24h</b> 实时监测</span>
-          <span><b>AI</b> 智能预警</span>
+          <span><b>AI</b> 智能分析</span>
           <span><b>360°</b> 全程追溯</span>
         </div>
       </div>

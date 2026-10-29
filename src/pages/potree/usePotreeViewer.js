@@ -11,7 +11,7 @@ import {
 } from '@/utils/potreeViewFitUtils.js'
 import { EMPTY_CLOUD_HINT } from './processData.js'
 
-const POINT_BUDGET = 7_700_000
+const POINT_BUDGET = 3_700_000
 const LRU_KEEP_PTS = 400_000
 const LRU_CLEAN_MS = 8_000
 
@@ -99,6 +99,8 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
 
   let viewer = null
   let currentPointCloud = null
+  // ── 钢筋层切换 ──
+  let currentPointCloudUrls = []
   let shapeNode = null
   let sceneGroundZ = 0
   let savedCameraState = null
@@ -309,10 +311,14 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       shapeNode = null
     }
     currentPointCloud = null
+    // ── 钢筋层切换 ──
+    currentPointCloudUrls = []
   }
 
   /**
    * 加载点云；过期回调直接丢弃，避免切模块后旧点云回写。
+   *
+   * 单 URL 语义：总是重载（与历史行为一致），加载后记录 URL 组。
    *
    * @param {string} url - metadata.json 地址
    * @param {() => void} [onReady] - 加载完成回调
@@ -334,9 +340,104 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
         return
       }
       Potree.loadPointCloud(url, 'pointcloud', (event) => {
+        if (seq !== cloudLoadSeq) {
+          event.pointcloud?.material?.dispose?.()
+          return
+        }
         onPointCloudLoaded(event, seq, onReady)
+        if (seq === cloudLoadSeq) currentPointCloudUrls = [url]
       })
     })
+  }
+
+  // ── 钢筋层切换 ──
+  /**
+   * 加载点云组：组相同直接回调，组不同才切云后回调。
+   *
+   * 语义与天梁版 ensureFoundationPointCloud 对齐：
+   * - 当前点云 URL 组与目标组逐项相等且已挂云 → 不重载，直接 onReady
+   * - 否则卸载当前云、并行加载新组、全部就绪后 onReady
+   *
+   * @param {string[]|string} urls - metadata.json 地址或地址组
+   * @param {() => void} [onReady] - 全部就绪回调
+   * @returns {Promise<void>} 加载结束（含组相同直接回调）即 resolve
+   */
+  const loadPointCloudGroup = (urls, onReady) => {
+    if (!viewer) return Promise.resolve()
+
+    const validUrls = [
+      ...new Set((Array.isArray(urls) ? urls : [urls]).filter(Boolean)),
+    ]
+    if (!validUrls.length) return Promise.resolve()
+
+    const sameGroup =
+      !!currentPointCloud &&
+      validUrls.length === currentPointCloudUrls.length &&
+      validUrls.every((url, i) => url === currentPointCloudUrls[i])
+
+    if (sameGroup) {
+      onReady?.()
+      return Promise.resolve()
+    }
+
+    if (currentPointCloud) saveCameraState()
+    unloadPointCloud()
+
+    const seq = ++cloudLoadSeq
+    cloudLoading.value = true
+    cloudEmptyHint.value = ''
+
+    return Promise.all(validUrls.map((url) => probePotreeUrl(url))).then(
+      (okList) => {
+        if (seq !== cloudLoadSeq) return
+        const okUrls = validUrls.filter((_, i) => okList[i])
+        if (!okUrls.length) {
+          cloudLoading.value = false
+          cloudEmptyHint.value = EMPTY_CLOUD_HINT
+          return
+        }
+
+        let pending = okUrls.length
+        const loadedPCs = []
+
+        const onOne = (event) => {
+          if (seq !== cloudLoadSeq) {
+            event.pointcloud?.material?.dispose?.()
+            return
+          }
+          const pc = event.pointcloud
+          viewer.scene.addPointCloud(pc)
+          const mat = pc.material
+          mat.size = 1
+          mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
+          loadedPCs.push(pc)
+          pending -= 1
+          if (pending > 0) return
+
+          currentPointCloud = loadedPCs[0]
+          currentPointCloudUrls = okUrls.slice()
+          applyLoadedCloudView()
+          startLruCleanup()
+
+          const groundZs = loadedPCs
+            .map((p) =>
+              p.boundingBox
+                ?.clone()
+                .applyMatrix4(p.matrixWorld)
+                ?.min.z,
+            )
+            .filter(Number.isFinite)
+          if (groundZs.length) sceneGroundZ = Math.min(...groundZs)
+
+          cloudLoading.value = false
+          onReady?.()
+        }
+
+        okUrls.forEach((url, idx) => {
+          Potree.loadPointCloud(url, `pointcloud_${idx}`, onOne)
+        })
+      },
+    )
   }
 
   /**
@@ -403,6 +504,8 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     clearLastCloudRoadKey,
     createViewer,
     loadPointCloud,
+    // ── 钢筋层切换 ──
+    loadPointCloudGroup,
     unloadPointCloud,
     destroy,
   }

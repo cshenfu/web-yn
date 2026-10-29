@@ -3,7 +3,6 @@
     class="potree_container"
     style="position: absolute; width: 100%; height: 100%; left: 0; top: 0"
   >
-
     <ModuleFilterBar
       :entity-title="entityTitle"
       :entity-placeholder="entityPlaceholder"
@@ -17,11 +16,14 @@
       :indicator-disabled="!hasSelectValue(selectedProcess) || !indicatorOptions.length"
       :process-view-mode="processViewMode"
       :previous-disabled="previousProcessDisabled"
+      :rebar-layer-visible="rebarLayerVisible"
+      :rebar-layer-value="rebarLayerValue"
       @back="backToProject"
       @update:entity-value="onEntityChange"
       @update:process-value="onProcessChange"
       @update:indicator-value="onIndicatorChange"
       @process-view-change="onProcessViewTabChange"
+      @update:rebar-layer-value="onRebarLayerChange"
     />
 
     <div v-if="cloudLoading" class="custom-loading">
@@ -31,7 +33,6 @@
       <span>{{ cloudEmptyHint }}</span>
     </div>
 
-    <!-- 采样点列表面板（宽度 / 厚度 / 纵断高程） -->
     <SurveyPointListPanel
       :visible="surveyPanelVisible"
       :indicator="surveyPanelIndicator"
@@ -40,7 +41,6 @@
       @row-click="onSurveyRowClick"
     />
 
-    <!-- 统一采样点弹框（宽度 / 厚度 / 纵断高程 / 路径偏移 / 土石方） -->
     <SurveyMeasurementPopup
       :visible="measurePopup.visible && measurePopup.indicator !== 'rebar'"
       :x="measurePopup.x"
@@ -53,7 +53,6 @@
       @close="closeMeasurePopup"
     />
 
-    <!-- 钢筋捆绑弹窗 -->
     <RebarPanel
       :visible="measurePopup.visible && measurePopup.indicator === 'rebar'"
       :x="measurePopup.x"
@@ -62,7 +61,6 @@
       @close="closeMeasurePopup"
     />
 
-    <!-- 指标图例（土石方 / 纵断高程 / 长度 / 路径偏移） -->
     <IndicatorLegend
       :visible="!!indicatorLegend"
       :title="indicatorLegend?.title"
@@ -78,10 +76,10 @@ import { computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
-import taikongBg from '@/assets/img/home/taikong.jpeg'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
 import RebarPanel from '@/components/rebar-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
+import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { hasSelectValue } from '@/utils/potreeDefaultSelection.js'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
 import { usePotreeViewer } from './usePotreeViewer.js'
@@ -99,37 +97,24 @@ const ENTITY_TITLES = {
   booster: '建筑物名',
 }
 
-/**
- * 由路由 query 解析当前可视化模块。
- *
- * @returns {string} road / foundation / lifting / booster
- */
 const currentPageType = computed(() => {
   const q = String(route.query.pageType ?? route.query.type ?? '')
   return CUSTOM_PAGE_TYPES.has(q) ? q : 'road'
 })
 
-/**
- * 筛选条实体下拉标题。
- *
- * @returns {string} 标题文案
- */
 const entityTitle = computed(
   () => ENTITY_TITLES[currentPageType.value] ?? '路段名称',
 )
-
-/**
- * 实体下拉占位文案。
- *
- * @returns {string} 占位文案
- */
 const entityPlaceholder = computed(() => `请选择${entityTitle.value}`)
 
+// 延迟填充 getters，避免循环依赖
 const dataGetters = {
   getRoadData: () => ({}),
   getGroupedData: () => null,
   getFoundationData: () => null,
   getEntityDisplayName: () => '',
+  getSelectedIndicator: () => null,
+  getRebarLayer: () => 'top',
 }
 
 const layersRef = { api: null }
@@ -149,6 +134,9 @@ const layersApi = useIndicatorLayers({
   getGroupedData: () => dataGetters.getGroupedData(),
   getFoundationData: () => dataGetters.getFoundationData(),
   getEntityDisplayName: () => dataGetters.getEntityDisplayName(),
+  loadPointCloudGroup: viewerApi.loadPointCloudGroup,
+  getRebarLayer: () => dataGetters.getRebarLayer(),
+  getSelectedIndicator: () => dataGetters.getSelectedIndicator(),
 })
 layersRef.api = layersApi
 
@@ -160,10 +148,13 @@ const processApi = useModuleProcess({
   popupApi,
 })
 
+// 后置填充 getters
 dataGetters.getRoadData = processApi.getRoadData
 dataGetters.getGroupedData = () => processApi.currentGroupedData.value
 dataGetters.getFoundationData = () => processApi.foundationData.value
 dataGetters.getEntityDisplayName = processApi.getEntityDisplayName
+dataGetters.getSelectedIndicator = () => processApi.selectedIndicator.value
+dataGetters.getRebarLayer = () => processApi.rebarLayerValue.value
 
 const {
   selectedEntity,
@@ -183,6 +174,9 @@ const {
   onProcessChange,
   onIndicatorChange,
   onProcessViewTabChange,
+  rebarLayerVisible,
+  rebarLayerValue,
+  onRebarLayerChange,
   enterCurrentModule,
 } = processApi
 
@@ -190,11 +184,6 @@ const { cloudLoading, cloudEmptyHint } = viewerApi
 const { measurePopup, close: closeMeasurePopup } = popupApi
 const { indicatorLegend } = layersApi
 
-/**
- * 返回项目地图，带上当前项目 query。
- *
- * @returns {void}
- */
 const backToProject = () => {
   const { projectId, projectName, from } = route.query
   const query = {}

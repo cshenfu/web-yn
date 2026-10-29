@@ -54,6 +54,23 @@
       :previous-disabled="previousDisabled"
       @change="$emit('processViewChange', $event)"
     />
+
+    <!-- 钢筋层切换：仅「风机基础 + 钢筋质量指标存在」时显示 -->
+    <div
+      v-if="rebarLayerVisible"
+      class="mf-rebar-layer"
+      role="group"
+      aria-label="钢筋层"
+    >
+      <button
+        v-for="opt in REBAR_LAYER_OPTIONS"
+        :key="opt.value"
+        type="button"
+        class="mf-rebar-layer__btn"
+        :class="{ 'is-active': rebarLayerValue === opt.value }"
+        @click="onRebarLayerSelect(opt.value)"
+      >{{ opt.label }}</button>
+    </div>
   </div>
 </template>
 
@@ -75,6 +92,8 @@ const props = defineProps({
   indicatorDisabled: { type: Boolean, default: false },
   processViewMode: { type: String, default: 'current' },
   previousDisabled: { type: Boolean, default: true },
+  rebarLayerVisible: { type: Boolean, default: false },
+  rebarLayerValue: { type: String, default: 'top' },
 })
 
 const emit = defineEmits([
@@ -83,84 +102,52 @@ const emit = defineEmits([
   'update:processValue',
   'update:indicatorValue',
   'processViewChange',
+  'update:rebarLayerValue',
 ])
+
+const REBAR_LAYER_OPTIONS = [
+  { label: '上部', value: 'top' },
+  { label: '下部', value: 'bottom' },
+  { label: '全部', value: 'all' },
+]
 
 const rootRef = ref(null)
 const openMap = reactive({ entity: false, process: false, indicator: false })
 
-/**
- * 收起全部下拉。
- *
- * @returns {void}
- */
 const closeAll = () => {
   openMap.entity = false
   openMap.process = false
   openMap.indicator = false
 }
 
-/**
- * 切换指定下拉的展开态，允许三列同时展开。
- *
- * @param {'entity'|'process'|'indicator'} key - 下拉键
- * @returns {void}
- */
 const toggle = (key) => {
   if (key === 'process' && props.processDisabled) return
   if (key === 'indicator' && props.indicatorDisabled) return
   openMap[key] = !openMap[key]
 }
 
-/**
- * 选中实体后关闭该列并通知父组件。
- *
- * @param {string|number} value - 实体值
- * @returns {void}
- */
 const onEntitySelect = (value) => {
   openMap.entity = false
   emit('update:entityValue', value)
 }
-
-/**
- * 选中工序后关闭该列并通知父组件。
- *
- * @param {string|number} value - 工序值
- * @returns {void}
- */
 const onProcessSelect = (value) => {
   openMap.process = false
   emit('update:processValue', value)
 }
-
-/**
- * 选中指标后关闭该列并通知父组件。
- *
- * @param {string|number} value - 指标值
- * @returns {void}
- */
 const onIndicatorSelect = (value) => {
   openMap.indicator = false
   emit('update:indicatorValue', value)
 }
-
-/**
- * 点击筛选条外部时收起全部下拉。
- *
- * @param {MouseEvent} event - 鼠标事件
- * @returns {void}
- */
+const onRebarLayerSelect = (value) => {
+  if (value === props.rebarLayerValue) return
+  emit('update:rebarLayerValue', value)
+}
 const onDocMouseDown = (event) => {
   if (!rootRef.value?.contains(event.target)) closeAll()
 }
 
-onMounted(() => {
-  document.addEventListener('mousedown', onDocMouseDown)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('mousedown', onDocMouseDown)
-})
+onMounted(() => document.addEventListener('mousedown', onDocMouseDown))
+onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
 </script>
 
 <style scoped>
@@ -169,8 +156,6 @@ onUnmounted(() => {
   --mf-font: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
   --mf-text: #081422;
   --mf-text-link: #1677FF;
-  --mf-text-muted: #80868D;
-  --mf-text-disabled: #BBB;
   position: absolute;
   top: calc(var(--vis-header-height, 56px) + 23px);
   left: 12px;
@@ -181,14 +166,12 @@ onUnmounted(() => {
   gap: 8px;
   font-family: var(--mf-font);
   font-size: 14px;
-  font-weight: 400;
   line-height: 14px;
 }
 .mf-back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: auto;
   height: var(--mf-control-height);
   padding: 0 8px;
   border: none;
@@ -198,8 +181,6 @@ onUnmounted(() => {
   color: var(--mf-text);
   font-family: inherit;
   font-size: 14px;
-  font-weight: 400;
-  line-height: 16px;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
@@ -225,7 +206,6 @@ onUnmounted(() => {
   height: 14px;
   color: var(--mf-text-link);
   flex-shrink: 0;
-  line-height: 0;
 }
 .mf-back__mark svg {
   display: block;
@@ -233,10 +213,40 @@ onUnmounted(() => {
   height: 14px;
   transform: translateY(1px);
 }
-.mf-back__text {
+.mf-back__text { display: flex; align-items: center; height: 14px; line-height: 14px; }
+
+.mf-rebar-layer {
   display: flex;
   align-items: center;
-  height: 14px;
-  line-height: 14px;
+  gap: 2px;
+  height: var(--mf-control-height);
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.mf-rebar-layer__btn {
+  min-width: 52px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--mf-text);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s;
+}
+.mf-rebar-layer__btn:hover {
+  background: rgba(22, 119, 255, 0.10);
+  color: var(--mf-text-link);
+}
+.mf-rebar-layer__btn.is-active {
+  background: rgba(22, 119, 255, 0.18);
+  color: var(--mf-text-link);
+  font-weight: 600;
 }
 </style>
