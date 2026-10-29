@@ -119,6 +119,11 @@ export function createManageViewerOptions(CesiumLib) {
     shouldAnimate: false,
     baseLayer: false,
     terrainProvider: new CesiumLib.EllipsoidTerrainProvider(),
+    // OIT 需要 GPU 支持浮点颜色缓冲和 EXT_float_blend，macOS（Safari / Chrome 的 Metal 后端）
+    // 满足条件会启用，Windows / Linux 多数不满足。透明 canvas 下 OIT 会在不透明几何轮廓
+    // （地球边缘）压出一条黑色描边，把大气辉光从地表切开，这里统一关掉保证各平台一致。
+    // 辉光的外圈观感由 cesiumGlobeEffects 里的自定义混合保证，不依赖 OIT。
+    // orderIndependentTranslucency: false, 设置为false后大气层边缘的透明效果降低了，变成了深蓝色
     requestRenderMode: true,
     maximumRenderTimeChange: Number.POSITIVE_INFINITY,
     contextOptions: {

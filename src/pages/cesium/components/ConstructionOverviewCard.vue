@@ -51,6 +51,29 @@ function formatDecimal(value, digits = 2) {
   if (value == null) return '-'
   return Number(value).toFixed(digits)
 }
+
+/**
+ * 把米转换成千米并保留两位小数。
+ *
+ * @param {number|null|undefined} meters - 长度，单位 m
+ * @returns {string} 千米文案
+ */
+function formatMetersAsKm(meters) {
+  if (meters == null) return '-'
+  return (Number(meters) / 1000).toFixed(2)
+}
+
+/**
+ * 格式化工程指标。道路长度为米，展示时转为千米。
+ *
+ * @param {{key: string}} domain - 工程定义
+ * @param {number|null|undefined} value - 原始值
+ * @returns {string} 展示文案
+ */
+function formatMetricValue(domain, value) {
+  if (domain.key === 'road') return formatMetersAsKm(value)
+  return formatDecimal(value)
+}
 </script>
 
 <template>
@@ -64,7 +87,7 @@ function formatDecimal(value, digits = 2) {
         <div class="domain-metrics">
           <div class="stat-col">
             <div class="stat-val">
-              {{ formatDecimal(constructionOverview[domain.key]?.totalValue) }}<span
+              {{ formatMetricValue(domain, constructionOverview[domain.key]?.totalValue) }}<span
                 class="stat-unit"
               >{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
             </div>
@@ -72,7 +95,7 @@ function formatDecimal(value, digits = 2) {
           </div>
           <div class="stat-col stat-col--done">
             <div class="stat-val">
-              {{ formatDecimal(constructionOverview[domain.key]?.completedValue) }}<span
+              {{ formatMetricValue(domain, constructionOverview[domain.key]?.completedValue) }}<span
                 class="stat-unit"
               >{{ domain.unitFn(constructionOverview[domain.key]) }}</span>
             </div>

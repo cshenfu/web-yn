@@ -18,6 +18,18 @@ function fmt(value, digits = 2) {
 }
 
 /**
+ * 把后端返回的米转换成千米后格式化。
+ *
+ * @param {number|null|undefined} meters - 长度，单位 m
+ * @param {number} digits - 小数位数
+ * @returns {string} 千米数值文案
+ */
+function fmtKm(meters, digits = 2) {
+  if (meters == null) return '-'
+  return (Number(meters) / 1000).toFixed(digits)
+}
+
+/**
  * 格式化百分率。
  *
  * @param {number|null|undefined} value - 百分率
@@ -115,19 +127,19 @@ function excavationGap(earthwork) {
           <div class="asp-cols">
             <div class="asp-col">
               <div class="asp-val">
-                {{ fmt(roadComparison.lengthComparison.designLength, 1) }}km
+                {{ fmtKm(roadComparison.lengthComparison.designLength, 2) }}km
               </div>
               <div class="asp-lbl">设计值</div>
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ fmt(roadComparison.lengthComparison.scanLength, 1) }}km
+                {{ fmtKm(roadComparison.lengthComparison.scanLength, 2) }}km
               </div>
               <div class="asp-lbl">扫描值</div>
             </div>
             <div class="asp-col">
               <div class="asp-val">
-                {{ fmt(Math.abs(roadComparison.lengthComparison.deviationValue ?? 0), 3) }}km
+                {{ fmtKm(Math.abs(roadComparison.lengthComparison.deviationValue ?? 0), 2) }}km
               </div>
               <div class="asp-lbl">偏差值</div>
             </div>
