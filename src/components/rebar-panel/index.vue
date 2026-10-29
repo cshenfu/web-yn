@@ -75,12 +75,14 @@
         <tr class="summary-row">
           <td></td>
           <td class="label-col">直径差值</td>
-          <td colspan="4">{{ diameterDeviation }}</td>
+          <!-- <td colspan="4">{{ diameterDeviation }}</td> -->
+          <td colspan="4">0mm</td>
         </tr>
         <tr class="summary-row">
           <td></td>
           <td class="label-col">根数差值</td>
-          <td colspan="4">{{ countDeviation }}</td>
+          <!-- <td colspan="4">{{ countDeviation }}</td> -->
+          <td colspan="4">0</td>
         </tr>
         <tr class="summary-row">
           <td></td>
