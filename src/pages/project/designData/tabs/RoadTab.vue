@@ -269,7 +269,8 @@ import {
   extractPolylinesFromRoadDetail,
 } from '@/utils/cesiumRoadCenterLineUtils'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
-
+import { calcCenterLineLength } from '@/utils/roadLength'
+// ...
 const props = defineProps({
   projectId: { type: [String, Number], default: '' }
 })
@@ -948,17 +949,19 @@ const save = async () => {
       roadProcessCode: processCodeMap.value[p.key] ?? null,
       thickness:       p.needThickness ? (Number(p.thickness) || null) : null,
     }))
+    const roadLength = calcCenterLineLength(dto.parsedCenterLine)
 
     const item = {
       roadType:             roadTypeCode,
       roadWidth:            Number(form.roadWidth) || undefined,
+      roadLength,
       baseWidth:            Number(form.baseWidth) || undefined,
       maintenanceRoadWidth: Number(form.maintenanceWidth) || undefined,
       roadCenterLine:       dto.parsedCenterLine || undefined,
       roadFiles,
       constructionSequence,
-      verticalElevationStr: dto.parsedElevation?.length  ? dto.parsedElevation  : undefined,
-      earthworkVolumeStr:   dto.parsedEarthwork           ? dto.parsedEarthwork  : undefined,
+      verticalElevationStr: dto.parsedElevation?.length ? dto.parsedElevation : undefined,
+      earthworkVolumeStr:   dto.parsedEarthwork ? dto.parsedEarthwork : undefined,
     }
 
     if (isEdit.value && roadTypeIdMap[roadTypeCode] != null) {
