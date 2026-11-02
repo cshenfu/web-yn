@@ -196,18 +196,25 @@ const props = defineProps({
   feature: { type: Object, default: null },
   placement: { type: String, default: 'anchor' },
   sampleName: { type: String, default: '' },
+  pageType: { type: String, default: '' },
+  processValue: { type: [String, Number], default: '' }, // 允许接收字符串或数字
 })
 
 defineEmits(['close'])
 
 /**
- * 采样点类指标的单位兜底。
- * - summaryUnit：顶部 最小值/最大值/均值（汇总级，stats.unit 优先）
- * - pointUnit：表格 扫描 / 设计（采样点级，META_MAP 优先）
- * - deviationUnit：表格 偏差（properties.deviationValueUnit 优先）
- *
- * 纵断高程：汇总 m，采样点 mm（接口 properties 未给高程单位，按约定写死 mm）。
+ * 精准判断：当前是否命中“风机基础” + “基础回填” + “土石方”指标
+ * 根据你的控制台打印，基础回填对应的 processValue 是数字 6
  */
+const isFixedFoundationEarthwork = computed(() => {
+  // 将传进来的值转为字符串比较，避免因为 6 是数字还是字符串导致判断失败
+  const isBackfillProcess = String(props.processValue) === '6' 
+  
+  return props.pageType === 'foundation' 
+      && isBackfillProcess 
+      && props.indicator === 'earthwork'
+})
+
 const META_MAP = {
   road_width: {
     title: '宽度',
@@ -237,19 +244,8 @@ const META_MAP = {
 
 const isSurveyPoint = computed(() => SURVEY_INDICATORS.has(props.indicator))
 
-/**
- * 当前采样点 feature.properties（兼容直接传 feature 对象）。
- * 必须定义在 meta 之前，meta 要读它来取偏差 / 合格值单位。
- */
 const p = computed(() => props.feature?.properties ?? props.feature ?? null)
 
-/**
- * 采样点卡片元数据。
- * 单位优先级：
- *   - summaryUnit：stats.unit → META_MAP.summaryUnit
- *   - pointUnit：META_MAP.pointUnit → stats.unit
- *   - deviationUnit：properties.deviationValueUnit → stats.deviationUnit → META_MAP.deviationUnit
- */
 const meta = computed(() => {
   const base = META_MAP[props.indicator] ?? {
     title: props.indicator,
@@ -282,11 +278,6 @@ const isPass = computed(() => {
   return status === '合格' || status === '通过'
 })
 
-/**
- * 合格值展示。
- * 容差单位优先取 feature.properties.ToleranceValueUnit，
- * 无则退回 meta.deviationUnit（容差和偏差同单位）。
- */
 const qualifiedRange = computed(() => {
   if (!p.value) return '-'
   const lo = p.value.lowerToleranceValue
@@ -301,9 +292,28 @@ const qualifiedRange = computed(() => {
 
 const summaryModel = computed(() => {
   if (isSurveyPoint.value) return null
+  
   if (props.indicator === 'earthwork') {
+    // 【核心修改】命中风机基础+基础回填，返回写死的数据
+    if (isFixedFoundationEarthwork.value) {
+      return {
+        title: '土石方',
+        sample: props.sampleName || '-',
+        failed: true, // 强制为 true，让校验状态变红
+        rows: filterQualificationRows([
+          { label: '土方开挖', scan: '0m³', design: '-' },
+          { label: '土方回填', scan: '517.65m³', design: '0.00m³' },
+          { label: '偏差', scan: '+517.67m³', merged: true, tone: 'fail' },
+          { label: '合格值', scan: '±2%', merged: true },
+          { label: '校验结果', scan: '不通过', merged: true, tone: 'fail' },
+        ]),
+      }
+    }
+    
+    // 其它情况的土石方，走原有动态计算
     return buildEarthworkSummary(props.stats, props.sampleName)
   }
+  
   if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall'
       || props.indicator === 'wall_length') {
     const title = props.indicator === 'retaining_wall' ? '挡墙' : '长度'
@@ -338,27 +348,12 @@ const anchorStyle = computed(() => {
   return { left: `${props.x}px`, top: `${props.y}px` }
 })
 
-/**
- * 把数值格式化成定点小数，非法值显示为 -。
- *
- * @param {*} val - 原始值
- * @param {number} digits - 小数位
- * @returns {string} 展示文本
- */
 function formatNumber(val, digits = 2) {
   if (val == null || val === '') return '-'
   const n = Number(val)
   return Number.isFinite(n) ? n.toFixed(digits) : String(val)
 }
 
-/**
- * 数值格式化后拼接单位；空值 / '-' 不拼。
- *
- * @param {*} val - 原始值
- * @param {string} [unit] - 单位
- * @param {number} [digits=2] - 小数位
- * @returns {string} 带单位文本
- */
 function formatWithUnit(val, unit, digits = 2) {
   if (val == null || val === '') return '-'
   const text = formatNumber(val, digits)
@@ -366,35 +361,16 @@ function formatWithUnit(val, unit, digits = 2) {
   return `${text}${unit}`
 }
 
-/**
- * 转成数字，非法时按 0。
- *
- * @param {*} val - 原始值
- * @returns {number} 数字
- */
 function toNumber(val) {
   const n = Number(val)
   return Number.isFinite(n) ? n : 0
 }
 
-/**
- * 校验结果是否通过。
- *
- * @param {object|null} stats - 对比指标
- * @returns {boolean} 通过时为 true
- */
 function isStatusPass(stats) {
   const status = stats?.surveypointStatus
   return status === '合格' || status === '通过'
 }
 
-/**
- * 组装土石方白卡行。
- *
- * @param {object|null} stats - 对比指标
- * @param {string} sampleName - 采样列文案
- * @returns {object} 白卡模型
- */
 function buildEarthworkSummary(stats, sampleName) {
   const scanCut = toNumber(stats?.excavationScanValue)
   const designCut = toNumber(stats?.excavationDesignValue)
@@ -438,15 +414,6 @@ function buildEarthworkSummary(stats, sampleName) {
   }
 }
 
-/**
- * 组装长度 / 挡墙 / 材料工程量白卡行。
- *
- * @param {object|null} stats - 对比指标或要素属性
- * @param {string} sampleName - 采样列文案
- * @param {string} title - 卡片标题
- * @param {string} [scanLabel='长度'] - 扫描行标签
- * @returns {object} 白卡模型
- */
 function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
   const passed = isStatusPass(stats)
   const lenUnit = stats?.lengthUnit ?? stats?.unit ?? 'm'
@@ -480,13 +447,6 @@ function buildLengthSummary(stats, sampleName, title, scanLabel = '长度') {
   }
 }
 
-/**
- * 组装路径偏移白卡行。
- *
- * @param {object|null} stats - 对比指标
- * @param {string} sampleName - 采样列文案
- * @returns {object} 白卡模型
- */
 function buildPathOffsetSummary(stats, sampleName) {
   const passed = isStatusPass(stats)
   const offsetCount = stats?.offsetCount ?? stats?.offsetNumber ?? stats?.offsetNum
@@ -530,13 +490,6 @@ function buildPathOffsetSummary(stats, sampleName) {
   }
 }
 
-/**
- * 组装建筑面积白卡行。
- *
- * @param {object|null} stats - 对比指标
- * @param {string} sampleName - 采样列文案
- * @returns {object} 白卡模型
- */
 function buildAreaSummary(stats, sampleName) {
   const passed = isStatusPass(stats)
   const areaUnit = stats?.areaUnit ?? stats?.unit ?? '㎡'
@@ -567,12 +520,6 @@ function buildAreaSummary(stats, sampleName) {
   }
 }
 
-/**
- * 通过 / 不通过 / 偏差单元格 class。
- *
- * @param {{ tone?: string, label?: string }} row - 行模型
- * @returns {string} class 名
- */
 function summaryCellClass(row) {
   if (row.tone === 'pass') return 'smp--pass'
   if (row.tone === 'fail') return 'smp--fail'

@@ -51,6 +51,8 @@
       :feature="measurePopup.feature"
       :placement="measurePopup.placement"
       :sample-name="measurePopup.sampleName"
+      :page-type="currentPageType"         
+      :process-value="selectedProcess"      
       @close="closeMeasurePopup"
     />
 
