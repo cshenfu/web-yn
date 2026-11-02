@@ -17,20 +17,11 @@ export function setReqConfig(config) {
 }
 
 const envUrl = getEnvUrl();
-console.log('✅ 当前环境URL：', envUrl); // 看浏览器控制台！
-console.log('✅ publicServiceUrl4：', envUrl.publicServiceUrl4); // 必须显示正确地址
-
-console.log('base.ts:22 ==> envUrl-->', envUrl);
 
 /**
- * 公共服务
+ * 业务接口。开发、测试走 yn.test.wh-ge.com，生产走 yn.prod.wh-ge.com。
  */
-// 默认请求地址
 export const publicService = new ServiceModule(envUrl.publicServiceUrl);
-// 请求地址2
-export const publicService2 = new ServiceModule(envUrl.publicServiceUrl2);
-// 请求地址3
-export const publicService4 = new ServiceModule(envUrl.publicServiceUrl4);
 
 export const get = publicService.get.bind(publicService);
 

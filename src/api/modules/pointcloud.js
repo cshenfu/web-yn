@@ -1,26 +1,23 @@
-import { publicService2, publicService4 } from '@/api/base';//后期需要请求两个服务中的接口，所以在这里做区分
-export async function getDiffData(data) {
-    return await publicService4.post('/gis-base-service/dem/cut_fill_zones', data);
-}
+import { publicService } from '@/api/base';
 
 export async function getMockData(projectId) {
-    return await publicService2.get(`/admin-api/det/road/show/getShowConstructionData/${projectId}`,);
+    return await publicService.get(`/admin-api/det/road/show/getShowConstructionData/${projectId}`,);
 }
 
 
 export async function getRoadData(data) {
-    return await publicService2.post(`/admin-api/det/show/road/getRoadShowDataByProjectId`,data);
+    return await publicService.post(`/admin-api/det/show/road/getRoadShowDataByProjectId`,data);
 }
 
 export async function getDeviceData(data) {
-    return await publicService2.post(`/admin-api/det/show/device/getDeviceShowDataByProjectId`,data);
+    return await publicService.post(`/admin-api/det/show/device/getDeviceShowDataByProjectId`,data);
 }
 
 
 
 // 获取数据总览
 export async function getAllViewDataById(projectId) {
-    return await publicService2.get(`/admin-api/det/overview/summary?projectId=${projectId}`);
+    return await publicService.get(`/admin-api/det/overview/summary?projectId=${projectId}`);
 }
 
 /**
@@ -30,7 +27,7 @@ export async function getAllViewDataById(projectId) {
  * @returns {Promise<object>} 接口响应，data 为施工明细数组
  */
 export async function getConstructionData(projectId) {
-    return await publicService2.get(
+    return await publicService.get(
         `/admin-api/det/overview/construction-data?projectId=${projectId}`,
     );
 }

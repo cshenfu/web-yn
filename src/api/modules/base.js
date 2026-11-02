@@ -1,5 +1,5 @@
 
-import { publicService,publicService2 } from '@/api/base';
+import { publicService } from '@/api/base';
 // 获取全国地址信息
 export async function getProvince() {
     return await publicService.get('/web/area/totalArea');
@@ -28,7 +28,7 @@ export async function getTempUrl(data) {
 //     return await publicService.get('/web/obs/get/temp-certificate',data);
 // }
 export async function getCertificate(data) {
-    return await publicService2.get('/admin-api/basic/obs/get/temp-certificate',data);
+    return await publicService.get('/admin-api/basic/obs/get/temp-certificate',data);
 }
 // 加密狗验证签名
 export async function verifySign(data) {

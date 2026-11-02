@@ -1,20 +1,16 @@
+const ynTestApi = 'https://yn.test.wh-ge.com';
+const ynProdApi = 'https://yn.prod.wh-ge.com';
+
 const $config_api = {
     development: {
-        publicServiceUrl: 'https://testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://testmapi.wh-ge.com/', 
-        publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
+        publicServiceUrl: ynTestApi,
     },
     test: {
-        publicServiceUrl: 'https://testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://testmapi.wh-ge.com/', // 高磊本地
-        publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
+        publicServiceUrl: ynTestApi,
     },
     production: {
-        // publicServiceUrl: 'https://i-api.wh-ge.com/',
-        publicServiceUrl: 'https://testapi.wh-ge.com/',
-        publicServiceUrl2: 'https://testmapi.wh-ge.com/',
-        publicServiceUrl4: 'https://spatial.wh-ge.com/' //diff区域
-    }
+        publicServiceUrl: ynProdApi,
+    },
 };
 const $config_oss = {
     development: {
