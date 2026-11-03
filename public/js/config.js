@@ -1,6 +1,6 @@
-const ynTestApi = 'https://yn.api.wh-ge.com';
+const ynTestApi = 'https://yn.test.wh-ge.com';
 const ynProdApi = 'https://yn.prod.wh-ge.com';
-const ynTestRustfs = 'https://yn.rustfs.wh-ge.com';
+const ynTestRustfs = 'https://t-rustfs.wh-ge.com';
 const ynProdRustfs = 'https://yn.rustfs.wh-ge.com';
 
 const $config_api = {
