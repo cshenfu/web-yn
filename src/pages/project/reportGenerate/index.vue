@@ -37,6 +37,8 @@ import PriceLibraryDialog from '@/components/report/PriceLibraryDialog.vue'
 import ReportFilterBar from './components/ReportFilterBar.vue'
 import ReportTable from './components/ReportTable.vue'
 import { getProvince } from '@/api/modules/base'
+import { subList } from '@/assets/js/ynArea'
+
 import { getProjectQueryOptions } from '@/api/modules/project'
 import * as api from '@/api/modules/report'
 
@@ -109,12 +111,8 @@ const getManagerOptions = async () => {
  * @returns {Promise<void>}
  */
 const getAreaData = async () => {
-  try {
-    const res = await getProvince()
-    if (res.code === 200) areaCodeOptions.value = res.data?.subList || []
-  } catch (err) {
-    console.error('获取区域数据失败:', err)
-  }
+  areaCodeOptions.value = subList
+
 }
 
 /**

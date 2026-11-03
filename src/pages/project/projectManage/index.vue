@@ -31,6 +31,7 @@ import { ElMessage } from 'element-plus'
 import ProjectFilterBar from './components/ProjectFilterBar.vue'
 import ProjectTable from './components/ProjectTable.vue'
 import { getProvince } from '@/api/modules/base'
+import { subList } from '@/assets/js/ynArea'
 import * as api from '@/api/modules/project'
 import { useProjectActions } from '@/composables/useProjectActions'
 
@@ -118,14 +119,7 @@ const getManageInfo = async () => {
  * @returns {Promise<void>}
  */
 const getAreaData = async () => {
-  try {
-    const res = await getProvince()
-    if (res.code === 200) {
-      areaCodeOptions.value = res.data?.subList || []
-    }
-  } catch (err) {
-    console.error('获取区域数据失败:', err)
-  }
+      areaCodeOptions.value = subList
 }
 
 /**
