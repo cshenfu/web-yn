@@ -129,18 +129,15 @@ import { Upload } from '@aws-sdk/lib-storage'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import FileManagerDialog from './components/FileManagerDialog.vue'
-import {
-  getFileList,
-  getKeyUrl,
-  saveBigFile,
-  parseFileTitle
-} from '@/api/modules/project'
+import { getEnvUrl } from '@/api/config'
+import {getFileList,getKeyUrl,saveBigFile,parseFileTitle} from '@/api/modules/project'
 
 defineOptions({ name: 'constructionData' })
 
 const route = useRoute()
 const router = useRouter()
 const { resizeMapViewSoon } = useSharedCesiumMap()
+const rustfsUrl = getEnvUrl().rustfsUrl
 const projectId   = route.query.projectId
 const projectName = route.query.projectName || '项目'
 
@@ -592,7 +589,7 @@ const uploadToRustfs = (creds, file, onProgress) => {
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
 
   const client = new S3Client({
-    endpoint:    'https://yn-rustfs.wh-ge.com',
+    endpoint:    rustfsUrl,
     region:      'us-east-1',
     credentials: {
       accessKeyId:     creds.accessKey,
