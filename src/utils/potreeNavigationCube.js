@@ -8,6 +8,7 @@ import {
 
 const CUBE_GAP_PX = 8
 const FALLBACK_HEADER_PX = 72
+const CUBE_SIZE_PX = 120
 const FACE_SIZE = 128
 const LABEL_FONT = '700 76px "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 const LABEL_COLOR = '#F8F9FB'
@@ -223,6 +224,7 @@ export function enablePotreeNavigationCube(viewer, options = {}) {
   const cube = viewer?.navigationCube
   if (!cube || cube.externalRender) return
 
+  cube.width = CUBE_SIZE_PX
   cube.screenOffsetTop = readCubeOffsetTop()
   cube.externalRender = true
   cube.visible = true
