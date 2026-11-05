@@ -67964,7 +67964,8 @@ void main() {
 
 		async load(node){
 
-			if(node.loaded || node.loading){
+			if(node.loaded || node.loading || node.disposed
+				|| (node.octreeGeometry && node.octreeGeometry.disposed)){
 				return;
 			}
 
@@ -67981,6 +67982,12 @@ void main() {
 			try{
 				if(node.nodeType === 2){
 					await this.loadHierarchy(node);
+				}
+
+				if(node.disposed || (node.octreeGeometry && node.octreeGeometry.disposed)){
+					node.loading = false;
+					Potree.numNodesLoading--;
+					return;
 				}
 
 				let {byteOffset, byteSize} = node;
@@ -68007,6 +68014,12 @@ void main() {
 					buffer = await response.arrayBuffer();
 				}
 
+				if(node.disposed || (node.octreeGeometry && node.octreeGeometry.disposed)){
+					node.loading = false;
+					Potree.numNodesLoading--;
+					return;
+				}
+
 				let workerPath;
 				if(this.metadata.encoding === "BROTLI"){
 					workerPath = Potree.scriptPath + '/workers/2.0/DecoderWorker_brotli.js';
@@ -68022,6 +68035,12 @@ void main() {
 					let buffers = data.attributeBuffers;
 
 					Potree.workerPool.returnWorker(workerPath, worker);
+
+					if(node.disposed || (node.octreeGeometry && node.octreeGeometry.disposed)){
+						node.loading = false;
+						Potree.numNodesLoading--;
+						return;
+					}
 
 					let geometry = new BufferGeometry();
 					
@@ -92319,17 +92338,6 @@ ENDSEC
 							aPosition.range[1][2],
 						];
 
-						// loaded(pointcloud);
-						resolve({type: 'pointcloud_loaded', pointcloud: pointcloud});
-					}
-				});
-
-				OctreeLoader.load(path, function (geometry) {
-					if (!geometry) {
-						//callback({type: 'loading_failed'});
-						console.error(new Error(`failed to load point cloud from URL: ${path}`));
-					} else {
-						let pointcloud = new PointCloudOctree(geometry);
 						// loaded(pointcloud);
 						resolve({type: 'pointcloud_loaded', pointcloud: pointcloud});
 					}

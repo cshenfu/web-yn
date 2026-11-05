@@ -4,6 +4,7 @@
 
 import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
 import { stopStandardViewFlight } from '@/utils/potreeViewFitUtils.js'
+import { releasePointCloud } from './potreeCloudDispose.js'
 
 /**
  * 把源 Viewer 的轨道相机写到目标 Viewer。
@@ -52,7 +53,7 @@ function disposeSecondaryClouds(viewer) {
   if (!viewer?.scene) return
   const clouds = viewer.scene.pointclouds ?? []
   clouds.forEach((pc) => {
-    pc.material?.dispose?.()
+    releasePointCloud(pc)
     viewer.scene.scenePointCloud?.remove(pc)
   })
   viewer.scene.pointclouds = []

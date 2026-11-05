@@ -10,6 +10,7 @@ import {
   stopStandardViewFlight,
 } from '@/utils/potreeViewFitUtils.js'
 import { EMPTY_CLOUD_HINT } from './processData.js'
+import { releasePointCloud } from './potreeCloudDispose.js'
 import {
   attachBeforePointCloud,
   bindCameraSync,
@@ -253,28 +254,6 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   }
 
   /**
-   * 清空 Potree LRU 缓存并短暂把点预算打到 0 以逼渲染器释放。
-   *
-   * @returns {void}
-   */
-  const flushBinCache = () => {
-    if (typeof Potree === 'undefined' || !Potree.lru) return
-    let node = Potree.lru.first
-    while (node) {
-      const next = node.next
-      if (node.geometryNode) disposeGeomNode(node.geometryNode)
-      node = next
-    }
-    Potree.lru.numPoints = 0
-    Potree.lru.first = null
-    Potree.lru.last = null
-    Potree.lru.items = {}
-    if (!viewer) return
-    viewer.setPointBudget(0)
-    requestAnimationFrame(() => viewer?.setPointBudget(POINT_BUDGET))
-  }
-
-  /**
    * 把已加载的点云挂到场景并拟合视角。
    *
    * @param {object} event - Potree.loadPointCloud 回调事件
@@ -284,7 +263,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    */
   const onPointCloudLoaded = (event, seq, onReady) => {
     if (seq !== cloudLoadSeq) {
-      event.pointcloud?.material?.dispose?.()
+      releasePointCloud(event.pointcloud)
       return
     }
     currentPointCloud = event.pointcloud
@@ -314,11 +293,10 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     getClearLayers()?.()
     stopLruCleanup()
     viewer.scene.pointclouds.forEach((pc) => {
-      if (pc.material) pc.material.dispose()
+      releasePointCloud(pc)
       viewer.scene.scenePointCloud.remove(pc)
     })
     viewer.scene.pointclouds = []
-    flushBinCache()
     if (shapeNode) {
       viewer.scene.scene.remove(shapeNode)
       shapeNode = null
@@ -368,7 +346,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     return new Promise((resolve) => {
       Potree.loadPointCloud(url, 'pointcloud', (event) => {
         if (seq !== cloudLoadSeq) {
-          event.pointcloud?.material?.dispose?.()
+          releasePointCloud(event.pointcloud)
           resolve(false)
           return
         }
@@ -431,7 +409,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
 
         const onOne = (event) => {
           if (seq !== cloudLoadSeq) {
-            event.pointcloud?.material?.dispose?.()
+            releasePointCloud(event.pointcloud)
             return
           }
           const pc = event.pointcloud
@@ -549,7 +527,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     return new Promise((resolve) => {
       Potree.loadPointCloud(beforeUrl, 'pointcloud_before', (event) => {
         if (seq !== beforeLoadSeq || !beforeViewer) {
-          event.pointcloud?.material?.dispose?.()
+          releasePointCloud(event.pointcloud)
           resolve(false)
           return
         }
