@@ -50,8 +50,12 @@
     />
 
     <ProcessViewTabs
-      :mode="processViewMode"
-      :previous-disabled="previousDisabled"
+      :before-active="beforeCloudActive"
+      :after-active="afterCloudActive"
+      :split-active="splitCompareActive"
+      :before-disabled="beforeCloudDisabled"
+      :after-disabled="afterCloudDisabled"
+      :split-disabled="splitCompareDisabled"
       @change="$emit('processViewChange', $event)"
     />
 
@@ -73,21 +77,11 @@
       >{{ opt.label }}</button>
     </div>
 
-    <button
-      type="button"
-      class="mf-split"
-      :class="{ 'is-active': splitCompareActive }"
-      :disabled="splitCompareDisabled"
-      :title="splitCompareTitle"
-      @click="$emit('splitCompareToggle')"
-    >
-      <span class="mf-split__chip">前后比对</span>
-    </button>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import ProcessViewTabs from '@/components/process-view-tabs/index.vue'
 import FilterSelect from './FilterSelect.vue'
 
@@ -102,8 +96,10 @@ const props = defineProps({
   indicatorValue: { type: [String, Number], default: null },
   indicatorOptions: { type: Array, default: () => [] },
   indicatorDisabled: { type: Boolean, default: false },
-  processViewMode: { type: String, default: 'current' },
-  previousDisabled: { type: Boolean, default: true },
+  beforeCloudActive: { type: Boolean, default: false },
+  afterCloudActive: { type: Boolean, default: false },
+  beforeCloudDisabled: { type: Boolean, default: true },
+  afterCloudDisabled: { type: Boolean, default: true },
   rebarLayerVisible: { type: Boolean, default: false },
   rebarLayerValue: { type: String, default: 'top' },
   rebarLayerDisabled: { type: Boolean, default: false },
@@ -118,7 +114,6 @@ const emit = defineEmits([
   'update:indicatorValue',
   'processViewChange',
   'update:rebarLayerValue',
-  'splitCompareToggle',
 ])
 
 const REBAR_LAYER_OPTIONS = [
@@ -160,15 +155,6 @@ const onRebarLayerSelect = (value) => {
   emit('update:rebarLayerValue', value)
 }
 
-/**
- * 前后比对按钮的悬停说明。
- *
- * @returns {string} 禁用 / 开启 / 关闭文案
- */
-const splitCompareTitle = computed(() => {
-  if (props.splitCompareDisabled) return '当前工序没有施工前点云，无法分屏'
-  return props.splitCompareActive ? '退出前后比对' : '前后比对'
-})
 const onDocMouseDown = (event) => {
   if (!rootRef.value?.contains(event.target)) closeAll()
 }
@@ -280,41 +266,5 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   pointer-events: none;
-}
-.mf-split {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--mf-control-height);
-  padding: 0 8px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(13.591px);
-  color: var(--mf-text);
-  font-family: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-.mf-split:hover:not(:disabled) { color: var(--mf-text-link); }
-.mf-split.is-active { color: var(--mf-text-link); }
-.mf-split:disabled {
-  color: var(--mf-text-disabled, #BBB);
-  cursor: not-allowed;
-}
-.mf-split__chip {
-  display: flex;
-  align-items: center;
-  height: 24px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.4);
-  box-sizing: border-box;
-  white-space: nowrap;
-}
-.mf-split.is-active .mf-split__chip {
-  background: rgba(22, 119, 255, 0.18);
 }
 </style>

@@ -10,10 +10,8 @@ import {
   applyDefaultPathProcess,
   applyDefaultProcessOnPathChange,
   applyDefaultIndicator,
-  applyProcessViewTab,
   buildTaskEntityOptions,
   buildTaskProcessOptions,
-  getPreviousProcessValue,
   getSelectOptionLabel,
   hasSelectValue,
 } from '@/utils/potreeDefaultSelection.js'
@@ -28,6 +26,7 @@ import {
   canSplitCompare,
   getSplitCompareNames,
   getSplitCompareUrls,
+  listPotreeMetadataUrls,
   parseApiData,
 } from './processData.js'
 import {
@@ -51,25 +50,6 @@ const HIDDEN_ENTITY_CONFIG = {
   lifting: [],           // 吊装平台：暂无隐藏
   booster: [],           // 升压站：暂无隐藏
 }
-const _toMetadataUrl = (file) => {
-  if (!file) return null
-  const base = String(file).replace(/\/+$/, '')
-  return base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
-}
-
-const getRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
-  const files = potreeEntry?.output_files
-  if (Array.isArray(files) && files.length) {
-    const indexes = layer === 'all' ? [0, 1] : [layer === 'bottom' ? 1 : 0]
-    return indexes
-      .map((i) => files[i] ?? files[0])
-      .filter(Boolean)
-      .map(_toMetadataUrl)
-      .filter(Boolean)
-  }
-  return []
-}
-
 function buildRoadTypeMap(roadDetail) {
   const map = new Map()
   for (const type of roadDetail?.roadTypes ?? []) {
@@ -86,8 +66,8 @@ export function useModuleProcess(options) {
   const selectedEntity = ref(null)
   const selectedProcess = ref(null)
   const selectedIndicator = ref(null)
-  const processViewMode = ref('current')
-  const savedCurrentProcess = ref(null)
+  const beforeCloudActive = ref(false)
+  const afterCloudActive = ref(false)
   const existTaskData = ref(null)
   const roadTypeMap = ref(new Map())
   const foundationData = ref(null)
@@ -247,9 +227,87 @@ export function useModuleProcess(options) {
     rebarPanelClosed.value = true
   }
 
-  const resetProcessViewToCurrent = () => {
-    processViewMode.value = 'current'
-    savedCurrentProcess.value = null
+  /**
+   * 当前工序有效点云条数。
+   *
+   * @returns {number} metadata 地址数量
+   */
+  const potreeUrlCount = computed(() =>
+    listPotreeMetadataUrls(currentGroupedData.value?.potree?.output_files)
+      .length,
+  )
+
+  const beforeCloudDisabled = computed(() => potreeUrlCount.value < 1)
+  const afterCloudDisabled = computed(() => potreeUrlCount.value < 2)
+
+  /**
+   * 按 output_files 条数套用施工前 / 施工后勾选。
+   * 1 条勾选施工前；不少于 2 条勾选施工后；preferBefore 时勾选施工前。
+   *
+   * @param {string[]|undefined|null} files - potree.output_files
+   * @param {boolean} [preferBefore=false] - 为 true 时优先勾选施工前
+   * @returns {void}
+   */
+  const syncCloudOverlaySelection = (files, preferBefore = false) => {
+    const count = listPotreeMetadataUrls(files).length
+    if (preferBefore && count >= 1) {
+      beforeCloudActive.value = true
+      afterCloudActive.value = false
+      return
+    }
+    beforeCloudActive.value = count === 1
+    afterCloudActive.value = count >= 2
+  }
+
+  /**
+   * 清空施工前 / 施工后勾选。
+   *
+   * @returns {void}
+   */
+  const clearCloudOverlaySelection = () => {
+    beforeCloudActive.value = false
+    afterCloudActive.value = false
+  }
+
+  /**
+   * 按施工前 / 施工后勾选加载点云，可叠加。
+   *
+   * @returns {void}
+   */
+  const applyCloudOverlay = () => {
+    const urls = listPotreeMetadataUrls(
+      currentGroupedData.value?.potree?.output_files,
+    )
+    const selected = []
+    if (beforeCloudActive.value && urls[0]) selected.push(urls[0])
+    if (afterCloudActive.value && urls[1]) selected.push(urls[1])
+    if (!selected.length) {
+      viewerApi.unloadPointCloud()
+      viewerApi.cloudEmptyHint.value = urls.length ? '' : EMPTY_CLOUD_HINT
+      return
+    }
+    viewerApi.cloudEmptyHint.value = ''
+    viewerApi.loadPointCloudGroup(selected, () => {
+      viewerApi.setLastCloudRoadKey(getCurrentEntityKey())
+    })
+  }
+
+  /**
+   * 切换施工前或施工后勾选并刷新地图；分屏开启时先退出。
+   *
+   * @param {'before'|'after'} which - 目标勾选
+   * @returns {void}
+   */
+  const toggleCloudOverlay = (which) => {
+    if (which === 'before') {
+      if (beforeCloudDisabled.value) return
+      beforeCloudActive.value = !beforeCloudActive.value
+    } else {
+      if (afterCloudDisabled.value) return
+      afterCloudActive.value = !afterCloudActive.value
+    }
+    if (splitCompareActive.value) forceExitSplitCompare()
+    applyCloudOverlay()
   }
 
   const fetchRoadProcessData = (processCode) => {
@@ -410,25 +468,17 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     roadData = buildRoadData(grouped)
     foundationData.value = buildFoundationData(grouped)
 
-    if (
-      currentPageType.value === 'foundation'
-      && foundationData.value?.rebar
-      && foundationData.value?.potree
-    ) {
-      const urls = getRebarPointCloudUrls(foundationData.value.potree, 'top')
-      if (urls.length) {
-        viewerApi.cloudEmptyHint.value = ''
-        viewerApi.loadPointCloudGroup(urls, () => {
-          viewerApi.setLastCloudRoadKey(getCurrentEntityKey())
-        })
-        return
-      }
-      console.warn(
-        '[applyParsedProcessData] rebar 存在但 potree.output_files 为空',
-        foundationData.value.potree,
-      )
+    const files = grouped?.potree?.output_files
+    const preferBefore = currentPageType.value === 'foundation'
+      && !!foundationData.value?.rebar
+      && !!foundationData.value?.potree
+    syncCloudOverlaySelection(files, preferBefore)
+    if (listPotreeMetadataUrls(files).length) {
+      applyCloudOverlay()
+      return
     }
 
+    clearCloudOverlaySelection()
     const url = potreeUrl || getFallbackPotreeUrl()
     if (url) {
       viewerApi.cloudEmptyHint.value = ''
@@ -456,6 +506,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     console.error('[applyModuleProcess]', err)
     roadData = {}
     currentGroupedData.value = null
+    clearCloudOverlaySelection()
     const fallback = getFallbackPotreeUrl()
     if (fallback) {
       viewerApi.loadPointCloud(fallback, () => {
@@ -502,14 +553,13 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   /**
-   * 退出分屏；若当前仍是钢筋质量，把点云交回层切换。
+   * 退出分屏，并按施工前 / 施工后勾选恢复点云。
    *
    * @returns {Promise<void>}
    */
   const exitSplitCompareAndRestore = async () => {
     forceExitSplitCompare()
-    if (selectedIndicator.value !== 'rebar') return
-    await layersApi.setFoundationRebarLayer?.(foundationRebarLayer.value)
+    applyCloudOverlay()
   }
 
   /**
@@ -545,6 +595,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
     if (!hasSelectValue(processCode) || !selectedEntity.value) {
+      clearCloudOverlaySelection()
       viewerApi.unloadPointCloud()
       roadData = {}
       currentGroupedData.value = null
@@ -570,6 +621,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
 
   const onClearPath = () => {
     forceExitSplitCompare()
+    clearCloudOverlaySelection()
     viewerApi.unloadPointCloud()
     currentGroupedData.value = null
     roadData = {}
@@ -586,15 +638,9 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     indicatorOptions,
     applyProcess: applyModuleProcess,
     applyIndicator: layersApi.applyIndicatorLayers,
-    processViewModeRef: processViewMode,
-    savedProcessRef: savedCurrentProcess,
     resetCamera,
     onClearPath,
   }))
-
-  const previousProcessDisabled = computed(() =>
-    !getPreviousProcessValue(moduleSelection.value),
-  )
 
   const onEntityChange = async (val) => {
     selectedEntity.value = val
@@ -602,7 +648,6 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   const onProcessChange = async (val) => {
-    resetProcessViewToCurrent()
     selectedProcess.value = val
     await applyModuleProcess(val)
   }
@@ -613,8 +658,11 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   const onProcessViewTabChange = async (mode) => {
-    if (mode === 'analysis') return
-    await applyProcessViewTab(moduleSelection.value, mode)
+    if (mode === 'split') {
+      await onSplitCompareToggle()
+      return
+    }
+    if (mode === 'before' || mode === 'after') toggleCloudOverlay(mode)
   }
 
   const loadExistTaskData = async () => {
@@ -658,7 +706,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     foundationRebarLayer.value = 'top'
     rebarPanelClosed.value = false
     roadData = {}
-    resetProcessViewToCurrent()
+    clearCloudOverlaySelection()
     viewerApi.cloudLoading.value = false
     viewerApi.cloudEmptyHint.value = ''
     viewerApi.clearLastCloudRoadKey()
@@ -710,11 +758,13 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     selectedEntity,
     selectedProcess,
     selectedIndicator,
-    processViewMode,
+    beforeCloudActive,
+    afterCloudActive,
+    beforeCloudDisabled,
+    afterCloudDisabled,
     entityOptions,
     processOptions,
     indicatorOptions,
-    previousProcessDisabled,
     surveyPanelVisible,
     surveyPanelIndicator,
     surveyPanelComparisonIndicator,

@@ -1,18 +1,15 @@
 <template>
-  <div class="process-tab-group" role="radiogroup" aria-label="数据视图">
-    <span class="process-tab-label">数据</span>
+  <div class="process-tab-group" role="group" aria-label="点云视图">
+    <span class="process-tab-label">点云</span>
     <button
       v-for="tab in tabs"
       :key="tab.mode"
       type="button"
       class="process-tab-btn"
-      :class="{
-        'process-tab-btn--active': mode === tab.mode,
-        'process-tab-btn--analysis': tab.mode === 'analysis',
-      }"
-      role="radio"
-      :aria-checked="mode === tab.mode"
+      :class="{ 'process-tab-btn--active': isTabActive(tab.mode) }"
+      :aria-pressed="isTabActive(tab.mode)"
       :disabled="isTabDisabled(tab)"
+      :title="tabTitle(tab)"
       @click="onTabClick(tab.mode)"
     >
       <span class="process-tab-chip">
@@ -23,7 +20,7 @@
         >
           <path fill="currentColor" :d="eyePath" />
           <path
-            v-if="mode !== tab.mode"
+            v-if="!isTabActive(tab.mode)"
             d="M3.21 4.24 L19.71 20.74"
             fill="none"
             stroke="currentColor"
@@ -39,9 +36,12 @@
 
 <script setup>
 const props = defineProps({
-  mode: { type: String, default: 'current' },
-  previousDisabled: { type: Boolean, default: true },
-  analysisDisabled: { type: Boolean, default: true },
+  beforeActive: { type: Boolean, default: false },
+  afterActive: { type: Boolean, default: false },
+  splitActive: { type: Boolean, default: false },
+  beforeDisabled: { type: Boolean, default: true },
+  afterDisabled: { type: Boolean, default: true },
+  splitDisabled: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['change'])
@@ -54,31 +54,50 @@ const eyePath = [
 ].join('')
 
 const tabs = [
-  { mode: 'current', label: '当前工序', disabledKey: null },
-  { mode: 'previous', label: '上一工序', disabledKey: 'previousDisabled' },
-  { mode: 'analysis', label: '指标分析', disabledKey: 'analysisDisabled' },
+  { mode: 'after', label: '施工后', disabledKey: 'afterDisabled' },
+  { mode: 'before', label: '施工前', disabledKey: 'beforeDisabled' },
+  { mode: 'split', label: '分屏比对', disabledKey: 'splitDisabled' },
 ]
+
+/**
+ * 判断指定 tab 是否处于勾选 / 开启状态。
+ *
+ * @param {'before'|'after'|'split'} mode - tab 标识
+ * @returns {boolean} 开启时为 true
+ */
+const isTabActive = (mode) => {
+  if (mode === 'before') return props.beforeActive
+  if (mode === 'after') return props.afterActive
+  return props.splitActive
+}
 
 /**
  * 判断指定 tab 是否禁用。
  *
- * @param {{disabledKey: string|null}} tab - tab 配置
+ * @param {{disabledKey: string}} tab - tab 配置
  * @returns {boolean} 禁用时为 true
  */
-const isTabDisabled = (tab) => {
-  if (tab.mode === 'analysis') return true
-  if (!tab.disabledKey) return false
-  return Boolean(props[tab.disabledKey])
+const isTabDisabled = (tab) => Boolean(props[tab.disabledKey])
+
+/**
+ * 分屏按钮的悬停说明，其余 tab 不展示 title。
+ *
+ * @param {{mode: string}} tab - tab 配置
+ * @returns {string} 悬停文案
+ */
+const tabTitle = (tab) => {
+  if (tab.mode !== 'split') return ''
+  if (props.splitDisabled) return '当前工序没有施工前点云，无法分屏'
+  return props.splitActive ? '退出分屏比对' : '分屏比对'
 }
 
 /**
  * 点击数据条 tab，不可用项不向外抛事件。
  *
- * @param {'current'|'previous'|'analysis'} nextMode - 目标视图
+ * @param {'before'|'after'|'split'} nextMode - 目标视图
  * @returns {void}
  */
 const onTabClick = (nextMode) => {
-  if (nextMode === props.mode) return
   const tab = tabs.find((item) => item.mode === nextMode)
   if (tab && isTabDisabled(tab)) return
   emit('change', nextMode)
@@ -149,8 +168,7 @@ const onTabClick = (nextMode) => {
 .process-tab-btn:hover:not(:disabled) {
   color: var(--mf-text-link, #1677FF);
 }
-.process-tab-btn:disabled,
-.process-tab-btn--analysis {
+.process-tab-btn:disabled {
   color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   pointer-events: none;

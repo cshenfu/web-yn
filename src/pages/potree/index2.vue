@@ -14,8 +14,10 @@
       :indicator-value="selectedIndicator"
       :indicator-options="indicatorOptions"
       :indicator-disabled="!hasSelectValue(selectedProcess) || !indicatorOptions.length"
-      :process-view-mode="processViewMode"
-      :previous-disabled="previousProcessDisabled"
+      :before-cloud-active="beforeCloudActive"
+      :after-cloud-active="afterCloudActive"
+      :before-cloud-disabled="beforeCloudDisabled"
+      :after-cloud-disabled="afterCloudDisabled"
       :rebar-layer-visible="rebarLayerVisible"
       :rebar-layer-value="rebarLayerValue"
       :rebar-layer-disabled="splitCompareActive"
@@ -27,7 +29,6 @@
       @update:indicator-value="onIndicatorChange"
       @process-view-change="onProcessViewTabChange"
       @update:rebar-layer-value="onRebarLayerChange"
-      @split-compare-toggle="onSplitCompareToggle"
     />
 
     <div v-if="cloudLoading" class="custom-loading">
@@ -220,11 +221,13 @@ const {
   selectedEntity,
   selectedProcess,
   selectedIndicator,
-  processViewMode,
+  beforeCloudActive,
+  afterCloudActive,
+  beforeCloudDisabled,
+  afterCloudDisabled,
   entityOptions,
   processOptions,
   indicatorOptions,
-  previousProcessDisabled,
   surveyPanelVisible,
   surveyPanelIndicator,
   surveyPanelComparisonIndicator,
@@ -244,7 +247,6 @@ const {
   splitCompareActive,
   splitCompareEnabled,
   splitCompareNames,
-  onSplitCompareToggle,
 } = processApi
 
 const { cloudLoading, cloudEmptyHint, beforeCloudLoading } = viewerApi
