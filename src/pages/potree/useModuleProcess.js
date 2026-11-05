@@ -2,7 +2,7 @@
  * 点云页模块编排：名称 / 工序拉取、默认选中、工序成果加载。
  */
 
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as api from '@/api/modules/pointcloud'
 import * as projectApi from '@/api/modules/project'
@@ -25,6 +25,9 @@ import {
   buildFoundationData,
   buildIndicatorOptions,
   buildRoadData,
+  canSplitCompare,
+  getSplitCompareNames,
+  getSplitCompareUrls,
   parseApiData,
 } from './processData.js'
 import {
@@ -91,6 +94,7 @@ export function useModuleProcess(options) {
   const currentGroupedData = ref(null)
   const foundationRebarLayer = ref('top')
   const rebarPanelClosed = ref(false)
+  const splitCompareActive = ref(false)
 
   let roadData = {}
   let moduleEnterSeq = 0
@@ -192,7 +196,7 @@ export function useModuleProcess(options) {
   })
 
   const onRebarLayerChange = async (layer) => {
-    if (!rebarLayerVisible.value) return
+    if (!rebarLayerVisible.value || splitCompareActive.value) return
     if (!layer || layer === foundationRebarLayer.value) return
     foundationRebarLayer.value = layer
     await layersApi.setFoundationRebarLayer?.(layer)
@@ -468,7 +472,71 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     if (viewerApi.hasPointCloud()) viewerApi.unloadPointCloud()
   }
 
+  /**
+   * 按当前工序 output_files 判断能否分屏。
+   *
+   * @returns {boolean} 有效点云不少于 2 条时为 true
+   */
+  const splitCompareEnabled = computed(() =>
+    canSplitCompare(currentGroupedData.value?.potree?.output_files),
+  )
+
+  /**
+   * 分屏角标：施工前 / 施工后对应的点云目录名。
+   *
+   * @returns {{before: string, after: string}} 从 output_files 截取的最后一段
+   */
+  const splitCompareNames = computed(() =>
+    getSplitCompareNames(currentGroupedData.value?.potree?.output_files),
+  )
+
+  /**
+   * 关掉分屏但不恢复钢筋层切云（换工序 / 进模块时用）。
+   *
+   * @returns {void}
+   */
+  const forceExitSplitCompare = () => {
+    if (!splitCompareActive.value && !viewerApi.isSplitCompareActive?.()) return
+    viewerApi.exitSplitCompare()
+    splitCompareActive.value = false
+  }
+
+  /**
+   * 退出分屏；若当前仍是钢筋质量，把点云交回层切换。
+   *
+   * @returns {Promise<void>}
+   */
+  const exitSplitCompareAndRestore = async () => {
+    forceExitSplitCompare()
+    if (selectedIndicator.value !== 'rebar') return
+    await layersApi.setFoundationRebarLayer?.(foundationRebarLayer.value)
+  }
+
+  /**
+   * 打开或关闭施工前后分屏。
+   *
+   * @returns {Promise<void>}
+   */
+  const onSplitCompareToggle = async () => {
+    if (splitCompareActive.value) {
+      await exitSplitCompareAndRestore()
+      return
+    }
+    const urls = getSplitCompareUrls(
+      currentGroupedData.value?.potree?.output_files,
+    )
+    if (!urls) return
+    splitCompareActive.value = true
+    await nextTick()
+    const ok = await viewerApi.enterSplitCompare(urls)
+    if (ok) return
+    viewerApi.exitSplitCompare()
+    splitCompareActive.value = false
+    ElMessage.warning('施工前点云无法加载，无法分屏')
+  }
+
   const applyModuleProcess = async (processCode) => {
+    forceExitSplitCompare()
     const seq = ++processLoadSeq
     selectedIndicator.value = null
     foundationRebarLayer.value = 'top'
@@ -501,6 +569,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   const resetCamera = () => viewerApi.clearSavedCamera()
 
   const onClearPath = () => {
+    forceExitSplitCompare()
     viewerApi.unloadPointCloud()
     currentGroupedData.value = null
     roadData = {}
@@ -577,6 +646,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   const resetSceneForNavigation = () => {
+    forceExitSplitCompare()
     processLoadSeq += 1
     layersApi.clearAllLayers()
     popupApi.close()
@@ -665,5 +735,9 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     rebarPanelVisible,
     rebarPanelComparisonIndicator,
     closeRebarPanel,
+    splitCompareActive,
+    splitCompareEnabled,
+    splitCompareNames,
+    onSplitCompareToggle,
   }
 }

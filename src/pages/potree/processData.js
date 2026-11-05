@@ -72,6 +72,19 @@ function toMetadataUrl(potreeFile) {
 }
 
 /**
+ * 把 output_files 转成可加载的 metadata URL 列表，去掉空项。
+ *
+ * @param {string[]|undefined|null} files - 原始目录数组
+ * @returns {string[]} metadata.json 地址
+ */
+export function listPotreeMetadataUrls(files) {
+  if (!Array.isArray(files)) return []
+  return files
+    .filter((file) => typeof file === 'string' && file.trim())
+    .map(toMetadataUrl)
+}
+
+/**
  * 取 potree.output_files 最后一个有效地址，供默认点云渲染。
  * 钢筋层切云仍按索引取 [0]/[1]，不走这里。
  *
@@ -79,8 +92,60 @@ function toMetadataUrl(potreeFile) {
  * @returns {string|null} metadata.json 地址
  */
 function pickLastPotreeUrl(files) {
-  if (!Array.isArray(files) || !files.length) return null
-  return toMetadataUrl(files[files.length - 1])
+  const urls = listPotreeMetadataUrls(files)
+  return urls.length ? urls[urls.length - 1] : null
+}
+
+/**
+ * 当前工序是否具备施工前后分屏条件。
+ *
+ * @param {string[]|undefined|null} files - potree.output_files
+ * @returns {boolean} 有效地址不少于 2 条时为 true
+ */
+export function canSplitCompare(files) {
+  return listPotreeMetadataUrls(files).length >= 2
+}
+
+/**
+ * 分屏点云地址：施工前 [0]，施工后 [1]。
+ *
+ * @param {string[]|undefined|null} files - potree.output_files
+ * @returns {{before: string, after: string}|null} 不足两条时为 null
+ */
+export function getSplitCompareUrls(files) {
+  const urls = listPotreeMetadataUrls(files)
+  if (urls.length < 2) return null
+  return { before: urls[0], after: urls[1] }
+}
+
+/**
+ * 从 potree 输出地址截取最后一段目录名。
+ *
+ * @param {string|undefined|null} file - output_files 条目
+ * @returns {string} 最后一段；没有时为空串
+ */
+export function getPotreeFileStem(file) {
+  if (typeof file !== 'string' || !file.trim()) return ''
+  const path = file.split('?')[0].replace(/\/+$/, '')
+  const parts = path.split('/').filter(Boolean)
+  if (!parts.length) return ''
+  const last = parts[parts.length - 1]
+  if (last.toLowerCase() !== 'metadata.json') return last
+  return parts.length > 1 ? parts[parts.length - 2] : ''
+}
+
+/**
+ * 分屏角标用的点云文件名：施工前 [0]，施工后 [1]。
+ *
+ * @param {string[]|undefined|null} files - potree.output_files
+ * @returns {{before: string, after: string}} 最后一段目录名
+ */
+export function getSplitCompareNames(files) {
+  const list = Array.isArray(files) ? files : []
+  return {
+    before: getPotreeFileStem(list[0]),
+    after: getPotreeFileStem(list[1]),
+  }
 }
 
 /**

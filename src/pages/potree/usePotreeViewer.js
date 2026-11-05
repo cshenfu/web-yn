@@ -10,9 +10,17 @@ import {
   stopStandardViewFlight,
 } from '@/utils/potreeViewFitUtils.js'
 import { EMPTY_CLOUD_HINT } from './processData.js'
+import {
+  attachBeforePointCloud,
+  bindCameraSync,
+  copyPotreeView,
+  createBeforeViewer,
+  destroyBeforeViewer,
+} from './splitCompareUtils.js'
 
 const POINT_BUDGET = 3_700_000
 const LRU_KEEP_PTS = 400_000
+const LRU_KEEP_PTS_SPLIT = 800_000
 const LRU_CLEAN_MS = 8_000
 
 /**
@@ -96,6 +104,7 @@ async function probePotreeUrl(url) {
 export function usePotreeViewer({ getPageType, getClearLayers }) {
   const cloudLoading = ref(false)
   const cloudEmptyHint = ref('')
+  const beforeCloudLoading = ref(false)
 
   let viewer = null
   let currentPointCloud = null
@@ -108,6 +117,10 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   let cloudLoadSeq = 0
   let visibilityHandler = null
   let lruCleanupTimer = null
+  let lruKeepTarget = LRU_KEEP_PTS
+  let beforeViewer = null
+  let beforeLoadSeq = 0
+  let cameraSync = null
 
   /**
    * 取当前 Viewer。
@@ -223,7 +236,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   const startLruCleanup = () => {
     stopLruCleanup()
     lruCleanupTimer = setInterval(
-      () => evictOldBinNodes(LRU_KEEP_PTS),
+      () => evictOldBinNodes(lruKeepTarget),
       LRU_CLEAN_MS,
     )
   }
@@ -322,30 +335,46 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    *
    * @param {string} url - metadata.json 地址
    * @param {() => void} [onReady] - 加载完成回调
-   * @returns {void}
+   * @returns {Promise<boolean>} 成功挂上时为 true
    */
   const loadPointCloud = (url, onReady) => {
-    if (!viewer || !url) return
+    if (!viewer || !url) return Promise.resolve(false)
     if (currentPointCloud) {
       saveCameraState()
       unloadPointCloud()
     }
     const seq = ++cloudLoadSeq
     cloudLoading.value = true
-    probePotreeUrl(url).then((ok) => {
-      if (seq !== cloudLoadSeq) return
+    return probePotreeUrl(url).then((ok) => {
+      if (seq !== cloudLoadSeq) return false
       if (!ok) {
         cloudLoading.value = false
         cloudEmptyHint.value = EMPTY_CLOUD_HINT
-        return
+        return false
       }
+      return loadPointCloudAfterProbe(url, seq, onReady)
+    })
+  }
+
+  /**
+   * probe 通过后把点云挂到主 Viewer。
+   *
+   * @param {string} url - metadata.json 地址
+   * @param {number} seq - 本次加载序号
+   * @param {() => void} [onReady] - 加载完成回调
+   * @returns {Promise<boolean>} 成功挂上时为 true
+   */
+  const loadPointCloudAfterProbe = (url, seq, onReady) => {
+    return new Promise((resolve) => {
       Potree.loadPointCloud(url, 'pointcloud', (event) => {
         if (seq !== cloudLoadSeq) {
           event.pointcloud?.material?.dispose?.()
+          resolve(false)
           return
         }
         onPointCloudLoaded(event, seq, onReady)
-        if (seq === cloudLoadSeq) currentPointCloudUrls = [url]
+        currentPointCloudUrls = [url]
+        resolve(true)
       })
     })
   }
@@ -447,8 +476,14 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    */
   const bindVisibilityHandler = () => {
     visibilityHandler = () => {
-      if (!viewer) return
-      document.hidden ? viewer.pause?.() : viewer.resume?.()
+      const hidden = document.hidden
+      if (hidden) {
+        viewer?.pause?.()
+        beforeViewer?.pause?.()
+        return
+      }
+      viewer?.resume?.()
+      beforeViewer?.resume?.()
     }
     document.addEventListener('visibilitychange', visibilityHandler)
   }
@@ -468,7 +503,9 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     viewer.setBackground('none')
     viewer.scene.scene.background = null
     applyLeftPanRightRotate(viewer)
-    enablePotreeNavigationCube(viewer)
+    enablePotreeNavigationCube(viewer, {
+      onStandardView: () => cameraSync?.driveMain?.(),
+    })
     if (typeof Potree !== 'undefined' && Potree.Global) {
       Potree.Global.maxNodesLoading = 4
     }
@@ -481,6 +518,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    * @returns {void}
    */
   const destroy = () => {
+    exitSplitCompare()
     stopLruCleanup()
     unloadPointCloud()
     if (visibilityHandler) {
@@ -492,9 +530,111 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     viewer = null
   }
 
+  /**
+   * 主屏是否已经是施工后那一朵云。
+   *
+   * @param {string} afterUrl - 施工后 metadata.json
+   * @returns {boolean} 已是该地址时为 true
+   */
+  const isShowingAfterUrl = (afterUrl) => {
+    return currentPointCloudUrls.length === 1
+      && currentPointCloudUrls[0] === afterUrl
+  }
+
+  /**
+   * 把施工前点云装进副 Viewer。
+   *
+   * @param {string} beforeUrl - 施工前 metadata.json
+   * @param {number} seq - 副屏加载序号
+   * @returns {Promise<boolean>} 成功时为 true
+   */
+  const loadBeforePointCloud = (beforeUrl, seq) => {
+    return new Promise((resolve) => {
+      Potree.loadPointCloud(beforeUrl, 'pointcloud_before', (event) => {
+        if (seq !== beforeLoadSeq || !beforeViewer) {
+          event.pointcloud?.material?.dispose?.()
+          resolve(false)
+          return
+        }
+        attachBeforePointCloud(beforeViewer, event)
+        copyPotreeView(viewer, beforeViewer)
+        resolve(true)
+      })
+    })
+  }
+
+  /**
+   * 进入分屏：主屏对齐施工后，右屏加载施工前并联动相机。
+   *
+   * @param {{before: string, after: string}} urls - 施工前 / 施工后地址
+   * @returns {Promise<boolean>} 成功进入时为 true
+   */
+  const enterSplitCompare = async (urls) => {
+    if (!viewer || !urls?.before || !urls?.after) return false
+    const beforeEl = document.getElementById('potree_render_area_before')
+    if (!beforeEl) return false
+    exitSplitCompare()
+    const afterOk = isShowingAfterUrl(urls.after)
+      || await loadPointCloud(urls.after)
+    if (!afterOk || !viewer) return false
+    const beforeOk = await probePotreeUrl(urls.before)
+    if (!beforeOk) return false
+    return startBeforePane(urls.before)
+  }
+
+  /**
+   * 创建右屏 Viewer、加载施工前点云并开始相机联动。
+   *
+   * @param {string} beforeUrl - 施工前 metadata.json
+   * @returns {Promise<boolean>} 成功时为 true
+   */
+  const startBeforePane = async (beforeUrl) => {
+    const beforeEl = document.getElementById('potree_render_area_before')
+    if (!beforeEl || !viewer) return false
+    beforeViewer = createBeforeViewer(beforeEl)
+    viewer.setPointBudget(POINT_BUDGET)
+    copyPotreeView(viewer, beforeViewer)
+    const seq = ++beforeLoadSeq
+    beforeCloudLoading.value = true
+    const loaded = await loadBeforePointCloud(beforeUrl, seq)
+    beforeCloudLoading.value = false
+    if (!loaded || seq !== beforeLoadSeq || !beforeViewer) {
+      exitSplitCompare()
+      return false
+    }
+    lruKeepTarget = LRU_KEEP_PTS_SPLIT
+    cameraSync = bindCameraSync(viewer, beforeViewer)
+    copyPotreeView(viewer, beforeViewer)
+    return true
+  }
+
+  /**
+   * 退出分屏：停联动、销毁右屏，主屏点云保留。
+   *
+   * @returns {void}
+   */
+  const exitSplitCompare = () => {
+    beforeLoadSeq += 1
+    beforeCloudLoading.value = false
+    cameraSync?.unbind?.()
+    cameraSync = null
+    destroyBeforeViewer(beforeViewer)
+    beforeViewer = null
+    lruKeepTarget = LRU_KEEP_PTS
+    viewer?.setPointBudget(POINT_BUDGET)
+  }
+
+  /**
+   * 当前是否挂着施工前副屏。
+   *
+   * @returns {boolean} 分屏中为 true
+   */
+  const isSplitCompareActive = () => !!beforeViewer
+
   return {
     cloudLoading,
     cloudEmptyHint,
+    beforeCloudLoading,
     getViewer,
     hasPointCloud,
     getSceneGroundZ,
@@ -507,6 +647,9 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     // ── 钢筋层切换 ──
     loadPointCloudGroup,
     unloadPointCloud,
+    enterSplitCompare,
+    exitSplitCompare,
+    isSplitCompareActive,
     destroy,
   }
 }

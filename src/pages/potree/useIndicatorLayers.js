@@ -128,6 +128,7 @@ const getFoundationRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
  * @param {(urls: string[], cb?: () => void) => Promise<void>} [options.loadPointCloudGroup] - 切云组（组相同直接回调）
  * @param {() => 'top'|'bottom'|'all'} [options.getRebarLayer] - 当前钢筋层
  * @param {() => string|null} [options.getSelectedIndicator] - 当前指标（防竞态）
+ * @param {() => boolean} [options.getSplitCompareActive] - 分屏中为 true
  * @returns {object} 图层 API
  */
 export function useIndicatorLayers(options) {
@@ -143,6 +144,7 @@ export function useIndicatorLayers(options) {
     loadPointCloudGroup,
     getRebarLayer,
     getSelectedIndicator,
+    getSplitCompareActive,
   } = options
 
   const indicatorLegend = ref(null)
@@ -819,14 +821,12 @@ export function useIndicatorLayers(options) {
     const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
     if (!urls.length) return
 
-    // 没有 loadPointCloudGroup 时降级：直接在当前点云上画线
-    if (!loadPointCloudGroup) {
+    if (!loadPointCloudGroup || getSplitCompareActive?.()) {
       loadFoundationRebarLines(entry, layer)
       return
     }
 
     await loadPointCloudGroup(urls, () => {
-      // 防竞态：加载期间若指标已切走则不画线
       if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
       loadFoundationRebarLines(entry, layer)
     })
@@ -843,7 +843,7 @@ export function useIndicatorLayers(options) {
     if (!entry?.geometry?.length) return
     const layer = getRebarLayer?.() ?? 'top'
     const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
-    if (!loadPointCloudGroup || !urls.length) {
+    if (!loadPointCloudGroup || !urls.length || getSplitCompareActive?.()) {
       loadFoundationRebarLines(entry, layer)
       return
     }

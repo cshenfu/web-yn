@@ -196,14 +196,19 @@ function applyNavigationCubeAppearance(cube) {
  * 把立方体点面和六个标准视角方法接到平滑飞行。
  *
  * @param {object} viewer - Potree.Viewer 实例
+ * @param {() => void} [onStandardView] - 开始飞标准视角时回调
  * @returns {void}
  */
-function bindStandardViewMethods(viewer) {
+function bindStandardViewMethods(viewer, onStandardView) {
   viewer.setView = (face) => {
+    onStandardView?.()
     flyToStandardView(viewer, face)
   }
   FACE_SETTERS.forEach(([name, face]) => {
-    viewer[name] = () => flyToStandardView(viewer, face)
+    viewer[name] = () => {
+      onStandardView?.()
+      flyToStandardView(viewer, face)
+    }
   })
 }
 
@@ -211,9 +216,10 @@ function bindStandardViewMethods(viewer) {
  * 显示 Potree 原生导航立方体，并启用点击面后的平滑标准视角。
  *
  * @param {object} viewer - Potree.Viewer 实例
+ * @param {{onStandardView?: () => void}} [options] - 飞行前回调
  * @returns {void}
  */
-export function enablePotreeNavigationCube(viewer) {
+export function enablePotreeNavigationCube(viewer, options = {}) {
   const cube = viewer?.navigationCube
   if (!cube || cube.externalRender) return
 
@@ -227,5 +233,5 @@ export function enablePotreeNavigationCube(viewer) {
   viewer.orbitControls?.addEventListener('start', () => {
     stopStandardViewFlight(viewer)
   })
-  bindStandardViewMethods(viewer)
+  bindStandardViewMethods(viewer, options.onStandardView)
 }

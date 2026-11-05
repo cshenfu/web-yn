@@ -18,12 +18,16 @@
       :previous-disabled="previousProcessDisabled"
       :rebar-layer-visible="rebarLayerVisible"
       :rebar-layer-value="rebarLayerValue"
+      :rebar-layer-disabled="splitCompareActive"
+      :split-compare-active="splitCompareActive"
+      :split-compare-disabled="!splitCompareEnabled"
       @back="backToProject"
       @update:entity-value="onEntityChange"
       @update:process-value="onProcessChange"
       @update:indicator-value="onIndicatorChange"
       @process-view-change="onProcessViewTabChange"
       @update:rebar-layer-value="onRebarLayerChange"
+      @split-compare-toggle="onSplitCompareToggle"
     />
 
     <div v-if="cloudLoading" class="custom-loading">
@@ -86,7 +90,43 @@
       :items="indicatorLegend?.items ?? []"
     />
 
-    <div id="potree_render_area" :style="{ backgroundImage: `url(${taikongBg})` }"></div>
+    <div class="potree-stage" :class="{ 'is-split': splitCompareActive }">
+      <div class="potree-pane potree-pane--after">
+        <div v-if="splitCompareActive" class="potree-pane__label">
+          施工后
+          <span
+            v-if="splitCompareNames.after"
+            class="potree-pane__file"
+            :title="splitCompareNames.after"
+          >
+            {{ splitCompareNames.after }}
+          </span>
+        </div>
+        <div
+          id="potree_render_area"
+          :style="{ backgroundImage: `url(${taikongBg})` }"
+        ></div>
+      </div>
+      <div v-if="splitCompareActive" class="potree-pane potree-pane--before">
+        <div class="potree-pane__label">
+          施工前
+          <span
+            v-if="splitCompareNames.before"
+            class="potree-pane__file"
+            :title="splitCompareNames.before"
+          >
+            {{ splitCompareNames.before }}
+          </span>
+        </div>
+        <div v-if="beforeCloudLoading" class="custom-loading custom-loading--pane">
+          <span>点云加载中…</span>
+        </div>
+        <div
+          id="potree_render_area_before"
+          :style="{ backgroundImage: `url(${taikongBg})` }"
+        ></div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -133,6 +173,7 @@ const dataGetters = {
   getEntityDisplayName: () => '',
   getSelectedIndicator: () => null,
   getRebarLayer: () => 'top',
+  getSplitCompareActive: () => false,
 }
 
 const layersRef = { api: null }
@@ -155,6 +196,7 @@ const layersApi = useIndicatorLayers({
   loadPointCloudGroup: viewerApi.loadPointCloudGroup,
   getRebarLayer: () => dataGetters.getRebarLayer(),
   getSelectedIndicator: () => dataGetters.getSelectedIndicator(),
+  getSplitCompareActive: () => dataGetters.getSplitCompareActive(),
 })
 layersRef.api = layersApi
 
@@ -172,6 +214,7 @@ dataGetters.getFoundationData = () => processApi.foundationData.value
 dataGetters.getEntityDisplayName = processApi.getEntityDisplayName
 dataGetters.getSelectedIndicator = () => processApi.selectedIndicator.value
 dataGetters.getRebarLayer = () => processApi.rebarLayerValue.value
+dataGetters.getSplitCompareActive = () => processApi.splitCompareActive.value
 
 const {
   selectedEntity,
@@ -198,9 +241,13 @@ const {
   rebarPanelComparisonIndicator,
   closeRebarPanel,
   enterCurrentModule,
+  splitCompareActive,
+  splitCompareEnabled,
+  splitCompareNames,
+  onSplitCompareToggle,
 } = processApi
 
-const { cloudLoading, cloudEmptyHint } = viewerApi
+const { cloudLoading, cloudEmptyHint, beforeCloudLoading } = viewerApi
 const { measurePopup, close: closeMeasurePopup } = popupApi
 const { indicatorLegend, earthworkZone } = layersApi
 
@@ -238,7 +285,60 @@ onUnmounted(() => {
 
 <style scoped>
 .potree_container { width: 100%; height: 100%; }
-:deep(#potree_render_area) {
+.potree-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+.potree-pane {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.potree-pane--after {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.is-split .potree-pane--after,
+.is-split .potree-pane--before {
+  flex: 1 1 50%;
+  width: 50%;
+}
+.potree-pane--before {
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+.potree-pane__label {
+  position: absolute;
+  left: 12px;
+  bottom: 16px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  color: #081422;
+  font-size: 13px;
+  line-height: 28px;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.potree-pane__file {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:deep(#potree_render_area),
+:deep(#potree_render_area_before) {
+  position: relative;
   width: 100%;
   height: 100%;
   background-color: transparent !important;
@@ -261,6 +361,9 @@ onUnmounted(() => {
   font-size: 13px;
   backdrop-filter: blur(4px);
   pointer-events: none;
+}
+.custom-loading--pane {
+  left: 50%;
 }
 
 /* ── 土石方气泡窗（原样搬自 index2.vue）────────────── */
