@@ -7,6 +7,7 @@
       type="button"
       class="mf-select__trigger"
       :disabled="disabled"
+      :title="displayLabel"
       @click="$emit('toggle')"
     >
       <span
@@ -144,17 +145,22 @@ const onSelect = (value) => {
 <style scoped>
 .mf-select {
   position: relative;
+  width: 160px;
   min-width: 160px;
+  max-width: 160px;
   height: var(--mf-control-height, 40px);
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 .mf-select__trigger {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
+  min-width: 0;
   height: var(--mf-control-height, 40px);
   padding: 0 8px;
+  overflow: hidden;
   border: none;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.65);

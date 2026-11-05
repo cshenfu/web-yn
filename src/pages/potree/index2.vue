@@ -6,23 +6,23 @@
     <ModuleFilterBar
       :entity-title="entityTitle"
       :entity-placeholder="entityPlaceholder"
-      :entity-value="selectedEntity"
-      :entity-options="entityOptions"
-      :process-value="selectedProcess"
-      :process-options="processOptions"
-      :process-disabled="!selectedEntity"
-      :indicator-value="selectedIndicator"
-      :indicator-options="indicatorOptions"
-      :indicator-disabled="!hasSelectValue(selectedProcess) || !indicatorOptions.length"
-      :before-cloud-active="beforeCloudActive"
-      :after-cloud-active="afterCloudActive"
-      :before-cloud-disabled="beforeCloudDisabled"
-      :after-cloud-disabled="afterCloudDisabled"
-      :rebar-layer-visible="rebarLayerVisible"
-      :rebar-layer-value="rebarLayerValue"
-      :rebar-layer-disabled="splitCompareActive"
-      :split-compare-active="splitCompareActive"
-      :split-compare-disabled="!splitCompareEnabled"
+      :entity-value="filterBar.entityValue"
+      :entity-options="filterBar.entityOptions"
+      :process-value="filterBar.processValue"
+      :process-options="filterBar.processOptions"
+      :process-disabled="filterBar.processDisabled"
+      :indicator-value="filterBar.indicatorValue"
+      :indicator-options="filterBar.indicatorOptions"
+      :indicator-disabled="filterBar.indicatorDisabled"
+      :before-cloud-active="filterBar.beforeCloudActive"
+      :after-cloud-active="filterBar.afterCloudActive"
+      :before-cloud-disabled="filterBar.beforeCloudDisabled"
+      :after-cloud-disabled="filterBar.afterCloudDisabled"
+      :rebar-layer-visible="filterBar.rebarLayerVisible"
+      :rebar-layer-value="filterBar.rebarLayerValue"
+      :rebar-layer-disabled="filterBar.rebarLayerDisabled"
+      :split-compare-active="filterBar.splitCompareActive"
+      :split-compare-disabled="filterBar.splitCompareDisabled"
       @back="backToProject"
       @update:entity-value="onEntityChange"
       @update:process-value="onProcessChange"
@@ -140,7 +140,6 @@ import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue
 import RebarPanel from '@/components/rebar-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
-import { hasSelectValue } from '@/utils/potreeDefaultSelection.js'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
 import { usePotreeViewer } from './usePotreeViewer.js'
 import { useIndicatorLayers } from './useIndicatorLayers.js'
@@ -218,16 +217,7 @@ dataGetters.getRebarLayer = () => processApi.rebarLayerValue.value
 dataGetters.getSplitCompareActive = () => processApi.splitCompareActive.value
 
 const {
-  selectedEntity,
-  selectedProcess,
-  selectedIndicator,
-  beforeCloudActive,
-  afterCloudActive,
-  beforeCloudDisabled,
-  afterCloudDisabled,
-  entityOptions,
-  processOptions,
-  indicatorOptions,
+  filterBar,
   surveyPanelVisible,
   surveyPanelIndicator,
   surveyPanelComparisonIndicator,
@@ -237,15 +227,12 @@ const {
   onProcessChange,
   onIndicatorChange,
   onProcessViewTabChange,
-  rebarLayerVisible,
-  rebarLayerValue,
   onRebarLayerChange,
   rebarPanelVisible,
   rebarPanelComparisonIndicator,
   closeRebarPanel,
   enterCurrentModule,
   splitCompareActive,
-  splitCompareEnabled,
   splitCompareNames,
 } = processApi
 

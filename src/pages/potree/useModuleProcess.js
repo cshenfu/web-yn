@@ -69,6 +69,7 @@ export function useModuleProcess(options) {
   const beforeCloudActive = ref(false)
   const afterCloudActive = ref(false)
   const existTaskData = ref(null)
+  const filterBarHold = ref(null)
   const roadTypeMap = ref(new Map())
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
@@ -504,6 +505,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     if (seq !== processLoadSeq) return
     ElMessage.error('获取工序数据失败')
     console.error('[applyModuleProcess]', err)
+    selectedIndicator.value = null
     roadData = {}
     currentGroupedData.value = null
     clearCloudOverlaySelection()
@@ -588,13 +590,13 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   const applyModuleProcess = async (processCode) => {
     forceExitSplitCompare()
     const seq = ++processLoadSeq
-    selectedIndicator.value = null
     foundationRebarLayer.value = 'top'
     rebarPanelClosed.value = false
     layersApi.clearAllLayers()
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
     if (!hasSelectValue(processCode) || !selectedEntity.value) {
+      selectedIndicator.value = null
       clearCloudOverlaySelection()
       viewerApi.unloadPointCloud()
       roadData = {}
@@ -693,6 +695,60 @@ const swapLiftingEarthworkSemantics = (grouped) => {
     await Promise.all(tasks)
   }
 
+  /**
+   * 筛选条当前展示快照。切模块时先冻住旧快照，避免先空再填。
+   *
+   * @returns {object} 传给 ModuleFilterBar 的值
+   */
+  const snapshotFilterBar = () => ({
+    entityValue: selectedEntity.value,
+    entityOptions: entityOptions.value.slice(),
+    processValue: selectedProcess.value,
+    processOptions: processOptions.value.slice(),
+    processDisabled: !selectedEntity.value,
+    indicatorValue: selectedIndicator.value,
+    indicatorOptions: indicatorOptions.value.slice(),
+    indicatorDisabled: !hasSelectValue(selectedProcess.value)
+      || !indicatorOptions.value.length,
+    beforeCloudActive: beforeCloudActive.value,
+    afterCloudActive: afterCloudActive.value,
+    beforeCloudDisabled: beforeCloudDisabled.value,
+    afterCloudDisabled: afterCloudDisabled.value,
+    rebarLayerVisible: rebarLayerVisible.value,
+    rebarLayerValue: foundationRebarLayer.value,
+    rebarLayerDisabled: splitCompareActive.value,
+    splitCompareActive: splitCompareActive.value,
+    splitCompareDisabled: !splitCompareEnabled.value,
+  })
+
+  /**
+   * 冻住筛选条。已冻结时不覆盖，避免连点切模块时拍到空状态。
+   *
+   * @returns {void}
+   */
+  const freezeFilterBar = () => {
+    if (filterBarHold.value) return
+    const snap = snapshotFilterBar()
+    if (!hasSelectValue(snap.entityValue) && !snap.entityOptions.length) return
+    filterBarHold.value = snap
+  }
+
+  /**
+   * 解除筛选条冻结，显示最新的实体 / 工序 / 指标。
+   *
+   * @returns {void}
+   */
+  const releaseFilterBar = () => {
+    filterBarHold.value = null
+  }
+
+  /**
+   * 筛选条展示数据：切模块加载期间用冻结快照，就绪后跟实时值。
+   *
+   * @returns {object} 传给 ModuleFilterBar 的当前展示值
+   */
+  const filterBar = computed(() => filterBarHold.value ?? snapshotFilterBar())
+
   const resetSceneForNavigation = () => {
     forceExitSplitCompare()
     processLoadSeq += 1
@@ -716,12 +772,18 @@ const swapLiftingEarthworkSemantics = (grouped) => {
 
   const enterCurrentModule = async () => {
     const seq = ++moduleEnterSeq
+    freezeFilterBar()
     resetSceneForNavigation()
-    await loadModuleMeta()
-    if (seq !== moduleEnterSeq) return
-    await applyDefaultPathProcess(moduleSelection.value)
-    if (seq === moduleEnterSeq && !entityOptions.value.length) {
-      viewerApi.cloudEmptyHint.value = '暂无施工数据'
+    try {
+      await loadModuleMeta()
+      if (seq !== moduleEnterSeq) return
+      await applyDefaultPathProcess(moduleSelection.value)
+      if (seq !== moduleEnterSeq) return
+      if (!entityOptions.value.length) {
+        viewerApi.cloudEmptyHint.value = '暂无施工数据'
+      }
+    } finally {
+      if (seq === moduleEnterSeq) releaseFilterBar()
     }
   }
 
@@ -755,6 +817,7 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   return {
+    filterBar,
     selectedEntity,
     selectedProcess,
     selectedIndicator,

@@ -151,6 +151,16 @@ function resetProcessViewMode(ctx) {
 }
 
 /**
+ * 清空对比指标选中值。没有可选项或路径/工序被清空时调用。
+ *
+ * @param {ModuleSelectionContext|null|undefined} ctx - 模块选择上下文
+ * @returns {void}
+ */
+function clearIndicatorSelection(ctx) {
+  if (ctx?.indicatorRef) ctx.indicatorRef.value = null
+}
+
+/**
  * 进入模块：指定实体（缺省第一实体）→ 第一工序，并加载该工序（含点云）。
  *
  * @param {ModuleSelectionContext} ctx - 模块选择上下文
@@ -158,7 +168,6 @@ function resetProcessViewMode(ctx) {
  */
 export async function applyDefaultPathProcess(ctx) {
   if (!ctx) return false
-  ctx.indicatorRef.value = null
   resetProcessViewMode(ctx)
   ctx.resetCamera?.()
 
@@ -166,6 +175,7 @@ export async function applyDefaultPathProcess(ctx) {
   if (!initialPath) {
     ctx.pathRef.value = null
     ctx.processRef.value = null
+    clearIndicatorSelection(ctx)
     ctx.onClearPath?.()
     return false
   }
@@ -174,6 +184,7 @@ export async function applyDefaultPathProcess(ctx) {
   const defaultProcess = getDefaultProcessOption(ctx.processOptions)
   if (!defaultProcess) {
     ctx.processRef.value = null
+    clearIndicatorSelection(ctx)
     return false
   }
 
@@ -191,18 +202,22 @@ export async function applyDefaultPathProcess(ctx) {
  */
 export async function applyDefaultProcessOnPathChange(ctx, pathValue) {
   if (!ctx) return false
-  ctx.indicatorRef.value = null
   resetProcessViewMode(ctx)
   ctx.resetCamera?.()
 
   if (!pathValue) {
     ctx.processRef.value = null
+    clearIndicatorSelection(ctx)
     ctx.onClearPath?.()
     return false
   }
 
   const defaultProcess = getDefaultProcessOption(ctx.processOptions)
-  if (!defaultProcess) return false
+  if (!defaultProcess) {
+    ctx.processRef.value = null
+    clearIndicatorSelection(ctx)
+    return false
+  }
 
   ctx.processRef.value = defaultProcess.value
   await ctx.applyProcess(defaultProcess.value)
@@ -216,9 +231,12 @@ export async function applyDefaultProcessOnPathChange(ctx, pathValue) {
  * @returns {boolean} 是否成功套用默认指标
  */
 export function applyDefaultIndicator(ctx) {
-  if (!ctx) return false
+  if (!ctx?.indicatorRef) return false
   const first = getFirstSelectOption(ctx.indicatorOptions)
-  if (!first || typeof ctx.applyIndicator !== 'function') return false
+  if (!first || typeof ctx.applyIndicator !== 'function') {
+    ctx.indicatorRef.value = null
+    return false
+  }
   ctx.indicatorRef.value = first.value
   ctx.applyIndicator(first.value)
   return true
