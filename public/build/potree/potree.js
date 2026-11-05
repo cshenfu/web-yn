@@ -92237,7 +92237,7 @@ ENDSEC
 	let pointBudget = 1 * 1000 * 1000;
 	let framenumber = 0;
 	let numNodesLoading = 0;
-	let maxNodesLoading = 4;
+	let maxNodesLoading = 16;
 
 	const debug = {};
 

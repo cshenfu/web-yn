@@ -506,9 +506,6 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     enablePotreeNavigationCube(viewer, {
       onStandardView: () => cameraSync?.driveMain?.(),
     })
-    if (typeof Potree !== 'undefined' && Potree.Global) {
-      Potree.Global.maxNodesLoading = 4
-    }
     bindVisibilityHandler()
   }
 
