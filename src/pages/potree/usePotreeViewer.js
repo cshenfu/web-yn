@@ -19,9 +19,13 @@ import {
   destroyBeforeViewer,
 } from './splitCompareUtils.js'
 
+/** 单 Viewer 渲染点数上限，传给 setPointBudget */
 const POINT_BUDGET = 3_700_000
+/** 单屏时 LRU 淘汰后保留的已加载点数 */
 const LRU_KEEP_PTS = 400_000
+/** 分屏时主副屏共用 LRU，保留点数提高一倍 */
 const LRU_KEEP_PTS_SPLIT = 800_000
+/** 周期性淘汰旧 octree 节点的间隔，单位 ms */
 const LRU_CLEAN_MS = 8_000
 
 /**
