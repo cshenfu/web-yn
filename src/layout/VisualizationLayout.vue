@@ -28,6 +28,7 @@ const {
 .vis-layout {
   --app-header-height: 72px;
   --vis-header-height: var(--app-header-height);
+  --vis-toolbar-offset: 12px;
   position: fixed;
   inset: 0;
   overflow: hidden;

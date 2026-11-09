@@ -205,7 +205,9 @@ watch(() => props.visible, (v) => { if (!v) resetSelection() })
 
 <style scoped>
 .sp-panel {
-  --sp-top: calc(var(--vis-header-height, 56px) + 86px);
+  --sp-top: calc(
+    var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px) + 40px + 23px
+  );
   position: absolute;
   top: var(--sp-top);
   left: 12px;

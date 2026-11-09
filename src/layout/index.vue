@@ -169,6 +169,7 @@ onBeforeUnmount(() => {
 .layout-page {
   --app-header-height: 72px;
   --vis-header-height: var(--app-header-height);
+  --vis-toolbar-offset: 12px;
   width: 100%;
   min-height: 100vh;
   background: #f5f7fb;

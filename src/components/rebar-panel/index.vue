@@ -202,7 +202,7 @@ const countDeviation = computed(() => {
 
   position: fixed;
   left: 15px;
-  top: 150px;
+  top: calc(var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px) + 40px + 15px);
   z-index: 2000;
   width: 600px;
   min-height: 300px;

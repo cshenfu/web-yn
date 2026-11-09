@@ -713,7 +713,7 @@ function summaryCellClass(row) {
 }
 .smp--center {
   left: 12px;
-  top: calc(var(--vis-header-height, 56px) + 23px + 40px + 23px);
+  top: calc(var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px) + 40px + 23px);
   transform: none;
 }
 .smp__stats {

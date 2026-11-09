@@ -339,7 +339,7 @@ onUnmounted(() => {
 .custom-loading,
 .cloud-empty-hint {
   position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 71px);
+  top: calc(var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px) + 40px + 8px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 1000;

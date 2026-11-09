@@ -220,7 +220,7 @@ onMounted(() => {
 <style scoped>
 .data-overview {
   --overview-band: 64px;
-  --top-bar-offset: 12px;
+  --top-bar-offset: var(--vis-toolbar-offset, 12px);
   --top-bar-height: 36px;
   --hud-left: 16px;
   position: absolute;

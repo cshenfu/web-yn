@@ -14,7 +14,7 @@
             />
           </svg>
         </span>
-        <span class="mf-back__text">返回项目</span>
+        <span class="mf-back__text">返回</span>
       </span>
     </button>
 
@@ -170,7 +170,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   --mf-text: #081422;
   --mf-text-link: #1677FF;
   position: absolute;
-  top: calc(var(--vis-header-height, 56px) + 23px);
+  top: calc(var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px));
   left: 12px;
   z-index: 2500;
   display: flex;
