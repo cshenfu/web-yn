@@ -15,7 +15,6 @@ import {
   getSelectOptionLabel,
   hasSelectValue,
 } from '@/utils/potreeDefaultSelection.js'
-import { getLiftingProcessData } from './liftingMockData.js'
 import { getBoosterProcessData } from './boosterMockData.js'
 import {
   EMPTY_CLOUD_HINT,
@@ -127,15 +126,6 @@ export function useModuleProcess(options) {
 
   const processOptions = computed(() => {
     if (!selectedEntity.value) return []
-    
-    // 👇 吊装平台特殊处理：固定提供“原始地貌”和“土石方”两个选项
-    if (currentPageType.value === 'lifting') {
-      return [
-        { label: '原始地貌', value: 0 },
-        { label: '土石方', value: 1 }
-      ]
-    }
-
     return buildTaskProcessOptions(
       existTaskData.value,
       currentPageType.value,
@@ -322,15 +312,18 @@ export function useModuleProcess(options) {
     })
   }
 
-      /**
+  /**
    * 请求风机基础工序成果。
    * 现在原接口已经返回了完整的 subIndicators，无需额外拼装。
+   *
+   * @param {number|string} processCode - 工序编码
+   * @param {string|null} [deviceName] - 风机编号，默认当前选中实体
+   * @returns {Promise<object>} 接口响应
    */
   const fetchFoundationProcessData = (processCode, deviceName = selectedEntity.value) => {
     const rawProjectId = route.query.projectId
     const projectId = Number(rawProjectId)
     const rawCode = Number(processCode)
-    
     return api.getDeviceData({
       projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
       deviceName: deviceName,
@@ -339,131 +332,41 @@ export function useModuleProcess(options) {
     })
   }
 
+  /**
+   * 请求吊装平台工序成果。点云与土石方均来自该接口的 callBackDTOList。
+   *
+   * @param {number|string} processCode - 工序编码
+   * @returns {Promise<object>} 接口响应
+   */
+  const fetchHoistProcessData = (processCode) => {
+    const rawProjectId = route.query.projectId
+    const projectId = Number(rawProjectId)
+    const rawCode = Number(processCode)
+    return api.getHoistData({
+      projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
+      platformName: selectedEntity.value,
+      processCode: Number.isFinite(rawCode) ? rawCode : processCode,
+      previousProcessFlag: true,
+    })
+  }
+
+  /**
+   * 按当前模块请求工序成果。
+   *
+   * @param {number|string} processCode - 工序编码
+   * @returns {Promise<object|null>} 接口或 mock 响应
+   */
   const fetchModuleProcessData = async (processCode) => {
     const page = currentPageType.value
-    
     if (page === 'road') return fetchRoadProcessData(processCode)
     if (page === 'foundation') return fetchFoundationProcessData(processCode)
-    
-    if (page === 'lifting') {
-      const codeNum = Number(processCode)
-      
-      // 拦截：如果是吊装平台的“原始地貌(0)”或“土石方(1)”
-      if (codeNum === 0 || codeNum === 1) {
-        const liftingName = selectedEntity.value // 比如 P04
-        if (!liftingName) return null
-
-        // 1. 将 P 替换为 F，找对应的风机（P04 -> F04）
-        const foundationName = liftingName.replace(/^P/i, 'F')
-        
-        const deviceList = existTaskData.value?.deviceList ?? []
-        const matchedDevice = deviceList.find(d => d.targetName === foundationName)
-        
-        if (!matchedDevice) {
-          ElMessage.warning(`未找到对应的风机基础 ${foundationName} 数据`)
-          return null
-        }
-
-        let targetProcessCode = null
-
-        // 2. 根据吊装平台选中的工序，映射风机基础的工序
-        if (codeNum === 0) {
-          // 原始地貌 -> 找风机的原始地貌
-          const originProcess = matchedDevice.processList?.find(
-            p => p.name === '原始地貌' || p.code === 0
-          )
-          if (originProcess) targetProcessCode = originProcess.code
-        } else if (codeNum === 1) {
-          // 土石方 -> 找风机的基础回填
-          const backfillProcess = matchedDevice.processList?.find(
-            p => p.name === '基础回填' || p.code === 6
-          )
-          if (backfillProcess) targetProcessCode = backfillProcess.code
-        }
-
-        if (targetProcessCode === null) {
-          ElMessage.warning(`风机基础 ${foundationName} 暂无对应的工序数据`)
-          return null
-        }
-
-        // 3. 借用风机的对应工序数据返回
-        return fetchFoundationProcessData(targetProcessCode, foundationName)
-      }
-      
-      // 如果以后有别的工序（非 0 和 1），则走原来的逻辑
-      return getLiftingProcessData(selectedEntity.value, processCode)
-    }
-    
+    if (page === 'lifting') return fetchHoistProcessData(processCode)
     if (page === 'booster') {
       return getBoosterProcessData(selectedEntity.value, processCode)
     }
-    
     return null
   }
-/**
- * 吊装平台土石方的「扫描开挖 / 扫描回填」语义与风机基础相反，
- * 交换两值；设计值、偏差值、其他模块完全不动。
- *
- * 偏差在数学上等于 (a+b)-(c+d)，交换后结果不变，所以汇总卡的
- * "偏差"行仍然正确。
- *
- * @param {object} grouped - parseApiData 返回的按 code 聚合数据
- * @returns {void}
- */
-const swapLiftingEarthworkScanValues = (grouped) => {
-  if (currentPageType.value !== 'lifting') return
-  const ci = grouped?.earthwork_volume?.comparisonIndicators
-  if (!ci) return
-  const scanCut = ci.excavationScanValue
-  const scanFill = ci.backfillScanValue
-  if (scanCut == null && scanFill == null) return
-  ci.excavationScanValue = scanFill
-  ci.backfillScanValue = scanCut
-}
-/**
- * 吊装平台土石方的「挖方 / 填方」语义与风机基础相反。
- * 在解析阶段一次性交换：
- *   1) comparisonIndicators 的扫描开挖 / 扫描回填；
- *   2) 每个 zone 的 type / featureType / label，
- *      让点云面颜色与气泡窗文案跟着换。
- *
- * 设计值、偏差值（(a+b)-(c+d) 交换后不变）、zone 的 volume / area
- * 均不动；其他模块（road / foundation / booster）直接 return。
- *
- * @param {object} grouped - parseApiData 返回的按 code 聚合数据
- * @returns {void}
- */
-const swapLiftingEarthworkSemantics = (grouped) => {
-  if (currentPageType.value !== 'lifting') return
-  const entry = grouped?.earthwork_volume
-  if (!entry) return
 
-  // 1) 汇总卡：扫描开挖 ↔ 扫描回填
-  const ci = entry.comparisonIndicators
-  if (ci) {
-    const scanCut = ci.excavationScanValue
-    const scanFill = ci.backfillScanValue
-    if (scanCut != null || scanFill != null) {
-      ci.excavationScanValue = scanFill
-      ci.backfillScanValue = scanCut
-    }
-  }
-
-  // 2) 点云面 & 气泡窗：type / featureType / label 互换
-  for (const item of entry.geometry ?? []) {
-    const p = item?.properties
-    if (!p) continue
-
-    if (p.type === 'cut') p.type = 'fill'
-    else if (p.type === 'fill') p.type = 'cut'
-
-    if (p.featureType === 'cut') p.featureType = 'fill'
-    else if (p.featureType === 'fill') p.featureType = 'cut'
-
-    if (p.label === '挖方') p.label = '填方'
-    else if (p.label === '填方') p.label = '挖方'
-  }
-}
   const applyParsedProcessData = (grouped, potreeUrl) => {
     currentGroupedData.value = grouped
     roadData = buildRoadData(grouped)
@@ -493,13 +396,12 @@ const swapLiftingEarthworkSemantics = (grouped) => {
   }
 
   const loadProcessData = async (seq, processCode) => {
-  const res = await fetchModuleProcessData(processCode)
-  if (seq !== processLoadSeq) return
-  const { grouped, potreeUrl } = parseApiData(res)
-  swapLiftingEarthworkSemantics(grouped)   // ← 替换上一轮的 swapLiftingEarthworkScanValues
-  applyParsedProcessData(grouped, potreeUrl)
-  applyDefaultIndicator(moduleSelection.value)
-}
+    const res = await fetchModuleProcessData(processCode)
+    if (seq !== processLoadSeq) return
+    const { grouped, potreeUrl } = parseApiData(res)
+    applyParsedProcessData(grouped, potreeUrl)
+    applyDefaultIndicator(moduleSelection.value)
+  }
 
   const handleProcessLoadError = (seq, entityKey, err) => {
     if (seq !== processLoadSeq) return

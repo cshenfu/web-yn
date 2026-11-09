@@ -13,6 +13,23 @@ export async function getDeviceData(data) {
     return await publicService.post(`/admin-api/det/show/device/getDeviceShowDataByProjectId`,data);
 }
 
+/**
+ * 按项目与吊装平台获取可视化工序成果（点云、土石方等）。
+ *
+ * @param {object} data - 查询参数
+ * @param {number|string} data.projectId - 项目 ID
+ * @param {string} data.platformName - 吊装平台编号
+ * @param {number|string} data.processCode - 工序编码
+ * @param {boolean} [data.previousProcessFlag] - 是否同时返回上一工序
+ * @returns {Promise<object>} 接口响应，data 含 processCurrentData
+ */
+export async function getHoistData(data) {
+    return await publicService.post(
+        `/admin-api/det/show/hoist/getHoistShowDataByProjectId`,
+        data,
+    );
+}
+
 
 
 // 获取数据总览
