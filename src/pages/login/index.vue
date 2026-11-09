@@ -5,7 +5,12 @@
     <div class="login-card">
       <!-- 左侧图片区域 -->
       <div class="login-left">
-        <img src="@/assets/img/login-bg.png" alt="登录背景" />
+        <img class="login-bg" src="@/assets/img/login-bg.png" alt="登录背景" />
+        <img
+          class="brand-logo"
+          src="@/assets/img/head/nav-828/logo.png"
+          alt="华电云南发电有限公司"
+        >
       </div>
 
       <!-- 右侧登录表单 -->
@@ -212,15 +217,28 @@ box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
 
 /* 左侧图片 */
 .login-left {
+position: relative;
 width: 60%;
 height: 100%;
 }
 
-.login-left img {
+.login-bg {
 width: 100%;
 height: 100%;
 object-fit: cover;
 display: block;
+}
+
+/* 与菜单栏 brand-logo 同源，位置对齐登录设计稿 */
+.brand-logo {
+position: absolute;
+left: 57px;
+top: 48px;
+width: clamp(140px, 9.9vw, 190px);
+height: clamp(38px, 2.7vw, 52px);
+display: block;
+object-fit: contain;
+z-index: 1;
 }
 
 /* 右侧表单 */
