@@ -361,7 +361,7 @@ try {
 }
 
 .login-submit-item {
-  margin-top: 0;
+  margin-top: 10px;
 }
 
 .login-submit-item :deep(.el-form-item__content) {
