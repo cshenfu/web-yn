@@ -49,15 +49,6 @@ const HIDDEN_ENTITY_CONFIG = {
   lifting: [],           // 吊装平台：暂无隐藏
   booster: [],           // 升压站：暂无隐藏
 }
-function buildRoadTypeMap(roadDetail) {
-  const map = new Map()
-  for (const type of roadDetail?.roadTypes ?? []) {
-    for (const name of type.roadNameList ?? []) {
-      if (name && !map.has(name)) map.set(name, type.roadType)
-    }
-  }
-  return map
-}
 
 export function useModuleProcess(options) {
   const { currentPageType, route, viewerApi, layersApi, popupApi } = options
@@ -69,7 +60,6 @@ export function useModuleProcess(options) {
   const afterCloudActive = ref(false)
   const existTaskData = ref(null)
   const filterBarHold = ref(null)
-  const roadTypeMap = ref(new Map())
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
   const foundationRebarLayer = ref('top')
@@ -94,13 +84,19 @@ export function useModuleProcess(options) {
     return FOUNDATION_POINT_CLOUD_URL
   }
 
+  /**
+   * 组装道路工序成果请求参数。
+   * 调度数据按项目 + 路段名 + 工序查询，roadType 仅在图层跳转带入时透传。
+   *
+   * @returns {{roadType: *|null, roadSectionName: string|null}} 请求参数
+   */
   const getRoadRequestParams = () => {
     const roadName = selectedEntity.value ?? null
     const queryRoadType = route.query.roadName === roadName
       ? route.query.roadType
       : null
     return {
-      roadType: roadTypeMap.value.get(roadName) ?? queryRoadType ?? null,
+      roadType: queryRoadType ?? null,
       roadSectionName: roadName,
     }
   }
@@ -581,20 +577,13 @@ export function useModuleProcess(options) {
     }
   }
 
-  const loadRoadTypeMap = async () => {
-    try {
-      const res = await projectApi.getRoadDetail(route.query.projectId)
-      roadTypeMap.value = buildRoadTypeMap(res?.data)
-    } catch (err) {
-      console.error('[loadRoadTypeMap]', err)
-      roadTypeMap.value = new Map()
-    }
-  }
-
+  /**
+   * 进入模块时拉取名称 / 工序列表。
+   *
+   * @returns {Promise<void>}
+   */
   const loadModuleMeta = async () => {
-    const tasks = [loadExistTaskData()]
-    if (currentPageType.value === 'road') tasks.push(loadRoadTypeMap())
-    await Promise.all(tasks)
+    await loadExistTaskData()
   }
 
   /**
