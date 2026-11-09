@@ -16,58 +16,42 @@
       <!-- 右侧登录表单 -->
       <div class="login-right">
         <div class="login-form-wrapper">
-          <!-- 标题区域 -->
           <div class="login-title">
             <p class="greet">欢迎登录</p>
             <h2 class="platform">风电场施工数字孪生平台</h2>
           </div>
 
-          <!-- 登录表单 -->
           <el-form
             ref="loginFormRef"
             :model="loginForm"
             :rules="loginRules"
             class="login-form"
+            label-position="top"
+            hide-required-asterisk
           >
-            <!-- 账号 -->
-            <el-form-item prop="username">
+            <el-form-item label="账号" prop="username">
               <el-input
                 v-model.trim="loginForm.username"
                 placeholder="请输入账号"
-                size="large"
-                clearable
-              >
-                <template #prefix>
-                  <el-icon><User /></el-icon>
-                </template>
-              </el-input>
+              />
             </el-form-item>
 
-            <!-- 密码 -->
-            <el-form-item prop="password">
+            <el-form-item label="密码" prop="password">
               <el-input
                 v-model.trim="loginForm.password"
                 type="password"
-                placeholder="请输入密码"
-                size="large"
+                placeholder="输入登录密码"
                 show-password
-              >
-                <template #prefix>
-                  <el-icon><Lock /></el-icon>
-                </template>
-              </el-input>
+              />
             </el-form-item>
 
-            <!-- 登录按钮 -->
-            <el-form-item>
+            <el-form-item class="login-submit-item">
               <el-button
-                type="primary"
-                size="large"
                 class="login-btn"
                 :loading="loading"
                 @click="handleLogin"
               >
-                登 录
+                登录
               </el-button>
             </el-form-item>
           </el-form>
@@ -80,7 +64,6 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { User, Lock } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { login } from '@/api/modules/login'
 
@@ -194,99 +177,219 @@ try {
 </script>
 
 <style scoped>
-/* 页面整体：全屏居中、白色背景 */
 .login-page {
-width: 100vw;
-height: 100vh;
-background-color: #ffffff;
-display: flex;
-align-items: center;
-justify-content: center;
-margin: 0;
-padding: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
 }
 
-/* 登录卡片：固定宽度、水平布局 */
 .login-card {
-width: 100%;
-height: 100%;
-display: flex;
-overflow: hidden;
-box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  width: 100%;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
 }
 
-/* 左侧图片 */
 .login-left {
-position: relative;
-width: 60%;
-height: 100%;
+  position: relative;
+  width: calc(1048 / 1920 * 100%);
+  height: 100%;
+  flex-shrink: 0;
 }
 
 .login-bg {
-width: 100%;
-height: 100%;
-object-fit: cover;
-display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
-/* 与菜单栏 brand-logo 同源，位置对齐登录设计稿 */
 .brand-logo {
-position: absolute;
-left: 57px;
-top: 48px;
-width: clamp(140px, 9.9vw, 190px);
-height: clamp(38px, 2.7vw, 52px);
-display: block;
-object-fit: contain;
-z-index: 1;
+  position: absolute;
+  left: 57px;
+  top: 48px;
+  width: clamp(140px, 9.9vw, 190px);
+  height: clamp(38px, 2.7vw, 52px);
+  display: block;
+  object-fit: contain;
+  z-index: 1;
 }
 
-/* 右侧表单 */
 .login-right {
-width: 45%;
-height: 100%;
-display: flex;
-align-items: center;
-justify-content: center;
-background: #fff;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
 }
 
-/* 表单内容容器 */
 .login-form-wrapper {
-width: 360px;
+  width: 470px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 32px;
 }
 
-/* 标题样式 */
 .login-title {
-margin-bottom: 40px;
-text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+
+.greet,
+.platform {
+  margin: 0;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  font-size: 32px;
+  line-height: 38px;
+  color: #020817;
 }
 
 .greet {
-font-size: 16px;
-color: #909399;
-margin: 0 0 8px 0;
+  font-weight: 400;
 }
 
 .platform {
-font-size: 24px;
-font-weight: 700;
-color: #303133;
-margin: 0;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
-/* 表单间距 */
 .login-form {
-display: flex;
-flex-direction: column;
-gap: 24px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
 }
 
-/* 登录按钮 */
+.login-form :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.login-form :deep(.el-form-item__label) {
+  font-family: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 19px;
+  color: #6b7280;
+  font-weight: 400;
+  padding: 0;
+  margin-bottom: 8px;
+  height: 23px;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.login-form :deep(.el-form-item__content) {
+  line-height: normal;
+}
+
+.login-form :deep(.el-form-item:not(.login-submit-item) .el-form-item__content) {
+  position: relative;
+  align-items: flex-start;
+  overflow: visible;
+}
+
+.login-form :deep(.el-input) {
+  --el-input-height: 48px;
+  width: 100%;
+  height: 48px;
+}
+
+.login-form :deep(.el-input__wrapper) {
+  box-sizing: border-box;
+  padding: 12px 16px;
+  height: 48px;
+  min-height: 48px;
+  background: #fff;
+  box-shadow: none;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+
+.login-form :deep(.el-input__wrapper:hover),
+.login-form :deep(.el-input__wrapper:focus-within) {
+  box-shadow: none;
+  border-color: #436eee;
+}
+
+.login-form :deep(.el-form-item.is-error .el-input__wrapper) {
+  box-shadow: none;
+  border-color: #e5e7eb;
+}
+
+.login-form :deep(.el-form-item.is-error .el-input__wrapper:focus-within) {
+  border-color: #436eee;
+}
+
+.login-form :deep(.el-input__inner) {
+  font-family: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 16px;
+  line-height: 19px;
+  height: 24px;
+  color: #020817;
+}
+
+.login-form :deep(.el-input__inner::placeholder) {
+  color: #b1b3bb;
+}
+
+.login-form :deep(.el-input__wrapper:focus-within .el-input__inner) {
+  color: #436eee;
+}
+
+.login-form :deep(.el-input__password) {
+  color: #6b7280;
+}
+
+.login-form :deep(.el-form-item__error) {
+  position: absolute;
+  left: 0;
+  top: 48px;
+  font-family: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 12px;
+  line-height: 14px;
+  color: #ee1d52;
+  padding-top: 8px;
+}
+
+.login-submit-item {
+  margin-top: 0;
+}
+
+.login-submit-item :deep(.el-form-item__content) {
+  width: 100%;
+}
+
 .login-btn {
-width: 100%;
-height: 48px;
-font-size: 16px;
-font-weight: 500;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: #0052d9;
+  font-family: 'Source Han Sans SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 18px;
+  line-height: 21px;
+  font-weight: 400;
+  color: #ffffff;
+}
+
+.login-btn:hover,
+.login-btn:focus {
+  background: #1a66e0;
+  color: #ffffff;
+}
+
+.login-btn:active {
+  background: #0047c2;
+  color: #ffffff;
 }
 </style>
