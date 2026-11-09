@@ -45,6 +45,7 @@ import {
 import {
   WALL_LAYER_INDICATORS,
   buildEarthworkData,
+  buildDimensionCardStats,
   FOUNDATION_POINT_CLOUD_URL,
 } from './processData.js'
 import {
@@ -420,6 +421,9 @@ export function useIndicatorLayers(options) {
     if (indicator === 'path_offset') {
       return road.path_offset?.comparisonIndicators?.[0] ?? null
     }
+    if (indicator === 'dimension') {
+      return buildDimensionCardStats(getFoundationData()?.dimension)
+    }
     const code = SUMMARY_CODE_MAP[indicator]
     if (!code) return null
     return getGroupedData()?.[code]?.comparisonIndicators ?? null
@@ -733,20 +737,6 @@ export function useIndicatorLayers(options) {
     foundationDimensionObjects = buildFoundationDimensionMeshes(
       entry.geometry,
       viewer,
-      {
-        onFeatureClick: (_feature, screenX, screenY) => {
-          popupApi.measurePopup.value = {
-            visible: true,
-            x: screenX,
-            y: screenY,
-            indicator: 'foundation_dimension',
-            stats: null,
-            feature: entry,
-            placement: 'anchor',
-            sampleName: getEntityDisplayName(),
-          }
-        },
-      },
     )
   }
 
@@ -914,7 +904,10 @@ export function useIndicatorLayers(options) {
       const earthData = buildEarthworkData(getGroupedData())
       if (earthData?.cutFillZones?.length) loadEarthworkMeshes(earthData.cutFillZones)
       showSummaryCard('earthwork')
-    } else if (val === 'dimension') loadDimensionLayer()
+    } else if (val === 'dimension') {
+      loadDimensionLayer()
+      showSummaryCard('dimension')
+    }
     else if (val === 'rebar') loadRebarLayer()
     else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
     else if (WALL_LAYER_INDICATORS.has(val)) {

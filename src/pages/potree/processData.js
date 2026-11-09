@@ -182,7 +182,8 @@ function collectGroups(groups) {
     grouped[entry.code] = {
       code: entry.code,
       name: entry.name,
-      comparisonIndicators: entry.comparisonIndicators ?? null,
+      comparisonIndicators:
+        entry.comparisonIndicators ?? entry.comparisonIndicator ?? null,
       volumeSummary: entry.volumeSummary ?? null,
       geometry: entry.geometry ?? [],
       output_files: entry.output_files ?? [],
@@ -300,5 +301,32 @@ export function buildFoundationData(grouped) {
     earthwork: grouped?.earthwork_volume ?? null,
     dimension: grouped?.struct_dim ?? null,
     rebar: grouped?.rebar ?? null,
+  }
+}
+
+/**
+ * 从基坑尺寸 geometry 取出半径、高度对照。
+ *
+ * @param {object|null|undefined} entry - struct_dim 指标条目
+ * @returns {{
+ *   radius: object,
+ *   height: object,
+ *   surveypointStatus: string,
+ *   unit: string,
+ * }|null} 指标卡数据；条目缺失时为 null
+ */
+export function buildDimensionCardStats(entry) {
+  if (!entry) return null
+  const features = {}
+  for (const item of entry.geometry ?? []) {
+    const type = item?.properties?.featureType
+    if (type) features[type] = item.properties
+  }
+  const overall = entry.comparisonIndicators ?? entry.comparisonIndicator ?? {}
+  return {
+    radius: features.radiusLine ?? {},
+    height: features.heightLine ?? {},
+    surveypointStatus: overall.surveypointStatus ?? '',
+    unit: overall.unit ?? 'm',
   }
 }

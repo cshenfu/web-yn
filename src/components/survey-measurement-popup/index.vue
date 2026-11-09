@@ -124,7 +124,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, idx) in summaryModel.rows" :key="row.label">
+          <tr v-for="(row, idx) in summaryModel.rows" :key="row.key ?? `${row.label}-${idx}`">
             <td
               v-if="idx === 0"
               class="smp__td smp__td--point"
@@ -304,6 +304,9 @@ const summaryModel = computed(() => {
   if (props.indicator === 'earthwork') {
     return buildEarthworkSummary(props.stats, props.sampleName)
   }
+  if (props.indicator === 'dimension' || props.indicator === 'foundation_dimension') {
+    return buildDimensionSummary(props.stats, props.sampleName)
+  }
   if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall'
       || props.indicator === 'wall_length') {
     const title = props.indicator === 'retaining_wall' ? '挡墙' : '长度'
@@ -386,6 +389,105 @@ function toNumber(val) {
 function isStatusPass(stats) {
   const status = stats?.surveypointStatus
   return status === '合格' || status === '通过'
+}
+
+/**
+ * 基坑尺寸单项是否合格：优先测点状态，否则偏差 ≥ 0。
+ *
+ * @param {object|null|undefined} item - 半径或高度对照
+ * @returns {boolean} 合格时为 true
+ */
+function isDimensionItemPass(item) {
+  const status = item?.surveypointStatus
+  if (status === '合格' || status === '通过') return true
+  if (status === '不合格' || status === '不通过') return false
+  const n = Number(item?.deviationValue)
+  return Number.isFinite(n) ? n >= 0 : true
+}
+
+/**
+ * 把基坑尺寸偏差格式化为毫米整数，如 160mm / -100mm。
+ *
+ * @param {*} value - 偏差，单位与 unit 一致
+ * @param {string} [unit='m'] - 数值单位
+ * @returns {string} 带 mm 的展示文本
+ */
+function formatDeviationMm(value, unit = 'm') {
+  if (value == null || value === '') return '-'
+  const n = Number(value)
+  if (!Number.isFinite(n)) return String(value)
+  const mm = unit === 'mm' ? n : n * 1000
+  return `${Math.round(mm)}mm`
+}
+
+/**
+ * 组装基坑尺寸扫描 / 设计行。
+ *
+ * @param {string} key - 行键
+ * @param {string} label - 指标名
+ * @param {object} item - 半径或高度对照
+ * @returns {object} 行模型
+ */
+function buildDimensionMeasureRow(key, label, item) {
+  return {
+    key,
+    label,
+    scan: formatWithUnit(item?.measurement, 'm'),
+    design: formatWithUnit(item?.designValue, 'm'),
+  }
+}
+
+/**
+ * 组装基坑尺寸偏差行。
+ *
+ * @param {string} key - 行键
+ * @param {object} item - 半径或高度对照
+ * @returns {object} 行模型
+ */
+function buildDimensionDeviationRow(key, item) {
+  const passed = isDimensionItemPass(item)
+  return {
+    key,
+    label: '偏差',
+    scan: formatDeviationMm(item?.deviationValue, item?.unit),
+    merged: true,
+    tone: passed ? 'neutral' : 'fail',
+  }
+}
+
+/**
+ * 组装基坑尺寸白卡行：R半径、偏差、H高度、偏差。
+ *
+ * @param {object|null} stats - 半径 / 高度对照
+ * @param {string} sampleName - 采样列文案
+ * @returns {object} 白卡模型
+ */
+function buildDimensionSummary(stats, sampleName) {
+  const radius = stats?.radius ?? {}
+  const height = stats?.height ?? {}
+  const overall = stats?.surveypointStatus
+  const passed = overall
+    ? isStatusPass(stats)
+    : isDimensionItemPass(radius) && isDimensionItemPass(height)
+  return {
+    title: '基坑尺寸',
+    sample: sampleName || '-',
+    failed: !passed,
+    rows: filterQualificationRows([
+      buildDimensionMeasureRow('radius', 'R半径', radius),
+      buildDimensionDeviationRow('radius-dev', radius),
+      buildDimensionMeasureRow('height', 'H高度', height),
+      buildDimensionDeviationRow('height-dev', height),
+      { key: 'qualify', label: '合格值', scan: '≥设计值', merged: true },
+      {
+        key: 'result',
+        label: '校验结果',
+        scan: passed ? '通过' : '不通过',
+        merged: true,
+        tone: passed ? 'pass' : 'fail',
+      },
+    ]),
+  }
 }
 
 /**
@@ -576,6 +678,7 @@ function buildAreaSummary(stats, sampleName) {
 function summaryCellClass(row) {
   if (row.tone === 'pass') return 'smp--pass'
   if (row.tone === 'fail') return 'smp--fail'
+  if (row.tone === 'neutral') return ''
   if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
   return row.merged ? '' : 'smp__td--scan'
 }
