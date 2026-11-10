@@ -13,6 +13,11 @@ export async function getDeviceData(data) {
     return await publicService.post(`/admin-api/det/show/device/getDeviceShowDataByProjectId`,data);
 }
 
+// 调试Open获取施工进度按日快照(时间轴播放预览)
+export async function getTimeLineData(data) {
+    return await publicService.get(`/admin-api/det/overview/construction-progress/preview?date=${data.time}&projectId=${data.id}`);
+}
+
 /**
  * 按项目与吊装平台获取可视化工序成果（点云、土石方等）。
  *

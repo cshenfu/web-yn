@@ -54,6 +54,7 @@ import { subList } from '@/assets/js/ynArea'
 
 import { getProjectQueryOptions } from '@/api/modules/project'
 import * as api from '@/api/modules/report'
+import { getTempUrl } from '@/api/modules/upload'
 import { useMobileViewport } from '@/composables/useMobileViewport'
 
 defineOptions({ name: 'reportGenerate' })
@@ -65,6 +66,11 @@ const REPORT_LABEL_MAP = {
   acceptance: '工程验收报告',
 }
 
+const REPORT_PATH_KEY_MAP = {
+  settlement: 'projectBudgetReportPath',
+  acceptance: 'projectCheckReportPath',
+}
+
 const userName = sessionStorage.getItem('userName') || ''
 const loading = ref(false)
 const reportList = ref([])
@@ -72,6 +78,9 @@ const managerOptions = ref([])
 const areaCodeOptions = ref([])
 const priceDialogVisible = ref(false)
 const currentPriceRow = ref(null)
+
+// 当前正在下载的文件 key，防止重复点击
+const downloadingKey = ref('')
 
 const searchParams = ref({
   managerId: '',
@@ -128,7 +137,6 @@ const getManagerOptions = async () => {
  */
 const getAreaData = async () => {
   areaCodeOptions.value = subList
-
 }
 
 /**
@@ -203,13 +211,54 @@ const handlePriceConfirm = async ({ row }) => {
 }
 
 /**
- * 下载结算或验收报告。
+ * 下载结算或验收报告：用文件 path（即 objectKey）换取临时下载地址。
  *
  * @param {{type: string, row: object}} payload - 报告类型与行数据
- * @returns {void}
+ * @returns {Promise<void>}
  */
-const handleDownload = ({ type, row }) => {
-  ElMessage.success(`下载${REPORT_LABEL_MAP[type]}：${row.projectName}`)
+const handleDownload = async ({ type, row }) => {
+  const pathKey = REPORT_PATH_KEY_MAP[type]
+  const key = pathKey ? row?.[pathKey] : ''
+  const label = REPORT_LABEL_MAP[type] || '报告'
+
+  if (!key) {
+    ElMessage.warning('报告文件不存在')
+    return
+  }
+
+  if (downloadingKey.value) return
+  downloadingKey.value = key
+
+  try {
+    const res = await getTempUrl(key)
+    // 兼容 res.data / res.url / 直接返回字符串
+    const url = res?.data || res?.url || res
+
+    if (!url || typeof url !== 'string') {
+      ElMessage.error('获取下载链接失败')
+      return
+    }
+
+    const ext = key.split('.').pop() || 'docx'
+    const fileName = `${row.projectName || row.projectCode || 'report'}_${label}.${ext}`
+
+    // 异步回调里 window.open 容易被浏览器拦截，用 a 标签
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.target = '_blank'
+    link.rel = 'noopener'
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+
+    ElMessage.success(`开始下载${label}`)
+  } catch (err) {
+    console.error('下载报告失败:', err)
+    ElMessage.error('下载报告失败，请重试')
+  } finally {
+    downloadingKey.value = ''
+  }
 }
 
 /**
