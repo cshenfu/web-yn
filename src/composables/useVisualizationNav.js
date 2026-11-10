@@ -1,6 +1,11 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { isNarrowViewport } from '@/composables/useMobileViewport'
+import {
+  isPotreeMenuKey,
+  requestLandscapeFullscreen,
+} from '@/composables/usePointCloudStage'
 
 /** 可视化分析顶栏菜单 */
 export const VISUALIZATION_MENUS = [
@@ -45,6 +50,9 @@ export function useVisualizationNav() {
     if (item.key === 'overview') {
       router.push({ path: '/cesium', query })
       return
+    }
+    if (isNarrowViewport() && isPotreeMenuKey(item.key)) {
+      requestLandscapeFullscreen()
     }
     if (item.key === 'road') {
       router.push({ path: '/potree', query })

@@ -9,6 +9,18 @@
       />
 
       <ReportTable
+        v-if="!isMobile"
+        :data-list="reportList"
+        :area-code-options="areaCodeOptions"
+        :page-info="pageInfo"
+        :loading="loading"
+        @page-change="handlePageChange"
+        @price-setting="handlePriceLibrary"
+        @download="handleDownload"
+        @generate="handleGenerateReport"
+      />
+      <ReportMobileList
+        v-else
         :data-list="reportList"
         :area-code-options="areaCodeOptions"
         :page-info="pageInfo"
@@ -36,13 +48,17 @@ import { ElMessage } from 'element-plus'
 import PriceLibraryDialog from '@/components/report/PriceLibraryDialog.vue'
 import ReportFilterBar from './components/ReportFilterBar.vue'
 import ReportTable from './components/ReportTable.vue'
+import ReportMobileList from './components/ReportMobileList.vue'
 import { getProvince } from '@/api/modules/base'
 import { subList } from '@/assets/js/ynArea'
 
 import { getProjectQueryOptions } from '@/api/modules/project'
 import * as api from '@/api/modules/report'
+import { useMobileViewport } from '@/composables/useMobileViewport'
 
 defineOptions({ name: 'reportGenerate' })
+
+const { isMobile } = useMobileViewport()
 
 const REPORT_LABEL_MAP = {
   settlement: '工程结算报告',
@@ -238,5 +254,12 @@ onMounted(() => {
   background: #ffffff;
   border: 1px solid #dadcde;
   border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+  .report-generate-page,
+  .report-card {
+    padding: 12px;
+  }
 }
 </style>

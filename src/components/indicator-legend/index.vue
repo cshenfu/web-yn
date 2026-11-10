@@ -186,4 +186,13 @@ watch(() => props.title, () => { collapsed.value = false })
   );
   box-shadow: 0 0 4px color-mix(in srgb, var(--ilg-color) 55%, transparent);
 }
+
+@media (max-width: 768px), (max-height: 500px) {
+  .ilg {
+    top: 56px;
+    right: 12px;
+    bottom: auto;
+    max-width: 160px;
+  }
+}
 </style>

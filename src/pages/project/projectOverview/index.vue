@@ -4,11 +4,21 @@
       <OverviewHeroPanel @start="handleStartUse" />
     </div>
 
+    <button
+      v-show="isMobile"
+      type="button"
+      class="mobile-project-btn"
+      @click="mobileListOpen = !mobileListOpen"
+    >
+      项目
+    </button>
+
     <div
       class="list-panel map-side-panel"
       :class="{
-        'is-list-hidden': isCollapsed,
+        'is-list-hidden': isCollapsed && !mobileListOpen,
         collapsed: isCollapsed && !heroVisible,
+        'is-mobile-open': mobileListOpen,
       }"
     >
       <SideCollapseBtn
@@ -60,6 +70,7 @@ import ProjectMapPopup from './components/ProjectMapPopup.vue'
 import * as api from '@/api/modules/project'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { useMobileViewport } from '@/composables/useMobileViewport'
 
 defineOptions({ name: 'projectOverview' })
 
@@ -75,9 +86,12 @@ const {
 
 const loading = ref(false)
 const loadingMore = ref(false)
+const { isMobile } = useMobileViewport()
 /** 品牌介绍是否仍在展示；进入项目列表后隐藏，收起列表时不再挡地图 */
-const heroVisible = ref(true)
+const heroVisible = ref(!isMobile.value)
 const isCollapsed = ref(true)
+/** 窄屏半屏项目列表 */
+const mobileListOpen = ref(false)
 const isFirstActivate = ref(true)
 /** 页面处于激活状态时才写回共享地图标记、挂载选中项目的图层 */
 const isPageActive = ref(false)
@@ -263,6 +277,7 @@ const handleSelect = (item) => {
   selectedId.value = item.id
   popupProjectId.value = null
   focusProject(item)
+  if (isMobile.value) mobileListOpen.value = false
 }
 
 /**
@@ -273,7 +288,7 @@ const handleSelect = (item) => {
  */
 const handleProjectMarkerClick = ({ data }) => {
   if (!data) return
-  expandProjectList()
+  if (!isMobile.value) expandProjectList()
   selectedId.value = data.id
   popupProjectId.value = data.id
   focusProject(data)
@@ -330,6 +345,16 @@ const initPage = async () => {
   await getManageInfo()
   await getProjectList()
 }
+
+watch(isMobile, (mobile) => {
+  if (!mobile) {
+    mobileListOpen.value = false
+    return
+  }
+  heroVisible.value = false
+  isCollapsed.value = true
+  resizeMapViewSoon()
+})
 
 watch(projectList, (list) => {
   if (!isPageActive.value) return
@@ -418,5 +443,48 @@ onDeactivated(releaseOverviewMapBindings)
 .list-panel.is-list-hidden {
   transform: translateX(-100%);
   box-shadow: none;
+}
+
+.mobile-project-btn {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .hero-panel {
+    display: none !important;
+  }
+
+  .mobile-project-btn {
+    pointer-events: auto;
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 25;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 16px;
+    background: rgba(20, 40, 75, 0.45);
+    color: #fff;
+    font-size: 13px;
+    backdrop-filter: blur(6px);
+  }
+
+  .list-panel :deep(.collapse-btn) {
+    display: none;
+  }
+
+  .list-panel.is-mobile-open {
+    top: auto;
+    bottom: 0;
+    z-index: 30;
+    width: 100%;
+    height: 70%;
+    padding: 8px 0 0;
+    border-radius: 16px 16px 0 0;
+    transform: none;
+  }
 }
 </style>

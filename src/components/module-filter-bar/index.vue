@@ -18,6 +18,14 @@
       </span>
     </button>
 
+    <div class="mf-mobile-tools">
+      <span class="mf-module">{{ moduleName }}</span>
+      <button type="button" class="mf-tool" @click="sheetOpen = !sheetOpen">筛选</button>
+      <button type="button" class="mf-tool" @click="$emit('exit-fullscreen')">退出全屏</button>
+    </div>
+
+    <div class="mf-controls" :class="{ 'is-open': sheetOpen }">
+
     <FilterSelect
       :model-value="entityValue"
       :options="entityOptions"
@@ -76,6 +84,8 @@
         @click="onRebarLayerSelect(opt.value)"
       >{{ opt.label }}</button>
     </div>
+    </div>
+    <div v-if="sheetOpen" class="mf-sheet-mask" @click="closeSheet"></div>
 
   </div>
 </template>
@@ -105,6 +115,7 @@ const props = defineProps({
   rebarLayerDisabled: { type: Boolean, default: false },
   splitCompareActive: { type: Boolean, default: false },
   splitCompareDisabled: { type: Boolean, default: true },
+  moduleName: { type: String, default: '' },
 })
 
 const emit = defineEmits([
@@ -114,6 +125,7 @@ const emit = defineEmits([
   'update:indicatorValue',
   'processViewChange',
   'update:rebarLayerValue',
+  'exit-fullscreen',
 ])
 
 const REBAR_LAYER_OPTIONS = [
@@ -123,12 +135,23 @@ const REBAR_LAYER_OPTIONS = [
 ]
 
 const rootRef = ref(null)
+const sheetOpen = ref(false)
 const openMap = reactive({ entity: false, process: false, indicator: false })
 
 const closeAll = () => {
   openMap.entity = false
   openMap.process = false
   openMap.indicator = false
+}
+
+/**
+ * 关闭筛选弹层，并收起已经打开的下拉。
+ *
+ * @returns {void}
+ */
+const closeSheet = () => {
+  sheetOpen.value = false
+  closeAll()
 }
 
 const toggle = (key) => {
@@ -266,5 +289,83 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   color: var(--mf-text-disabled, #BBB);
   cursor: not-allowed;
   pointer-events: none;
+}
+
+.mf-controls {
+  display: contents;
+}
+
+.mf-mobile-tools,
+.mf-sheet-mask {
+  display: none;
+}
+
+@media (max-width: 768px), (max-height: 500px) {
+  .mf-bar {
+    top: 10px;
+    right: 10px;
+    left: 10px;
+    height: 40px;
+  }
+
+  .mf-mobile-tools {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .mf-module {
+    min-width: 0;
+    overflow: hidden;
+    color: #081422;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mf-tool {
+    height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.82);
+    color: #081422;
+    font-size: 13px;
+  }
+
+  .mf-controls {
+    display: none;
+  }
+
+  .mf-controls.is-open {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2600;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 70%;
+    padding: 16px 16px 20px;
+    overflow: auto;
+    border-radius: 16px 16px 0 0;
+    background: #fff;
+  }
+
+  .mf-controls.is-open :deep(.mf-select),
+  .mf-controls.is-open :deep(.process-tab-group) {
+    width: 100%;
+  }
+
+  .mf-sheet-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 2550;
+    display: block;
+    background: rgba(8, 20, 34, 0.45);
+  }
 }
 </style>

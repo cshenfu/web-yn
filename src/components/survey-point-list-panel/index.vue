@@ -401,4 +401,16 @@ watch(() => props.visible, (v) => { if (!v) resetSelection() })
 }
 .sp-status--pass { color: #00D91F; }
 .sp-status--fail { color: #FF331B; }
+
+@media (max-width: 768px), (max-height: 500px) {
+  .sp-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 46vh;
+    border-radius: 16px 16px 0 0;
+  }
+}
 </style>

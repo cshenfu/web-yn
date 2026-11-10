@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getAllViewDataById, getConstructionData } from '@/api/modules/pointcloud'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
+import { useMobileViewport } from '@/composables/useMobileViewport'
 import LayerControlPanel from '@/components/layerControlPanel/index.vue'
 import { buildConstructionProgressRows } from './constructionProgress'
 
@@ -17,8 +18,21 @@ defineOptions({ name: 'cesiumPage' })
 
 const route = useRoute()
 const router = useRouter()
+const { isMobile } = useMobileViewport()
+
+const SUMMARY_TITLES = [
+  '挖填方统计',
+  '项目施工情况',
+  '项目施工进度',
+  '道路对比分析',
+  '风机基础及吊装平台对比分析',
+  '升压站对比分析',
+]
 
 const activeTab = ref('summary')
+const summaryIndex = ref(0)
+const summaryOpen = ref(false)
+let summaryTouchX = 0
 const overviewData = ref(null)
 const constructionData = ref(null)
 const overviewLoading = ref(false)
@@ -95,13 +109,56 @@ function goBack() {
   router.push({ path })
 }
 
+/**
+ * 切换当前统计卡，序号在 6 张之间循环。
+ *
+ * @param {number} step - 前进或后退的步数
+ * @returns {void}
+ */
+function stepSummary(step) {
+  const count = SUMMARY_TITLES.length
+  summaryIndex.value = (summaryIndex.value + step + count) % count
+}
+
+/**
+ * 记录滑动起点。
+ *
+ * @param {TouchEvent} event - 触摸事件
+ * @returns {void}
+ */
+function onSummaryTouchStart(event) {
+  summaryTouchX = event.changedTouches[0]?.clientX || 0
+}
+
+/**
+ * 左右滑动超过 40px 时切换统计卡。
+ *
+ * @param {TouchEvent} event - 触摸事件
+ * @returns {void}
+ */
+function onSummaryTouchEnd(event) {
+  const endX = event.changedTouches[0]?.clientX || 0
+  if (endX - summaryTouchX <= -40) stepSummary(1)
+  if (endX - summaryTouchX >= 40) stepSummary(-1)
+}
+
+watch(summaryIndex, async () => {
+  if (!isMobile.value || !summaryOpen.value) return
+  await nextTick()
+  window.dispatchEvent(new Event('resize'))
+})
+
+watch(activeTab, (tab) => {
+  if (tab === 'progress' && isMobile.value) progressSummaryOpen.value = true
+})
+
 onMounted(() => {
   fetchOverviewData()
 })
 </script>
 
 <template>
-  <div class="data-overview">
+  <div class="data-overview" :class="{ 'is-mobile': isMobile }">
     <div class="top-bar">
       <div class="top-bar-left">
         <button type="button" class="back-btn" @click="goBack">
@@ -140,7 +197,7 @@ onMounted(() => {
 
     <transition name="fade">
       <div v-if="activeTab === 'summary' && !overviewLoading" class="summary-overlay">
-        <div class="card-grid">
+        <div v-if="!isMobile" class="card-grid">
           <EarthworkStatsCard :earthwork-stats="overviewData?.earthworkStats" />
           <ConstructionOverviewCard
             :construction-overview="overviewData?.constructionOverview"
@@ -152,6 +209,68 @@ onMounted(() => {
           />
           <SubstationCard :substation-comparison="overviewData?.substationComparison" />
         </div>
+        <template v-else>
+          <div
+            v-if="!summaryOpen"
+            class="summary-dock"
+            @click="summaryOpen = true"
+          >
+            <b>{{ SUMMARY_TITLES[summaryIndex] }}</b>
+            <em>{{ summaryIndex + 1 }}/{{ SUMMARY_TITLES.length }}</em>
+            <span class="summary-arrows">
+              <i @click.stop="stepSummary(-1)">‹</i>
+              <i @click.stop="stepSummary(1)">›</i>
+            </span>
+          </div>
+          <div v-else class="summary-mask" @click="summaryOpen = false"></div>
+          <section
+            v-if="summaryOpen"
+            class="summary-sheet"
+            @touchstart.passive="onSummaryTouchStart"
+            @touchend.passive="onSummaryTouchEnd"
+          >
+            <header class="summary-sheet-head">
+              <b>{{ SUMMARY_TITLES[summaryIndex] }}</b>
+              <em>{{ summaryIndex + 1 }}/{{ SUMMARY_TITLES.length }}</em>
+              <span class="summary-arrows">
+                <i @click="stepSummary(-1)">‹</i>
+                <i @click="stepSummary(1)">›</i>
+              </span>
+              <button type="button" @click="summaryOpen = false">收起</button>
+            </header>
+            <EarthworkStatsCard
+              v-if="summaryIndex === 0"
+              :earthwork-stats="overviewData?.earthworkStats"
+            />
+            <ConstructionOverviewCard
+              v-else-if="summaryIndex === 1"
+              :construction-overview="overviewData?.constructionOverview"
+            />
+            <ProgressTrendCard
+              v-else-if="summaryIndex === 2"
+              :progress-trend="overviewData?.progressTrend"
+            />
+            <RoadComparisonCard
+              v-else-if="summaryIndex === 3"
+              :road-comparison="overviewData?.roadComparison"
+            />
+            <TurbineHoistCard
+              v-else-if="summaryIndex === 4"
+              :turbine-hoist-comparison="overviewData?.turbineHoistComparison"
+            />
+            <SubstationCard
+              v-else
+              :substation-comparison="overviewData?.substationComparison"
+            />
+            <div class="summary-dots">
+              <i
+                v-for="(title, index) in SUMMARY_TITLES"
+                :key="title"
+                :class="{ on: index === summaryIndex }"
+              ></i>
+            </div>
+          </section>
+        </template>
       </div>
     </transition>
 
@@ -536,4 +655,171 @@ onMounted(() => {
 .fade-leave-active { transition: opacity 0.2s; }
 .fade-enter-from,
 .fade-leave-to { opacity: 0; }
+
+.summary-dock,
+.summary-mask,
+.summary-sheet,
+.summary-dots {
+  display: none;
+}
+
+.is-mobile .summary-overlay {
+  top: auto;
+  bottom: 0;
+  height: auto;
+  padding: 0;
+}
+
+.is-mobile .summary-dock,
+.is-mobile .summary-sheet,
+.is-mobile .summary-dots {
+  display: flex;
+}
+
+.is-mobile .summary-mask {
+  display: block;
+}
+
+.is-mobile .summary-dock,
+.is-mobile .summary-sheet-head {
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.is-mobile .summary-dock {
+  width: calc(100% - 24px);
+  height: 48px;
+  margin: 0 12px 12px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(225, 239, 255, 0.92), rgba(159, 202, 253, 0.96));
+  box-shadow: 0 8px 20px rgba(18, 70, 150, 0.16);
+  color: #081422;
+  text-align: left;
+  cursor: pointer;
+}
+
+.is-mobile .summary-dock b,
+.is-mobile .summary-sheet-head b {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-mobile .summary-dock em,
+.is-mobile .summary-sheet-head em {
+  color: #3a4553;
+  font-style: normal;
+  font-size: 13px;
+}
+
+.is-mobile .summary-arrows {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.is-mobile .summary-arrows i {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  color: #266fff;
+  font-style: normal;
+}
+
+.is-mobile .summary-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 540;
+  background: rgba(8, 20, 34, 0.35);
+  pointer-events: auto;
+}
+
+.is-mobile .summary-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 550;
+  flex-direction: column;
+  height: 70%;
+  padding: 12px 12px 16px;
+  border-radius: 16px 16px 0 0;
+  background: rgba(236, 244, 255, 0.96);
+  pointer-events: auto;
+}
+
+.is-mobile .summary-sheet-head {
+  display: flex;
+  flex-shrink: 0;
+  height: 40px;
+}
+
+.is-mobile .summary-sheet-head button {
+  border: 0;
+  background: none;
+  color: #266fff;
+  font-size: 14px;
+}
+
+.is-mobile .summary-sheet :deep(.analysis-panel) {
+  flex: 1;
+  min-height: 0;
+}
+
+.is-mobile .summary-dots {
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.is-mobile .summary-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(38, 111, 255, 0.28);
+}
+
+.is-mobile .summary-dots i.on {
+  width: 16px;
+  border-radius: 4px;
+  background: #266fff;
+}
+
+.is-mobile .layer-panel-slot {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 42vh;
+}
+
+.is-mobile .layer-panel-slot > :deep(.layer-panel) {
+  width: 100%;
+  max-height: 42vh;
+  border-radius: 16px 16px 0 0;
+}
+
+.is-mobile .progress-table-wrap {
+  top: auto;
+  right: 12px;
+  bottom: calc(42vh + 12px);
+  left: 12px;
+  width: auto;
+  height: auto;
+  max-height: 28vh;
+  overflow: auto;
+}
+
+.is-mobile .tab-btn {
+  min-width: 88px;
+  padding: 0 10px;
+}
 </style>

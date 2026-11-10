@@ -110,6 +110,10 @@ const showSharedMap = computed(() => isMapRouteName(route.name))
  */
 function syncMapSafeLeft() {
   if (!showSharedMap.value) return
+  if (window.matchMedia('(max-width: 768px)').matches) {
+    mapSafeLeft.value = 0
+    return
+  }
   if (route.name === 'cesium') {
     mapSafeLeft.value = 0
     return
@@ -173,6 +177,12 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 100vh;
   background: #f5f7fb;
+}
+
+@media (max-width: 768px) {
+  .layout-page {
+    --app-header-height: 56px;
+  }
 }
 
 .layout-main {

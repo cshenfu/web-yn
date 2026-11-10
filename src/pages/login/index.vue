@@ -16,6 +16,11 @@
       <!-- 右侧登录表单 -->
       <div class="login-right">
         <div class="login-form-wrapper">
+          <img
+            class="login-mobile-logo"
+            src="@/assets/img/head/nav-828/logo.png"
+            alt="华电云南发电有限公司"
+          >
           <div class="login-title">
             <p class="greet">欢迎登录</p>
             <h2 class="platform">风电场施工数字孪生平台</h2>
@@ -391,5 +396,41 @@ try {
 .login-btn:active {
   background: #0047c2;
   color: #ffffff;
+}
+
+.login-mobile-logo {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .login-left {
+    display: none;
+  }
+
+  .login-right {
+    align-items: flex-start;
+    overflow: auto;
+    padding: 48px 0 24px;
+  }
+
+  .login-form-wrapper {
+    width: 100%;
+    padding: 0 24px;
+    box-sizing: border-box;
+  }
+
+  .login-mobile-logo {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 8px;
+    border-radius: 8px;
+  }
+
+  .greet,
+  .platform {
+    font-size: 24px;
+    line-height: 32px;
+  }
 }
 </style>

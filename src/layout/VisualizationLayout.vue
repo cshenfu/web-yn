@@ -1,5 +1,5 @@
 <template>
-  <div class="vis-layout">
+  <div class="vis-layout" :class="{ 'is-mobile-cloud': isMobileCloud }">
     <Head
       mode="custom"
       :menus="menus"
@@ -12,9 +12,15 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import Head from '@/layout/components/Head.vue'
+import { useMobileViewport } from '@/composables/useMobileViewport'
 import { useVisualizationNav } from '@/composables/useVisualizationNav'
 
+const route = useRoute()
+const { isCompact } = useMobileViewport()
+const isMobileCloud = computed(() => isCompact.value && route.name === 'potree')
 const {
   menus,
   activeKey,
@@ -32,6 +38,18 @@ const {
   position: fixed;
   inset: 0;
   overflow: hidden;
+}
+
+@media (max-width: 768px), (max-height: 500px) {
+  .is-mobile-cloud {
+    --app-header-height: 56px;
+    --vis-header-height: 0px;
+    --vis-toolbar-offset: 8px;
+  }
+
+  .is-mobile-cloud :deep(.page-head) {
+    display: none;
+  }
 }
 
 /* 确保 Head 浮在 3D 内容上方 */

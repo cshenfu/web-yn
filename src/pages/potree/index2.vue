@@ -23,7 +23,9 @@
       :rebar-layer-disabled="filterBar.rebarLayerDisabled"
       :split-compare-active="filterBar.splitCompareActive"
       :split-compare-disabled="filterBar.splitCompareDisabled"
+      :module-name="moduleName"
       @back="backToProject"
+      @exit-fullscreen="exitCloudFullscreen"
       @update:entity-value="onEntityChange"
       @update:process-value="onProcessChange"
       @update:indicator-value="onIndicatorChange"
@@ -128,11 +130,17 @@
         ></div>
       </div>
     </div>
+    <div v-if="rotatePrompt" class="rotate-mask">
+      <p>请横握手机</p>
+      <p class="rotate-mask__sub">当前浏览器不能自动横屏或进入全屏</p>
+      <button type="button" @click="retryFullscreen">重试全屏</button>
+      <button type="button" class="rotate-mask__ghost" @click="continuePortrait">竖屏继续</button>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, watch, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
@@ -144,9 +152,25 @@ import { createMeasurePopupTracker } from './overlayInteraction.js'
 import { usePotreeViewer } from './usePotreeViewer.js'
 import { useIndicatorLayers } from './useIndicatorLayers.js'
 import { useModuleProcess } from './useModuleProcess.js'
+import { useMobileViewport } from '@/composables/useMobileViewport'
+import {
+  releasePointCloudStage,
+  requestLandscapeFullscreen,
+} from '@/composables/usePointCloudStage'
+
+const MODULE_NAMES = {
+  road: '道路工程',
+  foundation: '风机基础',
+  lifting: '吊装平台',
+  booster: '升压站',
+}
 
 const route = useRoute()
 const router = useRouter()
+const { isCompact } = useMobileViewport()
+const rotatePrompt = ref(false)
+const allowPortrait = ref(false)
+const suppressPrompt = ref(false)
 
 const CUSTOM_PAGE_TYPES = new Set(['foundation', 'lifting', 'booster'])
 const ENTITY_TITLES = {
@@ -164,6 +188,7 @@ const currentPageType = computed(() => {
 const entityTitle = computed(
   () => ENTITY_TITLES[currentPageType.value] ?? '路段名称',
 )
+const moduleName = computed(() => MODULE_NAMES[currentPageType.value] || '道路工程')
 const entityPlaceholder = computed(() => `请选择${entityTitle.value}`)
 
 const dataGetters = {
@@ -249,8 +274,65 @@ const backToProject = () => {
   router.push({ path: '/cesium', query })
 }
 
+/**
+ * 全屏且横屏时不提示。用户选择竖屏继续或主动退出后也不再提示。
+ *
+ * @returns {void}
+ */
+function showRotatePromptIfNeeded() {
+  if (!isCompact.value || allowPortrait.value || suppressPrompt.value) return
+  const landscape = window.innerWidth > window.innerHeight
+  const ready = Boolean(document.fullscreenElement) && landscape
+  rotatePrompt.value = !ready
+}
+
+/**
+ * 全屏和横屏都成功后收起提示。
+ *
+ * @returns {void}
+ */
+function hideRotatePromptIfReady() {
+  const landscape = window.innerWidth > window.innerHeight
+  if (document.fullscreenElement && landscape) rotatePrompt.value = false
+}
+
+/**
+ * 再次尝试全屏并锁横屏。
+ *
+ * @returns {void}
+ */
+function retryFullscreen() {
+  suppressPrompt.value = false
+  allowPortrait.value = false
+  requestLandscapeFullscreen()
+  window.setTimeout(showRotatePromptIfNeeded, 500)
+}
+
+/**
+ * 放弃自动横屏，留在当前方向继续查看。
+ *
+ * @returns {void}
+ */
+function continuePortrait() {
+  allowPortrait.value = true
+  rotatePrompt.value = false
+}
+
+/**
+ * 退出全屏，不再弹出横屏提示。
+ *
+ * @returns {void}
+ */
+function exitCloudFullscreen() {
+  suppressPrompt.value = true
+  rotatePrompt.value = false
+  releasePointCloudStage()
+}
+
 onMounted(async () => {
   const el = document.getElementById('potree_render_area')
+  window.setTimeout(showRotatePromptIfNeeded, 500)
+  document.addEventListener('fullscreenchange', hideRotatePromptIfReady)
   if (!el) return
   viewerApi.createViewer(el)
   await enterCurrentModule()
@@ -266,6 +348,8 @@ watch(
 )
 
 onUnmounted(() => {
+  document.removeEventListener('fullscreenchange', hideRotatePromptIfReady)
+  releasePointCloudStage()
   layersApi.clearAllLayers()
   popupApi.stopTracking()
   viewerApi.destroy()
@@ -298,6 +382,24 @@ onUnmounted(() => {
 }
 .potree-pane--before {
   border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+@media (max-width: 768px), (max-height: 500px) {
+  .is-split {
+    flex-direction: column;
+  }
+
+  .is-split .potree-pane--after,
+  .is-split .potree-pane--before {
+    width: 100%;
+    height: 50%;
+    flex: 1 1 50%;
+  }
+
+  .potree-pane--before {
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.35);
+  }
 }
 .potree-pane__label {
   position: absolute;
@@ -374,4 +476,46 @@ onUnmounted(() => {
 .zone-tag__content { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
 .zone-tag__label   { font-size: 13px; font-weight: 600; color: #f1f5f9; line-height: 1.2; }
 .zone-tag__area    { font-size: 12px; color: #94a3b8; line-height: 1.2; }
+
+.rotate-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 4500;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(7, 17, 31, 0.72);
+  color: #fff;
+  text-align: center;
+}
+
+.rotate-mask p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rotate-mask__sub {
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.rotate-mask button {
+  min-width: 160px;
+  height: 40px;
+  border: 0;
+  border-radius: 6px;
+  background: #0052d9;
+  color: #fff;
+  font-size: 14px;
+}
+
+.rotate-mask__ghost {
+  background: #fff !important;
+  color: #0052d9 !important;
+}
 </style>

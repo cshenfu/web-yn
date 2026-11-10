@@ -303,4 +303,16 @@ const countDeviation = computed(() => {
   height: 14px;
   flex-shrink: 0;
 }
+
+@media (max-width: 768px), (max-height: 500px) {
+  .rebar-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    max-height: 50vh;
+    border-radius: 16px 16px 0 0;
+  }
+}
 </style>

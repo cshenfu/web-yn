@@ -11,6 +11,7 @@
       />
 
       <ProjectTable
+        v-if="!isMobile"
         :data-list="projectList"
         :status-options="statusOptions"
         :area-code-options="areaCodeOptions"
@@ -18,6 +19,15 @@
         :page-info="pageInfo"
         :loading="loading"
         @status-change="handleStatusChange"
+        @page-change="handlePageChange"
+        @action="handleAction"
+      />
+      <ProjectMobileList
+        v-else
+        :data-list="projectList"
+        :area-code-options="areaCodeOptions"
+        :page-info="pageInfo"
+        :loading="loading"
         @page-change="handlePageChange"
         @action="handleAction"
       />
@@ -30,13 +40,16 @@ import { onActivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import ProjectFilterBar from './components/ProjectFilterBar.vue'
 import ProjectTable from './components/ProjectTable.vue'
+import ProjectMobileList from './components/ProjectMobileList.vue'
 import { getProvince } from '@/api/modules/base'
 import { subList } from '@/assets/js/ynArea'
 import * as api from '@/api/modules/project'
 import { useProjectActions } from '@/composables/useProjectActions'
+import { useMobileViewport } from '@/composables/useMobileViewport'
 
 defineOptions({ name: 'projectManage' })
 
+const { isMobile } = useMobileViewport()
 const loading = ref(false)
 const isFirstActivate = ref(true)
 const projectList = ref([])
@@ -235,5 +248,12 @@ onActivated(() => {
   background: #ffffff;
   border: 1px solid #dadcde;
   border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+  .project-manage-page,
+  .manage-card {
+    padding: 12px;
+  }
 }
 </style>

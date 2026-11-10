@@ -83,6 +83,11 @@ const projectToHost = (viewer, lngLat, hostEl) => {
  * @returns {void}
  */
 const placePopup = (el, anchor) => {
+  if (window.matchMedia('(max-width: 768px)').matches) {
+    el.style.transform = 'none'
+    el.style.visibility = 'visible'
+    return
+  }
   const left = anchor.x - el.offsetWidth / 2
   const top = anchor.y - props.anchorOffset - POPUP_GAP - ARROW_HEIGHT - el.offsetHeight
   el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
@@ -98,6 +103,11 @@ const syncPosition = () => {
   frameId = requestAnimationFrame(syncPosition)
   const el = popupRef.value
   if (!el || !props.lngLat) return
+  if (window.matchMedia('(max-width: 768px)').matches) {
+    el.style.transform = 'none'
+    el.style.visibility = 'visible'
+    return
+  }
   const viewer = props.getViewer()
   const anchor = viewer && el.parentElement
     ? projectToHost(viewer, props.lngLat, el.parentElement)
@@ -263,5 +273,28 @@ onBeforeUnmount(stopSync)
 
 .popup-body :deep(.view-btn .el-icon + span) {
   margin-left: 0;
+}
+
+@media (max-width: 768px) {
+  .map-anchored-popup {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 30;
+    width: 100% !important;
+    border-radius: 16px 16px 0 0;
+    transform: none !important;
+  }
+
+  .map-anchored-popup::after {
+    display: none;
+  }
+
+  .popup-body :deep(.view-btn) {
+    width: 100%;
+    height: 40px;
+  }
 }
 </style>

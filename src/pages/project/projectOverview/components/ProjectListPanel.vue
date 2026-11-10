@@ -430,4 +430,21 @@ watch(
   color: #9ca1a7;
   text-align: center;
 }
+
+@media (max-width: 768px) {
+  .filter-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .filter-item,
+  .filter-name {
+    width: calc(50% - 4px);
+  }
+
+  .filter-create {
+    width: 100%;
+    margin-left: 0;
+  }
+}
 </style>
