@@ -513,7 +513,7 @@ const uploadSelectedFiles = async (item, files, baseName, state) => {
   const credRes = await getKeyUrl({ projectName, type: item.type })
   if (credRes.code !== 200) throw new Error('获取上传凭证失败')
   const creds = credRes.data
-
+console.log('[rustfs creds]', creds)
   for (let i = 0; i < files.length; i++) {
     await uploadToRustfs(creds, files[i], (pct) => {
       state.progress = Math.round((i * 100 + pct) / files.length)
@@ -589,7 +589,7 @@ const uploadToRustfs = (creds, file, onProgress) => {
   const key       = keyPrefix ? `${keyPrefix}/${file.name}` : file.name
 
   const client = new S3Client({
-    endpoint:    rustfsUrl,
+    endpoint:    creds.serverUrl,
     region:      'us-east-1',
     credentials: {
       accessKeyId:     creds.accessKey,
