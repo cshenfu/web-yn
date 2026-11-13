@@ -49,7 +49,12 @@ import {
   parseProjectLngLat,
   resolveProjectStatus,
 } from '@/utils/cesiumProjectMarkerUtils'
-import { createHorizonVisibilityTester, flyToFanPoint } from '@/utils/cesiumProjectFanUtils'
+import { 
+  createHorizonVisibilityTester, 
+  flyToFanPoint,
+  parseProjectFanPoints,
+  buildFanEntityOptions
+} from '@/utils/cesiumProjectFanUtils' // 注意核对文件名路径是否带有 s
 import { driftGlobeClouds } from '@/utils/cesiumGlobeEffects'
 import {
   applyDefaultHomeView,
@@ -58,7 +63,7 @@ import {
   flyToDefaultHomeView,
 } from '@/utils/cesiumViewerScene'
 import { createCesiumOverlayApi } from './overlayApi'
-
+import fanStatusPendingUrl from '@/assets/img/mapIcon/fan-status-pending.png'
 const props = defineProps({
   height: { type: [Number, String], default: '100%' },
   /** hd/satellite: 高清影像（默认）；normal/tdt: 天地图备用底图 */
@@ -459,6 +464,103 @@ const focusFanPoint = (point) => {
   })
 }
 
+const PREVIEW_AREA_LAYER_ID = '__preview_area__'
+const PREVIEW_FANS_LAYER_ID = '__preview_fans__'
+
+/**
+ * 预览绘制场区多边形
+ */
+const drawPreviewArea = async (coordinates) => {
+  if (!viewer.value || !coordinates?.length) return
+  const ds = await ensureLayer(PREVIEW_AREA_LAYER_ID)
+  ds.entities.removeAll()
+  
+  const degreeArray = []
+  coordinates.forEach(p => {
+    const lng = Array.isArray(p) ? p[0] : p.lng
+    const lat = Array.isArray(p) ? p[1] : p.lat
+    if (lng !== undefined && lat !== undefined) degreeArray.push(lng, lat)
+  })
+
+  if (degreeArray.length < 6) return
+
+  const entity = ds.entities.add({
+    polygon: {
+      hierarchy: Cesium.Cartesian3.fromDegreesArray(degreeArray),
+      material: Cesium.Color.DODGERBLUE.withAlpha(0.3),
+      outline: true,
+      outlineColor: Cesium.Color.DODGERBLUE,
+    }
+  })
+  
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  viewer.value.flyTo(entity)
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 预览绘制风机（使用未开工图标）
+ */
+const drawPreviewFans = async (fjContent) => {
+  console.log('👉 进入 drawPreviewFans，原始数据:', fjContent)
+  if (!viewer.value) {
+    console.warn('❌ Viewer 未初始化')
+    return
+  }
+  
+  const ds = await ensureLayer(PREVIEW_FANS_LAYER_ID)
+  ds.entities.removeAll()
+  
+  // 解析
+  const points = parseProjectFanPoints(fjContent)
+  console.log('👉 解析后的点位数量:', points.length, points)
+  
+  if (!points.length) return
+  
+  points.forEach(p => {
+    ds.entities.add({
+      name: p.name || '风机',
+      position: Cesium.Cartesian3.fromDegrees(Number(p.lng), Number(p.lat)),
+      billboard: {
+        image: fanStatusPendingUrl, // 👈 使用未开工图标
+        width: 32,                  // 👈 按照 layerconfig 中的尺寸
+        height: 55,
+        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY, 
+      }
+    })
+  })
+  
+  // 停止自转
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+  
+  // 飞行并强制刷新
+  viewer.value.flyTo(ds)
+  viewer.value.scene.requestRender()
+  console.log('👉 飞行指令已下达')
+}
+/**
+ * 清除所有预览图层
+ */
+const clearPreviewGraphics = async () => {
+  if (!viewer.value) return
+  const areaDs = layerRegistry.get(PREVIEW_AREA_LAYER_ID)
+  if (areaDs) areaDs.entities.removeAll()
+  const fanDs = layerRegistry.get(PREVIEW_FANS_LAYER_ID)
+  if (fanDs) fanDs.entities.removeAll()
+  viewer.value.scene.requestRender()
+}
+
+/**
+ * 暂停地球自转（供外部调用）
+ */
+const pauseRotate = () => {
+  isProjectFocused = true
+  rotateState.lastInteractAt = Date.now()
+}
+
 /**
  * 按当前页列表重绘项目标记，不改变相机。
  *
@@ -672,6 +774,10 @@ defineExpose({
   flyToHomeView,
   resizeMapView,
   getViewer,
+  pauseRotate,
+  drawPreviewArea,
+  drawPreviewFans,
+  clearPreviewGraphics,
 })
 </script>
 

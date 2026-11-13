@@ -187,6 +187,13 @@ const SURVEY_INDICATORS = new Set([
   'longitudinal_elevation',
 ])
 
+/**
+ * 土石方卡片中"设计值"需要显示为 '-' 的工序 code 集合。
+ * 目前：风机基础 - 基础回填（code 6）不展示设计值。
+ * 后续如需新增，往集合里加 code 即可。
+ */
+const HIDE_EARTHWORK_DESIGN_PROCESS_CODES = new Set([6])
+
 const props = defineProps({
   visible: { type: Boolean, default: false },
   x: { type: Number, default: 0 },
@@ -196,6 +203,7 @@ const props = defineProps({
   feature: { type: Object, default: null },
   placement: { type: String, default: 'anchor' },
   sampleName: { type: String, default: '' },
+  processCode: { type: [Number, String], default: null },
 })
 
 defineEmits(['close'])
@@ -302,7 +310,7 @@ const qualifiedRange = computed(() => {
 const summaryModel = computed(() => {
   if (isSurveyPoint.value) return null
   if (props.indicator === 'earthwork') {
-    return buildEarthworkSummary(props.stats, props.sampleName)
+    return buildEarthworkSummary(props.stats, props.sampleName, props.processCode)
   }
   if (props.indicator === 'dimension' || props.indicator === 'foundation_dimension') {
     return buildDimensionSummary(props.stats, props.sampleName)
@@ -495,9 +503,10 @@ function buildDimensionSummary(stats, sampleName) {
  *
  * @param {object|null} stats - 对比指标
  * @param {string} sampleName - 采样列文案
+ * @param {number|string|null} [processCode] - 当前工序 code
  * @returns {object} 白卡模型
  */
-function buildEarthworkSummary(stats, sampleName) {
+function buildEarthworkSummary(stats, sampleName, processCode) {
   const scanCut = toNumber(stats?.excavationScanValue)
   const designCut = toNumber(stats?.excavationDesignValue)
   const scanFill = toNumber(stats?.backfillScanValue)
@@ -508,6 +517,12 @@ function buildEarthworkSummary(stats, sampleName) {
   const passed = Math.abs(rate) <= 0.02
   const sign = deviation >= 0 ? '+' : ''
   const volUnit = stats?.volumeUnit ?? stats?.unit ?? 'm³'
+
+  // 基础回填等工序：设计值不展示，统一用 '-' 代替
+  const hideDesign = HIDE_EARTHWORK_DESIGN_PROCESS_CODES.has(Number(processCode))
+  const designCutText = hideDesign ? '-' : formatWithUnit(designCut, volUnit)
+  const designFillText = hideDesign ? '-' : formatWithUnit(designFill, volUnit)
+
   return {
     title: '土石方',
     sample: sampleName || '-',
@@ -516,12 +531,12 @@ function buildEarthworkSummary(stats, sampleName) {
       {
         label: '土方开挖',
         scan: formatWithUnit(scanCut, volUnit),
-        design: formatWithUnit(designCut, volUnit),
+        design: designCutText,
       },
       {
         label: '土方回填',
         scan: formatWithUnit(scanFill, volUnit),
-        design: formatWithUnit(designFill, volUnit),
+        design: designFillText,
       },
       {
         label: '偏差',

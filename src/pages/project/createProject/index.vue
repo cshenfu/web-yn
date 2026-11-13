@@ -93,7 +93,7 @@
             />
           </el-form-item>
 
-         <el-form-item label="项目状态" required>
+          <el-form-item label="项目状态" required>
             <div class="status-time-row">
               <el-form-item prop="status">
                 <el-select
@@ -130,67 +130,55 @@
             />
           </el-form-item>
 
-           <!-- 参建单位 -->
-           <el-form-item label="参建单位">
-             <div class="participating-unit-editor">
-               <el-table
-                 :data="formData.participatingUnits"
-                 border
-                 class="participating-unit-table"
-               >
-                 <el-table-column label="单位名称" min-width="150">
-                   <template #default="{ row }">
-                     <el-input
-                       v-model="row.unitName"
-                       placeholder="请输入单位名称"
-                       maxlength="100"
-                     />
-                   </template>
-                 </el-table-column>
-                 <el-table-column label="承担工作范围" min-width="180">
-                   <template #default="{ row }">
-                     <el-input
-                       v-model="row.workScope"
-                       placeholder="请输入承担工作范围"
-                       maxlength="200"
-                     />
-                   </template>
-                 </el-table-column>
-                 <el-table-column label="备注" min-width="140">
-                   <template #default="{ row }">
-                     <el-input
-                       v-model="row.remark"
-                       placeholder="请输入备注"
-                       maxlength="200"
-                     />
-                   </template>
-                 </el-table-column>
-                 <el-table-column width="52" align="center">
-                   <template #default="scope">
-                     <el-button
-                       v-if="scope.$index > 0"
-                       link
-                       class="remove-unit-btn"
-                       aria-label="删除参建单位"
-                       @click="removeParticipatingUnit(scope.$index)"
-                     >
-                       <span class="remove-unit-icon">−</span>
-                     </el-button>
-                   </template>
-                 </el-table-column>
-               </el-table>
+          <!-- 参建单位（固定 4 行，全局统一校验） -->
+          <el-form-item label="参建单位" prop="participatingUnits">
+            <div class="participating-unit-editor">
+              <el-table
+                :data="formData.participatingUnits"
+                border
+                class="participating-unit-table"
+              >
+                <el-table-column label="单位类型" width="100" align="center">
+                  <template #default="{ row }">
+                    <span class="unit-type-text">{{ row.unitType }}</span>
+                  </template>
+                </el-table-column>
 
-               <el-button
-                 link
-                 type="primary"
-                 class="add-unit-btn"
-                 @click="addParticipatingUnit"
-               >
-                 <el-icon><Plus /></el-icon>
-                 添加行
-               </el-button>
-             </div>
-           </el-form-item>
+                <el-table-column label="单位名称" min-width="150">
+                  <template #default="{ row }">
+                    <el-input
+                      v-model="row.unitName"
+                      placeholder="请输入单位名称"
+                      maxlength="100"
+                    />
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="承担工作范围" min-width="220">
+                  <template #default="{ row }">
+                    <el-input
+                      v-model="row.workScope"
+                      type="textarea"
+                      :autosize="{ minRows: 1, maxRows: 4 }"
+                      resize="none"
+                      placeholder="请输入承担工作范围"
+                      maxlength="200"
+                    />
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-form-item>
+
+          <!-- 新增：设计变更 -->
+          <el-form-item label="设计变更" prop="designChange">
+            <el-input
+              v-model="formData.designChange"
+              type="textarea"
+              :rows="4"
+              placeholder="请输入设计变更内容"
+            />
+          </el-form-item>
 
           <div class="form-actions">
             <el-button @click="goBack">取消</el-button>
@@ -205,10 +193,9 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted, onBeforeUnmount  } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Plus } from '@element-plus/icons-vue'
 import SideCollapseBtn from '@/components/side-collapse-btn/index.vue'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import OmniUploader from '@/components/upload/Upload.vue'
@@ -222,7 +209,12 @@ defineOptions({ name: 'createProject' })
 
 const route  = useRoute()
 const router = useRouter()
-const { resizeMapViewSoon } = useSharedCesiumMap()
+const { 
+  resizeMapViewSoon, 
+  drawPreviewArea, 
+  drawPreviewFans, 
+  clearPreviewGraphics 
+} = useSharedCesiumMap()
 const areaContent = ref(null)
 const fjContent = ref(null)
 const userName = sessionStorage.getItem('userName')
@@ -232,6 +224,9 @@ const formRef    = ref(null)
 const isCollapsed = ref(false)
 const saving      = ref(false)
 const loadingDetail = ref(false) // 详情加载状态
+// 预览图层 ID
+const AREA_LAYER_ID = '__preview_area__'
+const FAN_LAYER_ID = '__preview_fans__'
 
 // ─── 计算属性 ─────────────────────────────────────────────
 const isEdit    = computed(() => Boolean(route.query.projectId))
@@ -262,6 +257,54 @@ const FILE_TYPE_MAP = {
   FAN_COORDINATE: 2,
 }
 
+// ─── 参建单位固定模板 ──────────────────────────────────────
+const PARTICIPATING_UNIT_PRESET = [
+  { unitType: '建设单位', workScope: '风电场投资，建设，运行。' },
+  { unitType: '设计单位', workScope: '勘察设计单位。' },
+  { unitType: '监理单位', workScope: '项目施工监理含水环保监理。' },
+  { unitType: '施工单位', workScope: '除集电线路工程外的项目施工，部分设备。' },
+]
+
+/** 生成 4 行固定参建单位（单位名称默认为空） */
+const createParticipatingUnits = () =>
+  PARTICIPATING_UNIT_PRESET.map(({ unitType, workScope }) => ({
+    unitType,
+    unitName: '',
+    workScope,
+    remark: '',
+  }))
+
+/** 详情回显：按单位类型匹配，匹配不到再按索引兜底 */
+const mergeBuildUnits = (list = []) => {
+  const rows = createParticipatingUnits()
+  if (!Array.isArray(list) || list.length === 0) return rows
+
+  list.forEach((unit, index) => {
+    const type = unit.unitType || unit.type || ''
+    const target = rows.find(row => row.unitType === type) || rows[index]
+    if (!target) return
+    target.unitName = unit.unitName || unit.name || target.unitName
+    target.workScope = unit.workScope || unit.scope || target.workScope
+    target.remark = unit.remark || ''
+  })
+
+  return rows
+}
+
+// 自定义表格校验规则：统一抛错 "请完善表格数据"
+const validateParticipatingUnits = (rule, value, callback) => {
+  if (!value || !value.length) {
+    callback(new Error('请完善表格数据'))
+    return
+  }
+  const isValid = value.every(unit => unit.unitName?.trim() && unit.workScope?.trim())
+  if (!isValid) {
+    callback(new Error('请完善表格数据'))
+  } else {
+    callback()
+  }
+}
+
 // ─── 表单数据 ──────────────────────────────────────────────
 const formData = reactive({
   projectName:       route.query.projectName || '',
@@ -272,11 +315,10 @@ const formData = reactive({
   areaRangeFile:     null,  // OmniUploader 的 fileDto
   fanCoordinateFile: null,  // OmniUploader 的 fileDto
   status:            '',
-  projectDate:       '',
-  description:       '',
-  participatingUnits: [
-    { unitName: '', workScope: '', remark: '' },
-  ],
+  projectDate:       '',    // UI 用，接口文档暂无对应字段
+  description:       '',    // 项目简介
+  designChange:      '',    // 设计变更（接口文档中暂无，后端确认后可删）
+  participatingUnits: createParticipatingUnits(),
 
   // 解析后数据（地图展示用）
   areaRangeParsedData:    null,
@@ -322,6 +364,9 @@ const formRules = {
   projectDate: [
     { required: true, message: '请选择时间', trigger: 'change' },
   ],
+  participatingUnits: [
+    { validator: validateParticipatingUnits, trigger: 'blur' }
+  ]
 }
 
 //-----抽稀区域-----------------------------------------------
@@ -362,25 +407,6 @@ const toggleCollapse  = () => {
  */
 const goBack = () => router.push(backPath.value)
 
-const createParticipatingUnit = () => ({
-  unitName: '',
-  workScope: '',
-  remark: '',
-})
-
-const addParticipatingUnit = () => {
-  const lastUnit = formData.participatingUnits[formData.participatingUnits.length - 1]
-  if (!lastUnit.unitName.trim() || !lastUnit.workScope.trim()) {
-    ElMessage.warning('请先填写上一行的单位名称和承担工作范围')
-    return
-  }
-  formData.participatingUnits.push(createParticipatingUnit())
-}
-
-const removeParticipatingUnit = (index) => {
-  if (index > 0) formData.participatingUnits.splice(index, 1)
-}
-
 // ─── 上传回调 ──────────────────────────────────────────────
 
 const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
@@ -396,15 +422,20 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
     ElMessage.warning(`文件解析失败: ${err.message}，但文件已上传成功`)
     return
   }
-  console.log(parsedData)
+  console.log('场区解析结果:', parsedData)
+
   if (!parsedData) return
+  
+  // 1. 保存数据
   formData.areaRangeParsedData = parsedData
   areaContent.value = JSON.stringify(thinningCoordinate(parsedData.features[0].coordinates))
-  console.log(areaContent.value)
+  
+  // 2. 👇 调用地图展示（画场区多边形）
   displayAreaRangeOnMap(parsedData)
+  
   ElMessage.success(`场区范围解析完成，共 ${parsedData.features.length} 个要素`)
 
-  // ✅ 如果已有风机数据，自动重新校验
+  // 3. 如果已有风机数据，自动重新校验
   if (formData.fanCoordinateParsedData) {
     const result = validateFanPointsInArea(parsedData, formData.fanCoordinateParsedData)
     if (result.valid) {
@@ -413,17 +444,20 @@ const handleAreaRangeUploadSuccess = async (fileDto, originalFile) => {
       // 校验失败：清空风机数据，要求重新上传
       formData.fanCoordinateFile       = null
       formData.fanCoordinateParsedData = null
+      // 👇 如果风机被清空了，也要同步清理地图上的风机（可选，依业务而定，建议清理）
+      // drawPreviewFans([]) 或者 clearPreviewGraphics() 看你的需求
+      
       const preview = result.outsidePoints.slice(0, 3).join('、')
       const more    = result.outsidePoints.length > 3
         ? `等 ${result.outsidePoints.length} 个点位` : ''
-        ElMessage.error({
-          message: `风机点位校验失败：${preview}${more} 不在新场区范围内，请重新上传风机坐标文件`,
-          duration: 6000,
-        })
+      ElMessage.error({
+        message: `风机点位校验失败：${preview}${more} 不在新场区范围内，请重新上传风机坐标文件`,
+        duration: 6000,
+      })
     }
   }
 
-  // 识别地区
+  // 4. 识别地区
   try {
     const region = await getRegionFromParsedData(parsedData)
     formData.province     = region.province
@@ -460,6 +494,7 @@ const handleAreaRangeRemove = () => {
   // 如果业务允许保留文件名显示，可注释下面两行
   formData.fanCoordinateFile = null
   formData.fanCoordinateParsedData = null
+  clearPreviewGraphics()
 }
 
 // 风机坐标上传成功
@@ -478,17 +513,16 @@ const handleFanCoordinateUploadSuccess = async (fileDto, originalFile) => {
 
   if (!parsedData) return
 
-  // ✅ 校验风机点位是否都在场区范围内
+  // 1. 校验风机点位是否都在场区范围内
   if (formData.areaRangeParsedData) {
     const result = validateFanPointsInArea(formData.areaRangeParsedData, parsedData)
-    console.log(result)
+    console.log('风机点位校验结果:', result)
     if (!result.valid) {
       // 校验失败：清空刚上传的文件，阻止写入表单
       formData.fanCoordinateFile = null
       const preview = result.outsidePoints.slice(0, 3).join('、')
       const more    = result.outsidePoints.length > 3
         ? `等共 ${result.outsidePoints.length} 个点位` : ''
-      // ✅ 正确写法
       ElMessage.error({
         message: `上传失败：${preview}${more} 不在场区范围内，请检查后重新上传`,
         duration: 6000,
@@ -496,11 +530,16 @@ const handleFanCoordinateUploadSuccess = async (fileDto, originalFile) => {
       return
     }
   }
-  console.log(parsedData)
-  // 校验通过，保存解析数据
+  
+  console.log('风机解析结果:', parsedData)
+  
+  // 2. 校验通过，保存解析数据
   formData.fanCoordinateParsedData = parsedData
   fjContent.value = JSON.stringify(parsedData.features)
-  console.log(fjContent.value)
+  
+  // 3. 👇 调用地图展示（画风机图标）
+  displayFanPointsOnMap(parsedData)
+  
   ElMessage.success(`风机坐标校验通过，共 ${parsedData.features.filter(f => f.type === 'Point').length} 个点位`)
 }
 
@@ -511,23 +550,16 @@ const handleUploadError = (error, file) => {
   ElMessage.error(`文件 ${file.name} 上传失败: ${error.message}`)
 }
 
-// ─── 地图展示（TODO：接入 CesiumMap 画场区/风机） ──────────
+// ─── 地图展示 ──────────
 const displayAreaRangeOnMap = (parsedData) => {
-  console.log('展示场区范围:', parsedData)
-  // mapRef.value?.addPolygons(parsedData.polygons)
+  if (!parsedData?.features?.[0]?.coordinates) return
+  drawPreviewArea(parsedData.features[0].coordinates)
 }
 
 const displayFanPointsOnMap = (parsedData) => {
-  const points = (parsedData.rows || [])
-    .map(row => ({
-      name: row['风机编号'] || row['name'] || '未知',
-      lng:  parseFloat(row['经度'] || row['longitude'] || 0),
-      lat:  parseFloat(row['纬度'] || row['latitude']  || 0),
-    }))
-    .filter(p => !isNaN(p.lng) && !isNaN(p.lat) && p.lng !== 0)
-
-  console.log('展示风机坐标，共', points.length, '个点')
-  // mapRef.value?.addMarkers(points)
+  if (parsedData?.features) {
+    drawPreviewFans(parsedData.features)
+  }
 }
 
 // ─── 加载项目详情 ────────────────────────
@@ -564,15 +596,8 @@ const getProjectDetail = async () => {
     formData.status = data.status || ''
     formData.projectDate = statusDate || ''
     formData.description = data.description || ''
-    formData.participatingUnits = (
-      data.buildUnit?.length
-        ? data.buildUnit
-        : [createParticipatingUnit()]
-    ).map(unit => ({
-      unitName: unit.unitName || unit.name || '',
-      workScope: unit.workScope || unit.scope || '',
-      remark: unit.remark || '',
-    }))
+    formData.designChange = data.designChange || '' // 若后端返回该字段则回显
+    formData.participatingUnits = mergeBuildUnits(data.buildUnit)
     formData.projectLocalPath = data.projectLocalPath || ''
     formData.address = data.address || ''
     formData.longitude = data.longitude
@@ -654,7 +679,7 @@ const toProjectFileDTO = (fileDto) => {
 }
 
 /**
- * 组装提交 payload
+ * 组装提交 payload（完全对齐接口文档）
  */
 const buildPayload = () => {
   const [startDate = '', endDate = ''] = formData.constructionPeriod || []
@@ -666,7 +691,7 @@ const buildPayload = () => {
 
   return {
     id: route.query.projectId || undefined, // 编辑时带上ID
-    projectName:      formData.projectName,
+    projectName:      formData.projectName || '',
     projectLocalPath: formData.projectLocalPath || '',
     province:         formData.provinceCode     || '',
     city:             formData.cityCode         || '',
@@ -680,18 +705,17 @@ const buildPayload = () => {
     managerName:  formData.managerName,
     managerPhone: formData.managerPhone,
     description:  formData.description  || '',
+    designChange: formData.designChange || '', // 注意：接口文档中暂无该字段，如后端忽略则无碍，若报错请删除
     status:       formData.status,
-    projectDate:  formData.projectDate  || '',
     files,
     areaContent: areaContent.value,
     fjContent:   fjContent.value,
-    buildUnit: formData.participatingUnits
-      .filter(unit => unit.unitName.trim() && unit.workScope.trim())
-      .map(unit => ({
-        unitName: unit.unitName.trim(),
-        workScope: unit.workScope.trim(),
-        remark: unit.remark.trim(),
-      })),
+    buildUnit: formData.participatingUnits.map(unit => ({
+      unitType:  unit.unitType,
+      unitName:  unit.unitName.trim(),
+      workScope: unit.workScope.trim(),
+      remark:    unit.remark.trim(),
+    })),
   }
 }
 
@@ -699,15 +723,6 @@ const buildPayload = () => {
  * 保存项目
  */
 const handleSave = async () => {
-  const hasIncompleteBuildUnit = formData.participatingUnits.some(unit => {
-    const hasAnyValue = unit.unitName.trim() || unit.workScope.trim() || unit.remark.trim()
-    return hasAnyValue && (!unit.unitName.trim() || !unit.workScope.trim())
-  })
-  if (hasIncompleteBuildUnit) {
-    ElMessage.warning('请完整填写参建单位的单位名称和承担工作范围')
-    return
-  }
-
   try {
     await formRef.value.validate()
   } catch {
@@ -715,7 +730,7 @@ const handleSave = async () => {
   }
 
   const payload = buildPayload()
-  console.log('提交参数:', JSON.stringify(payload, null, 2),payload)
+  console.log('提交参数:', JSON.stringify(payload, null, 2), payload)
 
   saving.value = true
   try {
@@ -742,6 +757,12 @@ onMounted(async () => {
   if (isEdit.value) {
     await getProjectDetail()
   }
+})
+
+// 在文件最底部 onMounted 旁边加上：
+onBeforeUnmount(() => {
+  // 离开页面时，清空刚才画在底图上的预览图层，避免影响别的页面
+  clearPreviewGraphics()
 })
 </script>
 
@@ -810,6 +831,7 @@ onMounted(async () => {
   padding: 36px 0 24px;
 }
 
+/* ─── 参建单位表格 ─────────────────────────────────────── */
 .participating-unit-editor {
   width: 100%;
 }
@@ -818,46 +840,50 @@ onMounted(async () => {
   width: 100%;
 }
 
+/* 单元格留白收紧 */
 .participating-unit-table :deep(.el-table__cell) {
-  padding: 8px 6px;
+  padding: 4px 6px;
 }
 
 .participating-unit-table :deep(.cell) {
-  padding: 0 6px;
+  padding: 0 2px;
 }
 
+.unit-type-text {
+  color: #303133;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* 输入视觉无感：强制去掉边框、阴影、背景色 */
 .participating-unit-table :deep(.el-input__wrapper) {
-  box-shadow: none;
-}
-
-.add-unit-btn {
-  display: flex;
-  margin: 12px 0 0 auto;
-}
-
-.remove-unit-btn {
-  width: 24px;
-  height: 24px;
   padding: 0;
-  color: #b8b8b8;
-  font-size: 20px;
-  line-height: 22px;
+  background-color: transparent;
+  box-shadow: none !important;
 }
 
-.remove-unit-btn:hover {
-  color: #409eff;
+.participating-unit-table :deep(.el-input__wrapper.is-focus),
+.participating-unit-table :deep(.el-input__wrapper:hover) {
+  box-shadow: none !important;
+  background-color: transparent;
 }
 
-.remove-unit-icon {
-  display: block;
-  width: 16px;
-  height: 16px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-size: 15px;
-  line-height: 13px;
+.participating-unit-table :deep(.el-textarea__inner) {
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none !important;
+  resize: none;
+  line-height: 1.5;
+  font-family: inherit;
 }
 
+.participating-unit-table :deep(.el-textarea__inner:focus),
+.participating-unit-table :deep(.el-textarea__inner:hover) {
+  box-shadow: none !important;
+  background-color: transparent;
+}
+
+/* ─── 其他 ─────────────────────────────────────────────── */
 .form-title {
   margin: 0 0 28px;
   text-align: center;

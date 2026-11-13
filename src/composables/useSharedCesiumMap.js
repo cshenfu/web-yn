@@ -130,6 +130,43 @@ export function provideSharedCesiumMap() {
     mapRoadCenterLines.value = []
   }
 
+
+    /**
+   * 绘制多边形
+   * @param {Array} pointData 多边形坐标 [[lng, lat], ...]
+   * @param {string} type 类型
+   * @param {string} key 图层 key
+   */
+  function addPolygon(pointData, type = 'polygon', key) {
+    return cesiumMapRef.value?.addPolygon(pointData, type, key)
+  }
+
+  /**
+   * 绘制风机点位
+   * @param {Array} markerData 点位数据 [{longitude, latitude, name}]
+   * @param {string} type 类型
+   * @param {string} key 图层 key
+   */
+  function addMarkerFan(markerData, type = 'fan', key) {
+    return cesiumMapRef.value?.addMarkerFan(markerData, type, key)
+  }
+
+  /**
+   * 视角飞行到指定图层
+   * @param {string} id 图层 key
+   */
+  function flyToLayer(id) {
+    return cesiumMapRef.value?.flyToLayer(id)
+  }
+
+  /**
+   * 清空指定图层
+   * @param {string} id 图层 key
+   */
+  function clearLayer(id) {
+    return cesiumMapRef.value?.clearLayer(id)
+  }
+
   /**
    * 相机飞到当前道路中心线范围。
    *
@@ -157,6 +194,26 @@ export function provideSharedCesiumMap() {
    */
   function focusFanPoint(point) {
     return Boolean(cesiumMapRef.value?.focusFanPoint(point))
+  }
+
+    function drawPreviewArea(coordinates) {
+    return cesiumMapRef.value?.drawPreviewArea(coordinates)
+  }
+
+  function drawPreviewFans(fjContent) {
+    return cesiumMapRef.value?.drawPreviewFans(fjContent)
+  }
+
+  function clearPreviewGraphics() {
+    return cesiumMapRef.value?.clearPreviewGraphics()
+  }
+
+
+    /**
+   * 暂停地球自转
+   */
+  function pauseRotate() {
+    cesiumMapRef.value?.pauseRotate()
   }
 
   /**
@@ -201,6 +258,14 @@ export function provideSharedCesiumMap() {
     resizeMapView,
     resizeMapViewSoon,
     setMapSafeLeftSync,
+    addPolygon,
+    addMarkerFan,
+    flyToLayer,
+    clearLayer,
+    pauseRotate, 
+    drawPreviewArea,
+    drawPreviewFans,
+    clearPreviewGraphics,
   }
   provide(SHARED_CESIUM_MAP_KEY, api)
   return api

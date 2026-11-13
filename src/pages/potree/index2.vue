@@ -58,6 +58,7 @@
       :feature="measurePopup.feature"
       :placement="measurePopup.placement"
       :sample-name="measurePopup.sampleName"
+      :process-code="selectedProcess"
       @close="closeMeasurePopup"
     />
 
@@ -243,6 +244,7 @@ dataGetters.getSplitCompareActive = () => processApi.splitCompareActive.value
 
 const {
   filterBar,
+  selectedProcess,
   surveyPanelVisible,
   surveyPanelIndicator,
   surveyPanelComparisonIndicator,

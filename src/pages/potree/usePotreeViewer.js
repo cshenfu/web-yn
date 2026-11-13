@@ -489,6 +489,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       onStandardView: () => cameraSync?.driveMain?.(),
     })
     bindVisibilityHandler()
+    window.__potreeViewer = viewer
   }
 
   /**

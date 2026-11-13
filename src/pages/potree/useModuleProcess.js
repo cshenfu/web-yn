@@ -50,6 +50,83 @@ const HIDDEN_ENTITY_CONFIG = {
   booster: [],           // 升压站：暂无隐藏
 }
 
+// ★ 土石方：风机基础土石方工序返回的 callBackDTOList 是多组二维数组。
+// 点云(potree) 与渲染数据(earthwork_volume / struct_dim) 可能分属不同组，
+// 下面两个常量控制各自取哪一组；组数不够时自动回退到最后一组。
+const EARTHWORK_POINT_CLOUD_GROUP_INDEX = 0   // 点云(potree) 取第几组
+const EARTHWORK_RENDER_GROUP_INDEX = 1        // 渲染数据(earthwork_volume / struct_dim) 取第几组
+const EARTHWORK_POINT_CLOUD_CODES = new Set(['potree'])
+const EARTHWORK_RENDER_CODES = new Set(['earthwork_volume', 'struct_dim'])
+
+/**
+ * 判断 callBackDTOList 是否为"多组"结构（风机基础土石方工序）。
+ *
+ * @param {*} list - callBackDTOList
+ * @returns {boolean} 二维数组且至少有一组含 earthwork_volume
+ */
+const isEarthworkMultiGroup = (list) =>
+  Array.isArray(list)
+  && list.length > 0
+  && list.every((group) => Array.isArray(group))
+  && list.some((group) => group.some((item) => item?.code === 'earthwork_volume'))
+
+/**
+ * 取指定索引的数据组，越界时回退到最后一组。
+ *
+ * @param {Array<Array>} groups - callBackDTOList
+ * @param {number} index - 目标索引
+ * @returns {Array} 数据组
+ */
+const pickGroup = (groups, index) => {
+  if (!groups.length) return []
+  return groups[index] ?? groups[groups.length - 1] ?? []
+}
+
+/**
+ * 按 code 过滤数据项。
+ *
+ * @param {Array} items - 数据组
+ * @param {Set<string>} codes - 允许的 code
+ * @returns {Array} 过滤结果
+ */
+const pickItemsByCode = (items, codes) =>
+  Array.isArray(items) ? items.filter((item) => codes.has(item?.code)) : []
+
+/**
+ * 风机基础土石方工序数据归一化：
+ *   - 点云 (potree) 取 EARTHWORK_POINT_CLOUD_GROUP_INDEX 组
+ *   - 渲染数据 (earthwork_volume / struct_dim) 取 EARTHWORK_RENDER_GROUP_INDEX 组
+ *   - 归一化后 callBackDTOList 为扁平数组，与普通工序结构一致
+ *
+ * 非土石方结构（扁平数组 / 空 / null）原样返回，不影响其他工序。
+ *
+ * @param {object} res - getDeviceData 响应
+ * @returns {object} 归一化后的响应
+ */
+const normalizeEarthworkResponse = (res) => {
+  const list = res?.data?.processCurrentData?.callBackDTOList
+  if (!isEarthworkMultiGroup(list)) return res
+
+  const pointCloudGroup = pickGroup(list, EARTHWORK_POINT_CLOUD_GROUP_INDEX)
+  const renderGroup = pickGroup(list, EARTHWORK_RENDER_GROUP_INDEX)
+
+  const merged = [
+    ...pickItemsByCode(pointCloudGroup, EARTHWORK_POINT_CLOUD_CODES),
+    ...pickItemsByCode(renderGroup, EARTHWORK_RENDER_CODES),
+  ]
+
+  return {
+    ...res,
+    data: {
+      ...res.data,
+      processCurrentData: {
+        ...res.data.processCurrentData,
+        callBackDTOList: merged,
+      },
+    },
+  }
+}
+
 export function useModuleProcess(options) {
   const { currentPageType, route, viewerApi, layersApi, popupApi } = options
 
@@ -101,7 +178,7 @@ export function useModuleProcess(options) {
     }
   }
 
-    /**
+  /**
    * 当前模块的实体下拉选项（已根据配置隐藏指定项）。
    *
    * @returns {Array<{label: string, value: *}>} 实体选项
@@ -109,13 +186,13 @@ export function useModuleProcess(options) {
   const entityOptions = computed(() => {
     // 1. 获取原始选项
     const options = buildTaskEntityOptions(existTaskData.value, currentPageType.value)
-    
+
     // 2. 获取当前模块需要隐藏的名单
     const hiddenList = HIDDEN_ENTITY_CONFIG[currentPageType.value] ?? []
-    
+
     // 3. 如果隐藏名单为空，直接返回全部
     if (!hiddenList.length) return options
-    
+
     // 4. 过滤掉被隐藏的项（以 option.value 匹配，通常 targetName 就是 value）
     return options.filter((item) => !hiddenList.includes(item.value))
   })
@@ -312,20 +389,25 @@ export function useModuleProcess(options) {
    * 请求风机基础工序成果。
    * 现在原接口已经返回了完整的 subIndicators，无需额外拼装。
    *
+   * ★ 土石方工序：接口返回的 callBackDTOList 是多组二维数组，
+   *   点云(potree) 与渲染数据(earthwork_volume / struct_dim) 分属不同组，
+   *   这里统一归一化后再交给下游 parseApiData，其余工序原样返回。
+   *
    * @param {number|string} processCode - 工序编码
    * @param {string|null} [deviceName] - 风机编号，默认当前选中实体
-   * @returns {Promise<object>} 接口响应
+   * @returns {Promise<object>} 接口响应（土石方已归一化）
    */
-  const fetchFoundationProcessData = (processCode, deviceName = selectedEntity.value) => {
+  const fetchFoundationProcessData = async (processCode, deviceName = selectedEntity.value) => {
     const rawProjectId = route.query.projectId
     const projectId = Number(rawProjectId)
     const rawCode = Number(processCode)
-    return api.getDeviceData({
+    const res = await api.getDeviceData({
       projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
       deviceName: deviceName,
       processCode: Number.isFinite(rawCode) ? rawCode : processCode,
       previousProcessFlag: true,
     })
+    return normalizeEarthworkResponse(res)
   }
 
   /**
