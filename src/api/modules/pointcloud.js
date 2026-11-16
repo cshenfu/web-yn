@@ -14,8 +14,13 @@ export async function getDeviceData(data) {
 }
 
 // 调试Open获取施工进度按日快照(时间轴播放预览)
-export async function getTimeLineData(data) {
-    return await publicService.get(`/admin-api/det/overview/construction-progress/preview?date=${data.time}&projectId=${data.id}`);
+export async function getTimeLineData(data = {}) {
+  const params = new URLSearchParams()
+  params.set('projectId', data.id)
+  if (data.time) params.set('date', data.time)
+  return await publicService.get(
+    `/admin-api/det/overview/construction-progress/preview?${params.toString()}`
+  )
 }
 
 /**

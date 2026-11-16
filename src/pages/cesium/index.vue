@@ -13,6 +13,7 @@ import ProgressTrendCard from './components/ProgressTrendCard.vue'
 import RoadComparisonCard from './components/RoadComparisonCard.vue'
 import TurbineHoistCard from './components/TurbineHoistCard.vue'
 import SubstationCard from './components/SubstationCard.vue'
+import ConstructionTimeline from './components/ConstructionTimeline.vue'
 
 defineOptions({ name: 'cesiumPage' })
 
@@ -140,6 +141,18 @@ function onSummaryTouchEnd(event) {
   const endX = event.changedTouches[0]?.clientX || 0
   if (endX - summaryTouchX <= -40) stepSummary(1)
   if (endX - summaryTouchX >= 40) stepSummary(-1)
+}
+
+/**
+ * 时间轴当前帧数据就绪。后续底图 / 进度表联动都在这里接。
+ *
+ * @param {{ date: string, dimensions: Array }} payload - 帧数据
+ * @returns {void}
+ */
+function onSnapshotChange(payload) {
+  // TODO 底图联动：按 payload.date 切换施工快照图层
+  // TODO 进度表联动：把 payload.dimensions 传给 LayerControlPanel
+  console.log('施工快照变化：', payload)
 }
 
 watch(summaryIndex, async () => {
@@ -333,6 +346,14 @@ onMounted(() => {
         </div>
       </div>
     </transition>
+
+    <!-- 施工进度时间轴播放条（内部自管理请求 / 播放 / 拖动 / popup） -->
+    <ConstructionTimeline
+      :project-id="projectId"
+      :active="activeTab === 'progress'"
+      :is-mobile="isMobile"
+      @snapshot-change="onSnapshotChange"
+    />
   </div>
 </template>
 

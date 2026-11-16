@@ -1,0 +1,780 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { getTimeLineData } from '@/api/modules/pointcloud'
+
+defineOptions({ name: 'ConstructionTimeline' })
+
+const props = defineProps({
+  /** 项目 ID */
+  projectId: { type: String, default: '' },
+  /** 是否处于激活状态：激活时懒加载首帧，取消激活时暂停播放 */
+  active: { type: Boolean, default: false },
+  /** 移动端布局（底部让出图层面板 42vh） */
+  isMobile: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['snapshot-change'])
+
+/** 每帧播放间隔（ms） */
+const PLAY_INTERVAL = 2000
+
+const timelineRange = ref({ minDate: '', maxDate: '' })
+const snapshotData = ref([])
+const timelineLoaded = ref(false)
+const timelineLoading = ref(false)
+const currentIndex = ref(0)
+const isPlaying = ref(false)
+
+let playTimer = null
+/** 请求序号，丢弃过期响应（快速拖动 / 播放并发） */
+let requestSeq = 0
+
+const totalDays = computed(() => {
+  const { minDate, maxDate } = timelineRange.value
+  if (!minDate || !maxDate) return 0
+  return Math.max(diffDays(minDate, maxDate), 0)
+})
+
+const currentDate = computed(() => {
+  const { minDate } = timelineRange.value
+  return minDate ? addDays(minDate, currentIndex.value) : ''
+})
+
+const timelinePercent = computed(() => {
+  const max = totalDays.value
+  return max > 0 ? (currentIndex.value / max) * 100 : 0
+})
+
+/* ---------- 悬停 popup ---------- */
+const rangeRef = ref(null)
+const hoverIndex = ref(-1)
+const hoverRatio = ref(0)
+
+const hoverDate = computed(() => {
+  if (hoverIndex.value < 0) return ''
+  const { minDate } = timelineRange.value
+  return minDate ? addDays(minDate, hoverIndex.value) : ''
+})
+
+const hoverLeft = computed(
+  () => `calc(7px + ${hoverRatio.value} * (100% - 14px))`
+)
+
+/* ---------- 日历 ---------- */
+const calendarRef = ref(null)
+const calendarOpen = ref(false)
+/** 日历当前展示的月份（每月 1 号） */
+const calendarViewDate = ref(new Date())
+const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+
+const calendarTitle = computed(() => {
+  const d = calendarViewDate.value
+  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`
+})
+
+/** 周一开头的日历格子，非当月补位，范围外禁用 */
+const calendarCells = computed(() => {
+  const base = calendarViewDate.value
+  const year = base.getFullYear()
+  const month = base.getMonth()
+  const firstDay = new Date(year, month, 1)
+  const offset = (firstDay.getDay() + 6) % 7
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const total = Math.ceil((offset + daysInMonth) / 7) * 7
+  const { minDate, maxDate } = timelineRange.value
+  const todayStr = formatDate(new Date())
+
+  const cells = []
+  for (let i = 0; i < total; i++) {
+    const d = new Date(year, month, 1 - offset + i)
+    const dateStr = formatDate(d)
+    cells.push({
+      date: dateStr,
+      day: d.getDate(),
+      inMonth: d.getMonth() === month,
+      disabled: !minDate || dateStr < minDate || dateStr > maxDate,
+      isToday: dateStr === todayStr,
+      isActive: dateStr === currentDate.value,
+    })
+  }
+  return cells
+})
+
+const canPrevMonth = computed(() => canGoMonth(-1))
+const canNextMonth = computed(() => canGoMonth(1))
+
+/**
+ * 目标月份是否与可选范围有交集。
+ *
+ * @param {number} step - -1 上一月，1 下一月
+ * @returns {boolean}
+ */
+function canGoMonth(step) {
+  const base = calendarViewDate.value
+  const target = new Date(base.getFullYear(), base.getMonth() + step, 1)
+  const monthStart = formatDate(target)
+  const monthEnd = formatDate(
+    new Date(target.getFullYear(), target.getMonth() + 1, 0)
+  )
+  const { minDate, maxDate } = timelineRange.value
+  if (!minDate || !maxDate) return false
+  return monthEnd >= minDate && monthStart <= maxDate
+}
+
+function goMonth(step) {
+  if (!canGoMonth(step)) return
+  const base = calendarViewDate.value
+  calendarViewDate.value = new Date(
+    base.getFullYear(),
+    base.getMonth() + step,
+    1
+  )
+}
+
+function toggleCalendar() {
+  if (calendarOpen.value) closeCalendar()
+  else openCalendar()
+}
+
+function openCalendar() {
+  if (totalDays.value <= 0) return
+  // 打开时定位到当前日期所在月份
+  const d = parseDate(currentDate.value)
+  calendarViewDate.value = new Date(d.getFullYear(), d.getMonth(), 1)
+  calendarOpen.value = true
+  nextTick(() => {
+    document.addEventListener('pointerdown', onDocPointerdown)
+    document.addEventListener('keydown', onDocKeydown)
+  })
+}
+
+function closeCalendar() {
+  if (!calendarOpen.value) return
+  calendarOpen.value = false
+  document.removeEventListener('pointerdown', onDocPointerdown)
+  document.removeEventListener('keydown', onDocKeydown)
+}
+
+function onDocPointerdown(event) {
+  if (calendarRef.value && !calendarRef.value.contains(event.target)) {
+    closeCalendar()
+  }
+}
+
+function onDocKeydown(event) {
+  if (event.key === 'Escape') closeCalendar()
+}
+
+/**
+ * 点击日历某一天：跳到该帧并发请求快照。
+ *
+ * @param {{ date: string, disabled: boolean }} cell - 日历格子
+ * @returns {void}
+ */
+function selectDate(cell) {
+  if (cell.disabled) return
+  if (isPlaying.value) stopPlay()
+  const base = timelineRange.value.minDate
+  const idx = diffDays(base, cell.date)
+  currentIndex.value = Math.min(Math.max(idx, 0), totalDays.value)
+  requestSnapshot(cell.date)
+  closeCalendar()
+}
+
+/* ---------- 日期工具 ---------- */
+function parseDate(str) {
+  const [y, m, d] = str.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+function formatDate(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function addDays(str, n) {
+  const d = parseDate(str)
+  d.setDate(d.getDate() + n)
+  return formatDate(d)
+}
+
+function diffDays(a, b) {
+  return Math.round((parseDate(b) - parseDate(a)) / 86400000)
+}
+
+/**
+ * 请求某天的施工快照。不传 date 时后端默认今天。
+ *
+ * @param {string} [date] - yyyy-MM-dd
+ * @returns {Promise<void>}
+ */
+async function requestSnapshot(date) {
+  if (!props.projectId) return
+  const seq = ++requestSeq
+  timelineLoading.value = true
+  try {
+    const params = { id: props.projectId }
+    if (date) params.time = date
+    const res = await getTimeLineData(params)
+    if (seq !== requestSeq) return
+    if (res.code === 200 && res.data) {
+      const { date: respDate, minDate, maxDate, dimensions } = res.data
+      if (minDate && maxDate) {
+        timelineRange.value = { minDate, maxDate }
+        timelineLoaded.value = true
+      }
+      snapshotData.value = dimensions ?? []
+      if (respDate) {
+        const base = minDate || timelineRange.value.minDate
+        if (base) {
+          const idx = diffDays(base, respDate)
+          currentIndex.value = Math.min(Math.max(idx, 0), totalDays.value)
+        }
+      }
+      emit('snapshot-change', {
+        date: respDate || date || '',
+        dimensions: snapshotData.value,
+      })
+    } else {
+      console.warn('施工时间轴接口异常：', res.msg)
+    }
+  } catch (error) {
+    if (seq === requestSeq) console.error('施工时间轴请求失败：', error)
+  } finally {
+    if (seq === requestSeq) timelineLoading.value = false
+  }
+}
+
+/* ---------- 播放控制 ---------- */
+function clearPlayTimer() {
+  if (playTimer) {
+    clearTimeout(playTimer)
+    playTimer = null
+  }
+}
+
+/** 递归 setTimeout：等上一帧请求完成后再排下一帧，避免请求堆积 */
+function scheduleNext() {
+  clearPlayTimer()
+  playTimer = setTimeout(async () => {
+    if (!isPlaying.value) return
+    if (currentIndex.value >= totalDays.value) {
+      stopPlay()
+      return
+    }
+    currentIndex.value += 1
+    await requestSnapshot(currentDate.value)
+    if (isPlaying.value) scheduleNext()
+  }, PLAY_INTERVAL)
+}
+
+function startPlay() {
+  if (totalDays.value <= 0) return
+  if (currentIndex.value >= totalDays.value) currentIndex.value = 0
+  isPlaying.value = true
+  scheduleNext()
+}
+
+function stopPlay() {
+  isPlaying.value = false
+  clearPlayTimer()
+}
+
+function togglePlay() {
+  if (isPlaying.value) stopPlay()
+  else startPlay()
+}
+
+/* ---------- 拖动 ---------- */
+/** 拖动中：只更新 UI，不发请求；同时暂停播放 */
+function onRangeInput(event) {
+  const idx = Number(event.target.value)
+  if (!Number.isFinite(idx)) return
+  if (isPlaying.value) stopPlay()
+  currentIndex.value = idx
+}
+
+/** 松开（或键盘确认）：才真正请求快照 */
+function onRangeChange(event) {
+  const idx = Number(event.target.value)
+  if (!Number.isFinite(idx) || !timelineLoaded.value) return
+  currentIndex.value = idx
+  requestSnapshot(currentDate.value)
+}
+
+/* ---------- 悬停 ---------- */
+function onRangeMove(event) {
+  const el = rangeRef.value
+  if (!el || totalDays.value <= 0) return
+  const rect = el.getBoundingClientRect()
+  const ratio = Math.min(
+    Math.max((event.clientX - rect.left - 7) / (rect.width - 14), 0),
+    1
+  )
+  hoverRatio.value = ratio
+  hoverIndex.value = Math.round(ratio * totalDays.value)
+}
+
+function onRangeLeave() {
+  hoverIndex.value = -1
+}
+
+/* ---------- 生命周期 ---------- */
+watch(
+  () => props.active,
+  async (active) => {
+    if (active) {
+      if (!timelineLoaded.value) await requestSnapshot()
+    } else {
+      stopPlay()
+      closeCalendar()
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  () => props.projectId,
+  async () => {
+    stopPlay()
+    closeCalendar()
+    requestSeq++
+    timelineLoaded.value = false
+    timelineRange.value = { minDate: '', maxDate: '' }
+    snapshotData.value = []
+    currentIndex.value = 0
+    if (props.active) await requestSnapshot()
+  }
+)
+
+onBeforeUnmount(() => {
+  stopPlay()
+  closeCalendar()
+})
+
+/** 供父组件手动刷新（例如项目切换后） */
+function reload() {
+  timelineLoaded.value = false
+  if (props.active) requestSnapshot()
+}
+
+defineExpose({ reload, play: startPlay, pause: stopPlay })
+</script>
+
+<template>
+  <transition name="fade">
+    <div
+      v-if="active"
+      :class="['timeline-bar', { 'is-mobile': isMobile }]"
+      :style="{ '--progress': timelinePercent + '%' }"
+    >
+      <button
+        type="button"
+        class="timeline-play"
+        :disabled="totalDays <= 0"
+        :aria-label="isPlaying ? '暂停' : '播放'"
+        @click="togglePlay"
+      >
+        <svg v-if="!isPlaying" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z" />
+        </svg>
+        <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+        </svg>
+      </button>
+
+      <div class="timeline-main">
+        <div class="timeline-head">
+          <span class="timeline-title">施工时间轴</span>
+          <span class="timeline-current">{{ currentDate || '--' }}</span>
+          <span class="timeline-count">
+            {{ totalDays > 0 ? currentIndex + 1 : 0 }}/{{ totalDays + 1 }}
+          </span>
+        </div>
+
+        <div
+          class="timeline-range-wrap"
+          @mousemove="onRangeMove"
+          @mouseleave="onRangeLeave"
+        >
+          <input
+            ref="rangeRef"
+            class="timeline-range"
+            type="range"
+            min="0"
+            :max="totalDays"
+            step="1"
+            :value="currentIndex"
+            :disabled="totalDays <= 0"
+            @input="onRangeInput"
+            @change="onRangeChange"
+          />
+          <div
+            v-if="hoverIndex >= 0"
+            class="timeline-popup"
+            :style="{ left: hoverLeft }"
+          >
+            {{ hoverDate }}
+          </div>
+        </div>
+
+        <div class="timeline-scale">
+          <span>{{ timelineRange.minDate || '--' }}</span>
+          <span>{{ timelineRange.maxDate || '--' }}</span>
+        </div>
+      </div>
+
+      <!-- 日历入口 -->
+      <div ref="calendarRef" class="timeline-calendar">
+        <button
+          type="button"
+          class="timeline-cal-btn"
+          :disabled="totalDays <= 0"
+          aria-label="选择日期"
+          @click="toggleCalendar"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="16" rx="2" />
+            <path d="M3 10h18M8 3v4M16 3v4" />
+          </svg>
+        </button>
+
+        <transition name="fade">
+          <div v-if="calendarOpen" class="calendar-pop">
+            <header class="calendar-head">
+              <button
+                type="button"
+                class="calendar-nav"
+                :disabled="!canPrevMonth"
+                aria-label="上一月"
+                @click="goMonth(-1)"
+              >‹</button>
+              <b>{{ calendarTitle }}</b>
+              <button
+                type="button"
+                class="calendar-nav"
+                :disabled="!canNextMonth"
+                aria-label="下一月"
+                @click="goMonth(1)"
+              >›</button>
+            </header>
+
+            <div class="calendar-week">
+              <span v-for="w in WEEK_LABELS" :key="w">{{ w }}</span>
+            </div>
+
+            <div class="calendar-grid">
+              <button
+                v-for="cell in calendarCells"
+                :key="cell.date"
+                type="button"
+                :class="[
+                  'calendar-cell',
+                  {
+                    'is-out': !cell.inMonth,
+                    'is-today': cell.isToday,
+                    'is-active': cell.isActive,
+                  },
+                ]"
+                :disabled="cell.disabled"
+                @click="selectDate(cell)"
+              >
+                {{ cell.day }}
+              </button>
+            </div>
+          </div>
+        </transition>
+      </div>
+    </div>
+  </transition>
+</template>
+
+<style scoped>
+.timeline-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 570;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(760px, calc(100% - 2 * var(--hud-left, 16px)));
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  color: #0b1a2c;
+  font-family: 'PingFang SC', 'PingFangSC', 'Microsoft YaHei', sans-serif;
+  background: linear-gradient(
+    180deg,
+    rgba(225, 239, 255, 0.85) 0%,
+    rgba(159, 202, 253, 0.92) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+    0 8px 20px rgba(18, 70, 150, 0.16);
+  backdrop-filter: blur(13.59px);
+  pointer-events: auto;
+}
+
+.timeline-play {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #5aa4ff 0%, #2f78f2 100%);
+  color: #fff;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: inset 0 1px 0 rgba(150, 205, 252, 0.55);
+  transition: filter 0.15s;
+}
+.timeline-play:hover:not(:disabled) { filter: brightness(1.08); }
+.timeline-play:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.timeline-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.timeline-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.timeline-title { color: #3a4553; font-weight: 500; }
+.timeline-current {
+  color: #1169f5;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.timeline-count {
+  margin-left: auto;
+  color: #3a4553;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-range-wrap {
+  position: relative;
+  padding: 10px 0;
+  margin: -10px 0;
+}
+
+.timeline-range {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    90deg,
+    #2f78f2 0%,
+    #5aa4ff var(--progress, 0%),
+    rgba(57, 67, 78, 0.18) var(--progress, 0%),
+    rgba(57, 67, 78, 0.18) 100%
+  );
+}
+.timeline-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #2f78f2;
+  box-shadow: 0 1px 4px rgba(18, 70, 150, 0.35);
+  cursor: pointer;
+}
+.timeline-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #2f78f2;
+  cursor: pointer;
+}
+.timeline-range:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.timeline-popup {
+  position: absolute;
+  bottom: 16px;
+  transform: translateX(-50%);
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(20, 40, 75, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+.timeline-popup::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+}
+
+.timeline-scale {
+  display: flex;
+  justify-content: space-between;
+  color: #3a4553;
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- 日历 ---------------- */
+.timeline-calendar {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.timeline-cal-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(70, 140, 230, 0.35);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.55);
+  color: #1a56c4;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.timeline-cal-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(70, 140, 230, 0.6);
+}
+.timeline-cal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.calendar-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  z-index: 10;
+  width: 252px;
+  padding: 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: rgba(242, 248, 255, 0.97);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 10px 28px rgba(18, 70, 150, 0.24);
+  backdrop-filter: blur(12px);
+  color: #0b1a2c;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.calendar-head b {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a2635;
+}
+
+.calendar-nav {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #2f78f2;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.calendar-nav:hover:not(:disabled) { background: rgba(47, 120, 242, 0.12); }
+.calendar-nav:disabled { color: #b6bfc9; cursor: not-allowed; }
+
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 4px;
+  color: #3a4553;
+  font-size: 11px;
+  text-align: center;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.calendar-cell {
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #1a2635;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.calendar-cell:hover:not(:disabled):not(.is-active) {
+  background: rgba(47, 120, 242, 0.14);
+}
+.calendar-cell.is-out { color: #9aa5b1; }
+.calendar-cell.is-today { box-shadow: inset 0 0 0 1px #2f78f2; }
+.calendar-cell.is-active {
+  background: linear-gradient(180deg, #5aa4ff 0%, #2f78f2 100%);
+  color: #fff;
+  font-weight: 600;
+}
+.calendar-cell:disabled {
+  color: #c3cbd4;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.fade-enter-active,
+.fade-leave-active { transition: opacity 0.18s; }
+.fade-enter-from,
+.fade-leave-to { opacity: 0; }
+
+/* 移动端：与 42vh 图层面板对齐，放在面板上方 */
+.timeline-bar.is-mobile {
+  left: 12px;
+  right: 12px;
+  bottom: calc(42vh + 12px);
+  transform: none;
+  width: auto;
+  padding: 10px 12px;
+}
+.timeline-bar.is-mobile .calendar-pop {
+  width: min(252px, calc(100vw - 48px));
+}
+</style>
