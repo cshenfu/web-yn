@@ -27,6 +27,7 @@ import {
   getSplitCompareUrls,
   listPotreeMetadataUrls,
   parseApiData,
+  selectCloudUrls,
 } from './processData.js'
 import {
   computeFeatureCenter,
@@ -139,7 +140,6 @@ export function useModuleProcess(options) {
   const filterBarHold = ref(null)
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
-  const foundationRebarLayer = ref('top')
   const splitCompareActive = ref(false)
 
   let roadData = {}
@@ -232,19 +232,6 @@ export function useModuleProcess(options) {
     return getter?.()?.geojson?.features ?? []
   })
 
-  // ── 钢筋层切换 ────────────────────────────────────────
-  const rebarLayerVisible = computed(() => {
-    if (currentPageType.value !== 'foundation') return false
-    return indicatorOptions.value.some((o) => o.value === 'rebar')
-  })
-
-  const onRebarLayerChange = async (layer) => {
-    if (!rebarLayerVisible.value || splitCompareActive.value) return
-    if (!layer || layer === foundationRebarLayer.value) return
-    foundationRebarLayer.value = layer
-    await layersApi.setFoundationRebarLayer?.(layer)
-  }
-
   /**
    * 当前工序有效点云条数。
    *
@@ -293,20 +280,24 @@ export function useModuleProcess(options) {
    * @returns {void}
    */
   const applyCloudOverlay = () => {
-    const urls = listPotreeMetadataUrls(
-      currentGroupedData.value?.potree?.output_files,
-    )
-    const selected = []
-    if (beforeCloudActive.value && urls[0]) selected.push(urls[0])
-    if (afterCloudActive.value && urls[1]) selected.push(urls[1])
+    const files = currentGroupedData.value?.potree?.output_files
+    const selected = selectCloudUrls(files, {
+      before: beforeCloudActive.value,
+      after: afterCloudActive.value,
+    })
+    const refreshLines = () => layersApi.syncRebarLines?.()
     if (!selected.length) {
       viewerApi.unloadPointCloud()
-      viewerApi.cloudEmptyHint.value = urls.length ? '' : EMPTY_CLOUD_HINT
+      viewerApi.cloudEmptyHint.value = listPotreeMetadataUrls(files).length
+        ? ''
+        : EMPTY_CLOUD_HINT
+      refreshLines()
       return
     }
     viewerApi.cloudEmptyHint.value = ''
     viewerApi.loadPointCloudGroup(selected, () => {
       viewerApi.setLastCloudRoadKey(getCurrentEntityKey())
+      refreshLines()
     })
   }
 
@@ -478,14 +469,15 @@ export function useModuleProcess(options) {
   )
 
   /**
-   * 关掉分屏但不恢复钢筋层切云（换工序 / 进模块时用）。
+   * 关掉分屏。先按当前勾选重画主屏钢筋线，再销毁施工前副屏。
    *
    * @returns {void}
    */
   const forceExitSplitCompare = () => {
     if (!splitCompareActive.value && !viewerApi.isSplitCompareActive?.()) return
-    viewerApi.exitSplitCompare()
     splitCompareActive.value = false
+    layersApi.syncRebarLines?.()
+    viewerApi.exitSplitCompare()
   }
 
   /**
@@ -515,7 +507,10 @@ export function useModuleProcess(options) {
     splitCompareActive.value = true
     await nextTick()
     const ok = await viewerApi.enterSplitCompare(urls)
-    if (ok) return
+    if (ok) {
+      layersApi.syncRebarLines?.()
+      return
+    }
     viewerApi.exitSplitCompare()
     splitCompareActive.value = false
     ElMessage.warning('施工前点云无法加载，无法分屏')
@@ -524,7 +519,6 @@ export function useModuleProcess(options) {
   const applyModuleProcess = async (processCode) => {
     forceExitSplitCompare()
     const seq = ++processLoadSeq
-    foundationRebarLayer.value = 'top'
     layersApi.clearAllLayers()
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
@@ -640,9 +634,6 @@ export function useModuleProcess(options) {
     afterCloudActive: afterCloudActive.value,
     beforeCloudDisabled: beforeCloudDisabled.value,
     afterCloudDisabled: afterCloudDisabled.value,
-    rebarLayerVisible: rebarLayerVisible.value,
-    rebarLayerValue: foundationRebarLayer.value,
-    rebarLayerDisabled: splitCompareActive.value,
     splitCompareActive: splitCompareActive.value,
     splitCompareDisabled: !splitCompareEnabled.value,
   })
@@ -685,7 +676,6 @@ export function useModuleProcess(options) {
     selectedIndicator.value = null
     foundationData.value = null
     currentGroupedData.value = null
-    foundationRebarLayer.value = 'top'
     roadData = {}
     clearCloudOverlaySelection()
     viewerApi.cloudLoading.value = false
@@ -767,9 +757,6 @@ export function useModuleProcess(options) {
     onIndicatorChange,
     onProcessViewTabChange,
     enterCurrentModule,
-    rebarLayerVisible,
-    rebarLayerValue: foundationRebarLayer,
-    onRebarLayerChange,
     splitCompareActive,
     splitCompareEnabled,
     splitCompareNames,

@@ -45,7 +45,8 @@ import {
   WALL_LAYER_INDICATORS,
   buildEarthworkData,
   buildDimensionCardStats,
-  FOUNDATION_POINT_CLOUD_URL,
+  filterRebarGeometry,
+  rebarLayersForView,
 } from './processData.js'
 import {
   bindOverlayClick,
@@ -78,42 +79,6 @@ function sortWallOverlayFeatures(features) {
   })
 }
 
-// ── 钢筋层切换 ──
-/**
- * 把 potree 输出目录转成 metadata.json 地址。
- *
- * @param {string|undefined|null} file - output_files 条目
- * @returns {string|null} metadata.json 地址
- */
-const _toMetadataUrl = (file) => {
-  if (!file) return null
-  const base = String(file).replace(/\/+$/, '')
-  return base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
-}
-
-/**
- * 把 potree 条目的 output_files 按钢筋层解析为 metadata URL 组。
- *
- * 约定：output_files[0] 为「上部」，output_files[1] 为「下部」。
- *
- * @param {object|null|undefined} potreeEntry - foundationData.potree
- * @param {'top'|'bottom'|'all'} layer - 钢筋层
- * @returns {string[]} metadata URL 组
- */
-const getFoundationRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
-  const files = potreeEntry?.output_files
-  if (Array.isArray(files) && files.length) {
-    const indexes = layer === 'all' ? [0, 1] : [layer === 'bottom' ? 1 : 0]
-    return indexes
-      .map((i) => files[i] ?? files[0])
-      .filter(Boolean)
-      .map(_toMetadataUrl)
-      .filter(Boolean)
-  }
-  const fallback = FOUNDATION_POINT_CLOUD_URL
-  return fallback ? [fallback] : []
-}
-
 /**
  * 管理 9 类指标图层的加载、点击与清理。
  *
@@ -125,10 +90,9 @@ const getFoundationRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
  * @param {() => object|null} options.getGroupedData - 聚合接口数据
  * @param {() => object|null} options.getFoundationData - 风机基础条目
  * @param {() => string} options.getEntityDisplayName - 当前实体展示名
- * @param {(urls: string[], cb?: () => void) => Promise<void>} [options.loadPointCloudGroup] - 切云组（组相同直接回调）
- * @param {() => 'top'|'bottom'|'all'} [options.getRebarLayer] - 当前钢筋层
- * @param {() => string|null} [options.getSelectedIndicator] - 当前指标（防竞态）
- * @param {() => boolean} [options.getSplitCompareActive] - 分屏中为 true
+ * @param {() => string|null} [options.getSelectedIndicator] - 当前指标
+ * @param {() => object} [options.getCloudView] - {before, after, split} 点云视图
+ * @param {() => object|null} [options.getBeforeViewer] - 分屏施工前 Viewer
  * @returns {object} 图层 API
  */
 export function useIndicatorLayers(options) {
@@ -140,11 +104,9 @@ export function useIndicatorLayers(options) {
     getGroupedData,
     getFoundationData,
     getEntityDisplayName,
-    // ── 钢筋层切换 ──
-    loadPointCloudGroup,
-    getRebarLayer,
     getSelectedIndicator,
-    getSplitCompareActive,
+    getCloudView,
+    getBeforeViewer,
   } = options
 
   const indicatorLegend = ref(null)
@@ -169,6 +131,7 @@ export function useIndicatorLayers(options) {
 
   let foundationDimensionObjects = []
   let foundationRebarObjects = []
+  let beforeRebarObjects = []
 
   // ── 土石方填挖方气泡窗 ────────────────────────────────────
   /**
@@ -755,81 +718,61 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 铺设钢筋矢量。指标卡由 showSummaryCard 打开，不跟点选走。
+   * 在指定 Viewer 上画一组钢筋线。
    *
-   * @param {object} entry - rebar 指标条目
-   * @param {'top'|'bottom'|'all'} [layer] - 钢筋层，缺省 all
-   * @returns {void}
+   * @param {object|null|undefined} viewer - Potree Viewer
+   * @param {Array} geometry - 已按 layer 过滤的 geometry
+   * @returns {Array} buildRebarLines 的句柄
    */
-  const loadFoundationRebarLines = (entry, layer = 'all') => {
-    const viewer = getViewer()
-    if (!viewer) return
-    const geometry = (entry?.geometry ?? []).filter(
-      (item) => layer === 'all' || item?.properties?.layer === layer,
-    )
-    if (!geometry.length) return
-    foundationRebarObjects = buildRebarLines(geometry, viewer, {
+  const drawRebarLines = (viewer, geometry) => {
+    if (!viewer || !geometry.length) return []
+    return buildRebarLines(geometry, viewer, {
       color: '#20E06A',
       opacity: 1,
     })
   }
 
   /**
-   * 切到指定钢筋层：清旧线 → 切点云（组相同直接回调）→ 重画钢筋线。
-   *
-   * @param {'top'|'bottom'|'all'} layer - 目标层
-   * @returns {Promise<void>}
-   */
-  const setFoundationRebarLayer = async (layer) => {
-    const fd = getFoundationData()
-    const entry = fd?.rebar
-    if (!entry) return
-
-    clearFoundationRebarLines()
-
-    const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
-    if (!urls.length) return
-
-    if (!loadPointCloudGroup || getSplitCompareActive?.()) {
-      loadFoundationRebarLines(entry, layer)
-      return
-    }
-
-    await loadPointCloudGroup(urls, () => {
-      if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
-      loadFoundationRebarLines(entry, layer)
-    })
-  }
-
-  /**
-   * 按当前钢筋层铺设钢筋矢量；必要时先确保点云层一致。
-   *
-   * @returns {void}
-   */
-  const loadRebarLayer = () => {
-    const fd = getFoundationData()
-    const entry = fd?.rebar
-    if (!entry?.geometry?.length) return
-    const layer = getRebarLayer?.() ?? 'top'
-    const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
-    if (!loadPointCloudGroup || !urls.length || getSplitCompareActive?.()) {
-      loadFoundationRebarLines(entry, layer)
-      return
-    }
-    loadPointCloudGroup(urls, () => {
-      if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
-      loadFoundationRebarLines(entry, layer)
-    })
-  }
-
-  /**
-   * 清理钢筋线。不关指标卡，切层时卡片保持打开。
+   * 清理主屏钢筋线。不关指标卡。
    *
    * @returns {void}
    */
   const clearFoundationRebarLines = () => {
     disposeRebarLines(foundationRebarObjects, getViewer())
     foundationRebarObjects = []
+  }
+
+  /**
+   * 清理分屏施工前副屏上的钢筋线。
+   *
+   * @returns {void}
+   */
+  const clearBeforeRebarLines = () => {
+    disposeRebarLines(beforeRebarObjects, getBeforeViewer?.())
+    beforeRebarObjects = []
+  }
+
+  /**
+   * 按当前施工前 / 施工后重画钢筋线。
+   * 施工前画 layer=bottom，施工后画 layer=top。点云由勾选加载，这里不切云。
+   *
+   * @returns {void}
+   */
+  const syncRebarLines = () => {
+    clearFoundationRebarLines()
+    clearBeforeRebarLines()
+    if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
+    const geometry = getFoundationData()?.rebar?.geometry
+    if (!geometry?.length) return
+    const layers = rebarLayersForView(getCloudView?.() ?? {})
+    foundationRebarObjects = drawRebarLines(
+      getViewer(),
+      filterRebarGeometry(geometry, layers.main),
+    )
+    beforeRebarObjects = drawRebarLines(
+      getBeforeViewer?.(),
+      filterRebarGeometry(geometry, layers.beforePane),
+    )
   }
 
   /**
@@ -846,6 +789,7 @@ export function useIndicatorLayers(options) {
     clearLongitudinalElevation()
     clearFoundationDimensionMeshes()
     clearFoundationRebarLines()
+    clearBeforeRebarLines()
     popupApi.close()
     closeEarthworkZone()
     indicatorLegend.value = null
@@ -885,7 +829,7 @@ export function useIndicatorLayers(options) {
       showSummaryCard('dimension')
     }
     else if (val === 'rebar') {
-      loadRebarLayer()
+      syncRebarLines()
       showSummaryCard('rebar')
     }
     else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
@@ -902,7 +846,6 @@ export function useIndicatorLayers(options) {
     closeEarthworkZone,
     clearAllLayers,
     applyIndicatorLayers,
-    // ── 钢筋层切换 ──
-    setFoundationRebarLayer,
+    syncRebarLines,
   }
 }

@@ -611,6 +611,13 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    */
   const isSplitCompareActive = () => !!beforeViewer
 
+  /**
+   * 分屏施工前 Viewer。未分屏时为 null。
+   *
+   * @returns {object|null} 副 Viewer
+   */
+  const getBeforeViewer = () => beforeViewer
+
   return {
     cloudLoading,
     cloudEmptyHint,
@@ -624,8 +631,8 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     clearLastCloudRoadKey,
     createViewer,
     loadPointCloud,
-    // ── 钢筋层切换 ──
     loadPointCloudGroup,
+    getBeforeViewer,
     unloadPointCloud,
     enterSplitCompare,
     exitSplitCompare,

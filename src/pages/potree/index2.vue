@@ -18,9 +18,6 @@
       :after-cloud-active="filterBar.afterCloudActive"
       :before-cloud-disabled="filterBar.beforeCloudDisabled"
       :after-cloud-disabled="filterBar.afterCloudDisabled"
-      :rebar-layer-visible="filterBar.rebarLayerVisible"
-      :rebar-layer-value="filterBar.rebarLayerValue"
-      :rebar-layer-disabled="filterBar.rebarLayerDisabled"
       :split-compare-active="filterBar.splitCompareActive"
       :split-compare-disabled="filterBar.splitCompareDisabled"
       :module-name="moduleName"
@@ -30,7 +27,6 @@
       @update:process-value="onProcessChange"
       @update:indicator-value="onIndicatorChange"
       @process-view-change="onProcessViewTabChange"
-      @update:rebar-layer-value="onRebarLayerChange"
     />
 
     <div v-if="cloudLoading" class="custom-loading">
@@ -186,8 +182,7 @@ const dataGetters = {
   getFoundationData: () => null,
   getEntityDisplayName: () => '',
   getSelectedIndicator: () => null,
-  getRebarLayer: () => 'top',
-  getSplitCompareActive: () => false,
+  getCloudView: () => ({ before: false, after: false, split: false }),
 }
 
 const layersRef = { api: null }
@@ -207,10 +202,9 @@ const layersApi = useIndicatorLayers({
   getGroupedData: () => dataGetters.getGroupedData(),
   getFoundationData: () => dataGetters.getFoundationData(),
   getEntityDisplayName: () => dataGetters.getEntityDisplayName(),
-  loadPointCloudGroup: viewerApi.loadPointCloudGroup,
-  getRebarLayer: () => dataGetters.getRebarLayer(),
   getSelectedIndicator: () => dataGetters.getSelectedIndicator(),
-  getSplitCompareActive: () => dataGetters.getSplitCompareActive(),
+  getCloudView: () => dataGetters.getCloudView(),
+  getBeforeViewer: viewerApi.getBeforeViewer,
 })
 layersRef.api = layersApi
 
@@ -227,8 +221,11 @@ dataGetters.getGroupedData = () => processApi.currentGroupedData.value
 dataGetters.getFoundationData = () => processApi.foundationData.value
 dataGetters.getEntityDisplayName = processApi.getEntityDisplayName
 dataGetters.getSelectedIndicator = () => processApi.selectedIndicator.value
-dataGetters.getRebarLayer = () => processApi.rebarLayerValue.value
-dataGetters.getSplitCompareActive = () => processApi.splitCompareActive.value
+dataGetters.getCloudView = () => ({
+  before: processApi.beforeCloudActive.value,
+  after: processApi.afterCloudActive.value,
+  split: processApi.splitCompareActive.value,
+})
 
 const {
   filterBar,
@@ -242,7 +239,6 @@ const {
   onProcessChange,
   onIndicatorChange,
   onProcessViewTabChange,
-  onRebarLayerChange,
   enterCurrentModule,
   splitCompareActive,
   splitCompareNames,

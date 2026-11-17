@@ -66,24 +66,6 @@
       :split-disabled="splitCompareDisabled"
       @change="$emit('processViewChange', $event)"
     />
-
-    <!-- 钢筋层切换：仅「风机基础 + 钢筋质量指标存在」时显示 -->
-    <div
-      v-if="rebarLayerVisible"
-      class="mf-rebar-layer"
-      role="group"
-      aria-label="钢筋层"
-    >
-      <button
-        v-for="opt in REBAR_LAYER_OPTIONS"
-        :key="opt.value"
-        type="button"
-        class="mf-rebar-layer__btn"
-        :class="{ 'is-active': rebarLayerValue === opt.value }"
-        :disabled="rebarLayerDisabled"
-        @click="onRebarLayerSelect(opt.value)"
-      >{{ opt.label }}</button>
-    </div>
     </div>
     <div v-if="sheetOpen" class="mf-sheet-mask" @click="closeSheet"></div>
 
@@ -110,9 +92,6 @@ const props = defineProps({
   afterCloudActive: { type: Boolean, default: false },
   beforeCloudDisabled: { type: Boolean, default: true },
   afterCloudDisabled: { type: Boolean, default: true },
-  rebarLayerVisible: { type: Boolean, default: false },
-  rebarLayerValue: { type: String, default: 'top' },
-  rebarLayerDisabled: { type: Boolean, default: false },
   splitCompareActive: { type: Boolean, default: false },
   splitCompareDisabled: { type: Boolean, default: true },
   moduleName: { type: String, default: '' },
@@ -124,15 +103,8 @@ const emit = defineEmits([
   'update:processValue',
   'update:indicatorValue',
   'processViewChange',
-  'update:rebarLayerValue',
   'exit-fullscreen',
 ])
-
-const REBAR_LAYER_OPTIONS = [
-  { label: '上部', value: 'top' },
-  { label: '下部', value: 'bottom' },
-  { label: '全部', value: 'all' },
-]
 
 const rootRef = ref(null)
 const sheetOpen = ref(false)
@@ -171,11 +143,6 @@ const onProcessSelect = (value) => {
 const onIndicatorSelect = (value) => {
   openMap.indicator = false
   emit('update:indicatorValue', value)
-}
-const onRebarLayerSelect = (value) => {
-  if (props.rebarLayerDisabled) return
-  if (value === props.rebarLayerValue) return
-  emit('update:rebarLayerValue', value)
 }
 
 const onDocMouseDown = (event) => {
@@ -250,46 +217,6 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   transform: translateY(1px);
 }
 .mf-back__text { display: flex; align-items: center; height: 14px; line-height: 14px; }
-
-.mf-rebar-layer {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: var(--mf-control-height);
-  padding: 3px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(13.591px);
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-.mf-rebar-layer__btn {
-  min-width: 52px;
-  height: 100%;
-  padding: 0 10px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--mf-text);
-  font-family: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background 0.18s, color 0.18s;
-}
-.mf-rebar-layer__btn:hover {
-  background: rgba(22, 119, 255, 0.10);
-  color: var(--mf-text-link);
-}
-.mf-rebar-layer__btn.is-active {
-  background: rgba(22, 119, 255, 0.18);
-  color: var(--mf-text-link);
-  font-weight: 600;
-}
-.mf-rebar-layer__btn:disabled {
-  color: var(--mf-text-disabled, #BBB);
-  cursor: not-allowed;
-  pointer-events: none;
-}
 
 .mf-controls {
   display: contents;
