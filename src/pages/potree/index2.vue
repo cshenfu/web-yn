@@ -48,9 +48,8 @@
       @row-click="onSurveyRowClick"
     />
 
-    <!-- 统一采样点弹框（rebar 除外，rebar 走左侧固定面板） -->
     <SurveyMeasurementPopup
-      :visible="measurePopup.visible && measurePopup.indicator !== 'rebar'"
+      :visible="measurePopup.visible"
       :x="measurePopup.x"
       :y="measurePopup.y"
       :indicator="measurePopup.indicator"
@@ -60,16 +59,6 @@
       :sample-name="measurePopup.sampleName"
       :process-code="selectedProcess"
       @close="closeMeasurePopup"
-    />
-
-    <!-- 钢筋面板：左侧固定面板 -->
-    <RebarPanel
-      v-if="rebarPanelVisible"
-      :visible="true"
-      :x="16"
-      :y="145"
-      :comparison-indicator="rebarPanelComparisonIndicator"
-      @close="closeRebarPanel"
     />
 
     <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
@@ -146,7 +135,6 @@ import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
-import RebarPanel from '@/components/rebar-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
@@ -255,9 +243,6 @@ const {
   onIndicatorChange,
   onProcessViewTabChange,
   onRebarLayerChange,
-  rebarPanelVisible,
-  rebarPanelComparisonIndicator,
-  closeRebarPanel,
   enterCurrentModule,
   splitCompareActive,
   splitCompareNames,

@@ -40,7 +40,6 @@ import {
 import {
   buildRebarLines,
   disposeRebarLines,
-  hitTestRebarLines,
 } from '@/utils/potreeRebarUtils.js'
 import {
   WALL_LAYER_INDICATORS,
@@ -170,7 +169,6 @@ export function useIndicatorLayers(options) {
 
   let foundationDimensionObjects = []
   let foundationRebarObjects = []
-  let rebarClickBinding = null
 
   // ── 土石方填挖方气泡窗 ────────────────────────────────────
   /**
@@ -423,6 +421,11 @@ export function useIndicatorLayers(options) {
     }
     if (indicator === 'dimension') {
       return buildDimensionCardStats(getFoundationData()?.dimension)
+    }
+    if (indicator === 'rebar') {
+      const entry = getFoundationData()?.rebar
+      if (!entry) return null
+      return entry.comparisonIndicators ?? {}
     }
     const code = SUMMARY_CODE_MAP[indicator]
     if (!code) return null
@@ -752,7 +755,7 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 钢筋矢量与点选。
+   * 铺设钢筋矢量。指标卡由 showSummaryCard 打开，不跟点选走。
    *
    * @param {object} entry - rebar 指标条目
    * @param {'top'|'bottom'|'all'} [layer] - 钢筋层，缺省 all
@@ -768,30 +771,6 @@ export function useIndicatorLayers(options) {
     foundationRebarObjects = buildRebarLines(geometry, viewer, {
       color: '#20E06A',
       opacity: 1,
-    })
-    if (!foundationRebarObjects.length) return
-    const gl = viewer.renderer.domElement
-    rebarClickBinding = bindOverlayClick(gl, {
-      getViewer,
-      hitTest: (event, { viewer: v, rect }) => hitTestRebarLines(
-        foundationRebarObjects,
-        v,
-        event.clientX,
-        event.clientY,
-        rect,
-      ),
-      onHit: (hit, event) => {
-        popupApi.measurePopup.value = {
-          visible: true,
-          x: event.clientX,
-          y: event.clientY,
-          indicator: 'rebar',
-          stats: entry.comparisonIndicators ?? null,
-          feature: { properties: hit.properties },
-        }
-        popupApi.startTracking(hit.center)
-      },
-      onMiss: () => popupApi.close(),
     })
   }
 
@@ -844,16 +823,13 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 清理钢筋线与点击。
+   * 清理钢筋线。不关指标卡，切层时卡片保持打开。
    *
    * @returns {void}
    */
   const clearFoundationRebarLines = () => {
-    rebarClickBinding?.unbind()
-    rebarClickBinding = null
     disposeRebarLines(foundationRebarObjects, getViewer())
     foundationRebarObjects = []
-    popupApi.close()
   }
 
   /**
@@ -908,7 +884,10 @@ export function useIndicatorLayers(options) {
       loadDimensionLayer()
       showSummaryCard('dimension')
     }
-    else if (val === 'rebar') loadRebarLayer()
+    else if (val === 'rebar') {
+      loadRebarLayer()
+      showSummaryCard('rebar')
+    }
     else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
     else if (WALL_LAYER_INDICATORS.has(val)) {
       loadWallOverlayMeshes()

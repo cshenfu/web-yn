@@ -113,7 +113,11 @@
       </table>
     </div>
 
-    <div v-else-if="summaryModel" class="smp__table-wrap">
+    <div
+      v-else-if="summaryModel"
+      class="smp__table-wrap"
+      :class="{ 'smp__table-wrap--scroll': summaryModel.scroll }"
+    >
       <table class="smp__table">
         <thead>
           <tr>
@@ -131,8 +135,18 @@
               :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
               :rowspan="summaryModel.rows.length"
             >{{ summaryModel.sample }}</td>
-            <td class="smp__td smp__td--label">{{ row.label }}</td>
             <td
+              v-if="row.type === 'group'"
+              class="smp__td smp__td--group"
+              colspan="3"
+            >{{ row.label }}</td>
+            <td
+              v-if="row.type !== 'group'"
+              class="smp__td smp__td--label"
+              :class="summaryLabelClass(row)"
+            >{{ row.label }}</td>
+            <td
+              v-if="row.type !== 'group'"
               class="smp__td"
               :class="summaryCellClass(row)"
               :colspan="row.merged ? 2 : 1"
@@ -165,7 +179,11 @@
               </span>
               <template v-else>{{ row.scan }}</template>
             </td>
-            <td v-if="!row.merged" class="smp__td">{{ row.design }}</td>
+            <td
+              v-if="row.type !== 'group' && !row.merged"
+              class="smp__td"
+              :class="summaryDesignClass(row)"
+            >{{ row.design }}</td>
           </tr>
         </tbody>
       </table>
@@ -180,6 +198,7 @@ import {
   SHOW_QUALIFICATION_FIELDS,
   filterQualificationRows,
 } from '@/utils/potreeIndicatorCardConfig.js'
+import { buildRebarSummary } from '@/utils/rebarCardSummary.js'
 
 const SURVEY_INDICATORS = new Set([
   'road_width',
@@ -314,6 +333,9 @@ const summaryModel = computed(() => {
   }
   if (props.indicator === 'dimension' || props.indicator === 'foundation_dimension') {
     return buildDimensionSummary(props.stats, props.sampleName)
+  }
+  if (props.indicator === 'rebar') {
+    return buildRebarSummary(props.stats, props.sampleName)
   }
   if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall'
       || props.indicator === 'wall_length') {
@@ -691,11 +713,31 @@ function buildAreaSummary(stats, sampleName) {
  * @returns {string} class 名
  */
 function summaryCellClass(row) {
+  if (row.scanTone === 'fail' || row.tone === 'fail') return 'smp--fail'
   if (row.tone === 'pass') return 'smp--pass'
-  if (row.tone === 'fail') return 'smp--fail'
   if (row.tone === 'neutral') return ''
   if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
   return row.merged ? '' : 'smp__td--scan'
+}
+
+/**
+ * 指标列 class。直径对不上时标红。
+ *
+ * @param {{ labelTone?: string }} row - 行模型
+ * @returns {string} class 名
+ */
+function summaryLabelClass(row) {
+  return row.labelTone === 'fail' ? 'smp--fail' : ''
+}
+
+/**
+ * 设计列 class。
+ *
+ * @param {{ designTone?: string }} row - 行模型
+ * @returns {string} class 名
+ */
+function summaryDesignClass(row) {
+  return row.designTone === 'fail' ? 'smp--fail' : ''
 }
 </script>
 
@@ -756,6 +798,15 @@ function summaryCellClass(row) {
   border-radius: 4px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.9);
+}
+.smp__table-wrap--scroll {
+  max-height: 520px;
+  overflow-y: auto;
+}
+.smp__td--group {
+  background: rgba(9, 86, 248, 0.04);
+  color: var(--smp-title);
+  font-weight: 500;
 }
 .smp__table {
   width: 100%;

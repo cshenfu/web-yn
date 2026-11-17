@@ -140,7 +140,6 @@ export function useModuleProcess(options) {
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
   const foundationRebarLayer = ref('top')
-  const rebarPanelClosed = ref(false)
   const splitCompareActive = ref(false)
 
   let roadData = {}
@@ -244,51 +243,6 @@ export function useModuleProcess(options) {
     if (!layer || layer === foundationRebarLayer.value) return
     foundationRebarLayer.value = layer
     await layersApi.setFoundationRebarLayer?.(layer)
-  }
-
-  // ── 钢筋面板：简化判断，与天梁版对齐 ──────────────────
-  /**
-   * 钢筋面板显示条件：
-   *   1. 当前是风机基础
-   *   2. 用户没点关闭
-   *   3. 当前工序的数据里有 rebar（即接口返回了钢筋数据）
-   *
-   * 不再依赖 indicatorOptions（那依赖 currentGroupedData 完成计算），
-   * 避免"数据已到但面板条件因为时序滞后而 false"。
-   *
-   * @returns {boolean}
-   */
-  const rebarPanelVisible = computed(() => {
-    const visible =
-      currentPageType.value === 'foundation'
-      && !rebarPanelClosed.value
-      && !!foundationData.value?.rebar
-
-    // 排查用日志：正常跑通后可删
-    if (currentPageType.value === 'foundation') {
-      console.log('[rebar-panel] probe =', {
-        visible,
-        pageType: currentPageType.value,
-        closed: rebarPanelClosed.value,
-        hasRebar: !!foundationData.value?.rebar,
-        hasPotree: !!foundationData.value?.potree,
-        hasCurrentGroupedData: !!currentGroupedData.value,
-        groupedKeys: currentGroupedData.value
-          ? Object.keys(currentGroupedData.value)
-          : null,
-        process: selectedProcess.value,
-      })
-    }
-
-    return visible
-  })
-
-  const rebarPanelComparisonIndicator = computed(() =>
-    foundationData.value?.rebar?.comparisonIndicators ?? null,
-  )
-
-  const closeRebarPanel = () => {
-    rebarPanelClosed.value = true
   }
 
   /**
@@ -571,7 +525,6 @@ export function useModuleProcess(options) {
     forceExitSplitCompare()
     const seq = ++processLoadSeq
     foundationRebarLayer.value = 'top'
-    rebarPanelClosed.value = false
     layersApi.clearAllLayers()
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
@@ -733,7 +686,6 @@ export function useModuleProcess(options) {
     foundationData.value = null
     currentGroupedData.value = null
     foundationRebarLayer.value = 'top'
-    rebarPanelClosed.value = false
     roadData = {}
     clearCloudOverlaySelection()
     viewerApi.cloudLoading.value = false
@@ -818,9 +770,6 @@ export function useModuleProcess(options) {
     rebarLayerVisible,
     rebarLayerValue: foundationRebarLayer,
     onRebarLayerChange,
-    rebarPanelVisible,
-    rebarPanelComparisonIndicator,
-    closeRebarPanel,
     splitCompareActive,
     splitCompareEnabled,
     splitCompareNames,
