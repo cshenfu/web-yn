@@ -168,6 +168,13 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  // ✅ 新增：是否由组件自身弹出「上传成功」提示
+  // 需要二次解析的字段（纵断高程/中心线/挡墙/边沟/涵洞/土石方）应传 false，
+  // 由父组件在解析完成后统一提示，避免「先成功后失败」的体验
+  showSuccessMessage: {
+    type: Boolean,
+    default: true,
+  },
 });
 
 const emit = defineEmits(["update:modelValue", "success", "error", "remove", "start", "end"]);
@@ -333,7 +340,10 @@ const onFileChange = async (e) => {
           accumulated = [...accumulated, res.result];
           emit("update:modelValue", accumulated);
           emit("success", res.result, res.file, res.uploadRes);
-          ElMessage.success(`文件 "${file.name}" 上传成功`);
+          // ✅ 条件弹成功提示
+          if (props.showSuccessMessage) {
+            ElMessage.success(`文件 "${file.name}" 上传成功`);
+          }
         } catch (err) {
           errorMsg.value = err.message || "上传失败，请重试";
           ElMessage.error(`文件 "${file.name}" 上传失败：${errorMsg.value}`);
@@ -359,7 +369,10 @@ const onFileChange = async (e) => {
 
     emit("update:modelValue", res.result);
     emit("success", res.result, res.file, res.uploadRes);
-    ElMessage.success(`文件 "${file.name}" 上传成功`);
+    // ✅ 条件弹成功提示
+    if (props.showSuccessMessage) {
+      ElMessage.success(`文件 "${file.name}" 上传成功`);
+    }
 
     if (props.showProgress) {
       setTimeout(() => { uploadProgress.value = 0; }, 1000);
@@ -394,11 +407,9 @@ const handleRemoveMulti = (idx) => {
   ElMessage.info("已移除文件");
 };
 
-
 // 单文件下载
 const downloadCurrent = () => {
   const fileObj = props.modelValue;
-  console.log(fileObj)
   if (fileObj?.filePath) {
     downloadFile(fileObj);
   } else {
@@ -413,7 +424,6 @@ const downloadFile = async (fileObj) => {
     return;
   }
 
-  // 提取 key（优先 objectKey，其次 filePath，兼容不同字段）
   const key = fileObj.objectKey || fileObj.filePath;
   if (!key) {
     ElMessage.warning('未找到文件标识');
@@ -421,26 +431,13 @@ const downloadFile = async (fileObj) => {
   }
 
   try {
-    // 1. 获取临时下载 URL
     const res = await getTempUrl(key);
-    // 根据你的接口返回结构，提取 URL（常见为 res.data 或 res.url）
     const url = res?.data || res?.url;
     if (!url) {
       ElMessage.error('获取下载链接失败');
       return;
     }
-
-    // 2. 打开链接（浏览器会直接下载或预览）
-    // 方式一：新窗口打开（适用于浏览器能预览的文件如 PDF、图片）
     window.open(url, '_blank');
-
-    // 方式二：强制下载（若同源，可使用 a 标签 download）
-    // const link = document.createElement('a');
-    // link.href = url;
-    // link.download = fileObj.fileName || fileObj.name || '下载文件';
-    // document.body.appendChild(link);
-    // link.click();
-    // document.body.removeChild(link);
   } catch (error) {
     console.error('获取下载链接失败', error);
     ElMessage.error('下载文件失败，请重试');

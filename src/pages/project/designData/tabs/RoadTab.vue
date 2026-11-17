@@ -16,8 +16,8 @@
             button-text="点击上传"
             :user-name="userName"
             :show-progress="true"
-            @start="() => isUploading = true"
-            @end="() => isUploading = false"
+            @start="beginTask"
+            @end="endTask"
             @error="handleUploadError"
           />
           <div class="upload-hint">
@@ -84,9 +84,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :show-success-message="false"
                 :inline-error="mismatchErrors[`${type}__centerLine`]"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].centerLineSuccess"
                 @remove="roadHandlers[type].centerLineRemove"
                 @error="handleUploadError"
@@ -103,9 +104,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :show-success-message="false"
                 :inline-error="mismatchErrors[`${type}__elevation`]"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].elevationSuccess"
                 @remove="roadHandlers[type].elevationRemove"
                 @error="handleUploadError"
@@ -125,9 +127,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :show-success-message="false"
                 :inline-error="mismatchErrors[`${type}__retainingWall`]"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].retainingWallSuccess"
                 @remove="roadHandlers[type].retainingWallRemove"
                 @error="handleUploadError"
@@ -147,9 +150,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :show-success-message="false"
                 :inline-error="mismatchErrors[`${type}__ditch`]"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].ditchSuccess"
                 @remove="roadHandlers[type].ditchRemove"
                 @error="handleUploadError"
@@ -169,9 +173,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :show-success-message="false"
                 :inline-error="mismatchErrors[`${type}__culvert`]"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].culvertSuccess"
                 @remove="roadHandlers[type].culvertRemove"
                 @error="handleUploadError"
@@ -191,8 +196,10 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
-                @start="() => isUploading = true"
-                @end="() => isUploading = false"
+                :show-success-message="false"
+                :inline-error="mismatchErrors[`${type}__earthwork`]"
+                @start="beginTask"
+                @end="endTask"
                 @success="roadHandlers[type].earthworkSuccess"
                 @remove="roadHandlers[type].earthworkRemove"
                 @error="handleUploadError"
@@ -270,7 +277,7 @@ import {
 } from '@/utils/cesiumRoadCenterLineUtils'
 import { useSharedCesiumMap } from '@/composables/useSharedCesiumMap'
 import { calcCenterLineLength } from '@/utils/roadLength'
-// ...
+
 const props = defineProps({
   projectId: { type: [String, Number], default: '' }
 })
@@ -281,12 +288,19 @@ const {
   flyToRoadCenterLines,
 } = useSharedCesiumMap()
 
-// 上传状态标记
-const isUploading = ref(false)
-const isDirty     = ref(false)
-const isEdit      = ref(false)      // true = 已有数据，save 时走 updateRoadProject
-const roadDetailId  = ref(null)     // getRoadDetail 返回的顶层 id，update 时作为 id 字段传入
-const roadTypeIdMap = {}            // { roadTypeCode(数字) -> roadType.id }，update 时每条 roadType 带上
+// ─── 上传状态：计数器，覆盖「上传 + 解析」两段异步 ─────────────
+const isUploading  = ref(false)
+const pendingTasks = ref(0)
+const beginTask = () => { pendingTasks.value++; isUploading.value = true }
+const endTask   = () => {
+  pendingTasks.value = Math.max(0, pendingTasks.value - 1)
+  if (pendingTasks.value === 0) isUploading.value = false
+}
+
+const isDirty      = ref(false)
+const isEdit       = ref(false)      // true = 已有数据，save 时走 updateRoadProject
+const roadDetailId = ref(null)       // getRoadDetail 返回的顶层 id
+const roadTypeIdMap = {}             // { roadTypeCode(数字) -> roadType.id }
 
 const userName = sessionStorage.getItem('userName')
 const route    = useRoute()
@@ -304,8 +318,8 @@ const ROAD_TYPE_REVERSE_MAP = Object.fromEntries(
 )
 
 // ─── 施工工序 code 映射（从接口动态加载）───────────────────────
-const processCodeMap = ref({})        // name → code
-const processCodeReverseMap = ref({}) // code → name
+const processCodeMap = ref({})
+const processCodeReverseMap = ref({})
 
 // ─── 选项 ───────────────────────────────────────────────────────
 const roadTypeOptions = ['新建场内道路', '新建进站道路', '改扩建道路']
@@ -338,7 +352,7 @@ const roadTypeRules = [
 // ─── 施工图纸（最多5个）────────────────────────────────────────
 const constructionFiles = ref([])
 
-// ─── 各路段表单数据（参与响应式 / watch）───────────────────────
+// ─── 各路段表单数据 ────────────────────────────────────────────
 const createRoadForm = () => ({
   roadWidth:          '',
   baseWidth:          '',
@@ -346,9 +360,9 @@ const createRoadForm = () => ({
   processes:          [],
   centerLineModel:    null,
   elevationModel:     null,
-  retainingWallModel: null,   // 挡墙数据
-  ditchModel:         null,   // 边沟数据
-  culvertModel:       null,   // 涵洞数据
+  retainingWallModel: null,
+  ditchModel:         null,
+  culvertModel:       null,
   earthworkModel:     null,
 })
 
@@ -358,7 +372,7 @@ const mainRoadForms = reactive({
   改扩建道路:   createRoadForm(),
 })
 
-// ─── 非响应式 DTO + 解析数据（不触发 watch）────────────────────
+// ─── 非响应式 DTO + 解析数据 ─────────────────────────────────
 const createRoadFileDto = () => ({
   centerLineDto:       null,
   elevationDto:        null,
@@ -368,9 +382,9 @@ const createRoadFileDto = () => ({
   earthworkDto:        null,
   parsedCenterLine:    null,
   parsedElevation:     null,
-  parsedRetainingWall: null,   // { roadNos: string[], items: RetainingWallItem[] }
-  parsedDitch:         null,   // { roadNos: string[], items: DitchItem[] }
-  parsedCulvert:       null,   // { roadNos: string[], items: CulvertItem[] }
+  parsedRetainingWall: null,
+  parsedDitch:         null,
+  parsedCulvert:       null,
   parsedEarthwork:     null,
 })
 
@@ -380,22 +394,41 @@ const roadFileDtos = {
   改扩建道路:   createRoadFileDto(),
 }
 
-
 // ─── 各字段校验失败时的行内错误状态 ────────────────────────────
 // key 格式：`${roadType}__${fieldKey}`
-// fieldKey: centerLine | elevation | retainingWall | ditch | culvert
 const mismatchErrors = reactive({})
 
 // fileLabel → { fieldKey, modelKey, dtoKey, parsedKey }
+// ⚠️ label 必须与各解析函数 / _checkWithinEarthwork / _resetRoadFile 调用处严格一致
 const FILE_LABEL_TO_FIELD = {
-  '道路中心线':      { fieldKey: 'centerLine',    modelKey: 'centerLineModel',    dtoKey: 'centerLineDto',    parsedKey: 'parsedCenterLine' },
+  '道路中心线':       { fieldKey: 'centerLine',    modelKey: 'centerLineModel',    dtoKey: 'centerLineDto',    parsedKey: 'parsedCenterLine' },
   '路面纵断高程海拔': { fieldKey: 'elevation',     modelKey: 'elevationModel',     dtoKey: 'elevationDto',     parsedKey: 'parsedElevation' },
-  '挡墙':        { fieldKey: 'retainingWall', modelKey: 'retainingWallModel', dtoKey: 'retainingWallDto', parsedKey: 'parsedRetainingWall' },
-  '边沟':        { fieldKey: 'ditch',         modelKey: 'ditchModel',         dtoKey: 'ditchDto',         parsedKey: 'parsedDitch' },
-  '涵洞':        { fieldKey: 'culvert',       modelKey: 'culvertModel',       dtoKey: 'culvertDto',       parsedKey: 'parsedCulvert' },
+  '挡墙数据':         { fieldKey: 'retainingWall', modelKey: 'retainingWallModel', dtoKey: 'retainingWallDto', parsedKey: 'parsedRetainingWall' },
+  '边沟数据':         { fieldKey: 'ditch',         modelKey: 'ditchModel',         dtoKey: 'ditchDto',         parsedKey: 'parsedDitch' },
+  '涵洞数据':         { fieldKey: 'culvert',       modelKey: 'culvertModel',       dtoKey: 'culvertDto',       parsedKey: 'parsedCulvert' },
+  '土石方量':         { fieldKey: 'earthwork',     modelKey: 'earthworkModel',     dtoKey: 'earthworkDto',     parsedKey: 'parsedEarthwork' },
 }
 
-// ─── XLSX 原始行读取工具（按 sheet 名，跳过全空行）──────────────
+// ─── 统一的「重置文件 + 弹错误」工具 ──────────────────────────
+// 失败时清空 model/dto/parsed（model 置 null → OmniUploader 自动移除已上传项），
+// 同时写行内错误 + 弹一条顶部错误（带后端 msg），用户必须重新上传
+const _resetRoadFile = (roadType, fileLabel, msg) => {
+  const info = FILE_LABEL_TO_FIELD[fileLabel]
+  if (!info) return
+  mainRoadForms[roadType][info.modelKey] = null
+  roadFileDtos[roadType][info.dtoKey]    = null
+  roadFileDtos[roadType][info.parsedKey] = null
+  mismatchErrors[`${roadType}__${info.fieldKey}`] = msg || ''
+  if (msg) {
+    ElMessage.error({
+      message: `【${roadType}】${msg}`,
+      duration: 5000,
+      showClose: true,
+    })
+  }
+}
+
+// ─── XLSX 原始行读取工具 ─────────────────────────────────────
 const _readSheetRows = (file, sheetName) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -405,7 +438,6 @@ const _readSheetRows = (file, sheetName) =>
         const ws   = sheetName ? (wb.Sheets[sheetName] ?? wb.Sheets[wb.SheetNames[0]])
                                : wb.Sheets[wb.SheetNames[0]]
         const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
-        // 过滤全空行
         resolve(rows.filter(r => r.some(cell => cell !== '')))
       } catch (err) { reject(err) }
     }
@@ -413,7 +445,7 @@ const _readSheetRows = (file, sheetName) =>
     reader.readAsArrayBuffer(file)
   })
 
-// ─── 从位置行数组提取唯一道路编号（第 0 列，跳过标题空行）───────
+// ─── 从位置行数组提取唯一道路编号 ─────────────────────────────
 const _extractRoadNos = (rows) =>
   [...new Set(
     rows.slice(1)
@@ -421,7 +453,7 @@ const _extractRoadNos = (rows) =>
       .filter(Boolean)
   )]
 
-// ─── 挡墙数据解析（sheet: 道路挡墙工程量）──────────────────────
+// ─── 挡墙数据解析（sheet: 道路挡墙工程量）─────────────────────
 const _parseRetainingWall = async (roadType, file) => {
   try {
     const rows     = await _readSheetRows(file, '道路挡墙工程量')
@@ -440,14 +472,15 @@ const _parseRetainingWall = async (roadType, file) => {
         remark:     String(r[7]).trim(),
       })).filter(r => r.roadNo),
     }
-    _checkWithinEarthwork(roadType, '挡墙数据', roadNos)
+    if (!_checkWithinEarthwork(roadType, '挡墙数据', roadNos)) return
+    ElMessage.success(`【${roadType}】挡墙数据上传并解析成功`)
   } catch (err) {
-    ElMessage.error(`解析挡墙数据失败：${err.message}`)
-    roadFileDtos[roadType].parsedRetainingWall = null
+    console.error(`【${roadType}】挡墙解析失败：`, err)
+    _resetRoadFile(roadType, '挡墙数据', `挡墙数据解析失败：${err.message || '请重新上传'}`)
   }
 }
 
-// ─── 边沟数据解析（sheet: 道路排水工程量）──────────────────────
+// ─── 边沟数据解析（sheet: 道路排水工程量）─────────────────────
 const _parseDitch = async (roadType, file) => {
   try {
     const rows     = await _readSheetRows(file, '道路排水工程量')
@@ -465,32 +498,30 @@ const _parseDitch = async (roadType, file) => {
         remark:     String(r[6]).trim(),
       })).filter(r => r.roadNo),
     }
-    _checkWithinEarthwork(roadType, '边沟数据', roadNos)
+    if (!_checkWithinEarthwork(roadType, '边沟数据', roadNos)) return
+    ElMessage.success(`【${roadType}】边沟数据上传并解析成功`)
   } catch (err) {
-    ElMessage.error(`解析边沟数据失败：${err.message}`)
-    roadFileDtos[roadType].parsedDitch = null
+    console.error(`【${roadType}】边沟解析失败：`, err)
+    _resetRoadFile(roadType, '边沟数据', `边沟数据解析失败：${err.message || '请重新上传'}`)
   }
 }
 
-// ─── 涵洞数据解析（sheet: 涵洞工程量）──────────────────────────
+// ─── 涵洞数据解析（sheet: 涵洞工程量）─────────────────────────
 const _parseCulvert = async (roadType, file) => {
   try {
     const rows    = await _readSheetRows(file, '涵洞工程量')
     const roadNos = _extractRoadNos(rows)
     roadFileDtos[roadType].parsedCulvert = { roadNos }
-    _checkWithinEarthwork(roadType, '涵洞数据', roadNos)
+    if (!_checkWithinEarthwork(roadType, '涵洞数据', roadNos)) return
+    ElMessage.success(`【${roadType}】涵洞数据上传并解析成功`)
   } catch (err) {
-    ElMessage.error(`解析涵洞数据失败：${err.message}`)
-    roadFileDtos[roadType].parsedCulvert = null
+    console.error(`【${roadType}】涵洞解析失败：`, err)
+    _resetRoadFile(roadType, '涵洞数据', `涵洞数据解析失败：${err.message || '请重新上传'}`)
   }
 }
 
 /**
  * 将当前表单中的道路中心线同步到共享地图（优先本地解析结果）。
- *
- * @param {object|null} [roadDetail] getRoadDetail 的 data，用于无本地解析时回退
- * @param {boolean} [fly=false] 是否飞到道路范围
- * @returns {void}
  */
 const syncRoadCenterLinesToMap = (roadDetail = null, fly = false) => {
   const lines = []
@@ -511,14 +542,14 @@ const syncRoadCenterLinesToMap = (roadDetail = null, fly = false) => {
   if (fly && merged.length) flyToRoadCenterLines()
 }
 
-// ─── 数据回显 ────────────────────────────────────────────────────
+// ─── 数据回显 ────────────────────────────────────────────────
 const getRoadInfo = async () => {
   try {
     const res  = await api.getRoadDetail(route.query.projectId)
     const data = res?.data
     if (!data) return
 
-    isEdit.value      = true
+    isEdit.value       = true
     roadDetailId.value = data.id
 
     // 1. 施工图纸
@@ -547,9 +578,9 @@ const getRoadInfo = async () => {
         const dto  = roadFileDtos[typeName]
         if (!form) continue
 
-        form.roadWidth         = String(rt.roadWidth ?? '')
-        form.baseWidth         = String(rt.baseWidth ?? '')
-        form.maintenanceWidth  = String(rt.maintenanceRoadWidth ?? '')
+        form.roadWidth        = String(rt.roadWidth ?? '')
+        form.baseWidth        = String(rt.baseWidth ?? '')
+        form.maintenanceWidth = String(rt.maintenanceRoadWidth ?? '')
 
         // 施工工序
         if (rt.constructionSequence?.length) {
@@ -582,8 +613,8 @@ const getRoadInfo = async () => {
             dto.elevationDto    = { ...elevFile }
           }
           if (retainingWallFile) {
-            form.retainingWallModel  = { ...retainingWallFile }
-            dto.retainingWallDto     = { ...retainingWallFile }
+            form.retainingWallModel = { ...retainingWallFile }
+            dto.retainingWallDto    = { ...retainingWallFile }
           }
           if (ditchFile) {
             form.ditchModel = { ...ditchFile }
@@ -600,10 +631,9 @@ const getRoadInfo = async () => {
         }
 
         // 解析数据回填
-        if (rt.roadCenterLine)              dto.parsedCenterLine    = rt.roadCenterLine
-        if (rt.verticalElevationStr?.length) dto.parsedElevation    = rt.verticalElevationStr
-        if (rt.earthworkVolumeStr?.length)   dto.parsedEarthwork    = rt.earthworkVolumeStr
-        // ⚠️ 以下字段名待后端确认后对齐
+        if (rt.roadCenterLine)               dto.parsedCenterLine = rt.roadCenterLine
+        if (rt.verticalElevationStr?.length) dto.parsedElevation  = rt.verticalElevationStr
+        if (rt.earthworkVolumeStr?.length)   dto.parsedEarthwork  = rt.earthworkVolumeStr
         if (rt.retainingWallData?.length)    dto.parsedRetainingWall = { roadNos: [], items: rt.retainingWallData }
         if (rt.ditchData?.length)            dto.parsedDitch         = { roadNos: [], items: rt.ditchData }
         if (rt.culvertData?.length)          dto.parsedCulvert       = { roadNos: [], items: rt.culvertData }
@@ -618,7 +648,7 @@ const getRoadInfo = async () => {
   }
 }
 
-// ─── 文件上传回调 ────────────────────────────────────────────────
+// ─── 土石方解析（后端接口）────────────────────────────────────
 const _lastEarthworkFile = {}
 const _parsingEarthwork  = {}
 
@@ -631,6 +661,7 @@ const _handleEarthworkParse = async (roadType, file) => {
     formData.append('file', file)
     const res = await api.checkStoneXls(formData)
     roadFileDtos[roadType].parsedEarthwork = res?.data || []
+
     // 土石方上传后：1) 跨类型路名不能重复  2) 已上传的其他文件路名须在土石方范围内
     checkCrossTypeEarthwork()
     const dto = roadFileDtos[roadType]
@@ -649,19 +680,29 @@ const _handleEarthworkParse = async (roadType, file) => {
       _checkWithinEarthwork(roadType, '路面纵断高程海拔', names)
     }
     if (dto.parsedRetainingWall?.roadNos?.length)
-      _checkWithinEarthwork(roadType, '挡墙', dto.parsedRetainingWall.roadNos)
+      _checkWithinEarthwork(roadType, '挡墙数据', dto.parsedRetainingWall.roadNos)
     if (dto.parsedDitch?.roadNos?.length)
-      _checkWithinEarthwork(roadType, '边沟', dto.parsedDitch.roadNos)
+      _checkWithinEarthwork(roadType, '边沟数据', dto.parsedDitch.roadNos)
     if (dto.parsedCulvert?.roadNos?.length)
-      _checkWithinEarthwork(roadType, '涵洞', dto.parsedCulvert.roadNos)
+      _checkWithinEarthwork(roadType, '涵洞数据', dto.parsedCulvert.roadNos)
+
+    ElMessage.success(`【${roadType}】土石方量上传并解析成功`)
   } catch (err) {
-    ElMessage.error('解析土石方量文件失败，请检查文件格式')
-    roadFileDtos[roadType].parsedEarthwork = []
+    console.error(`【${roadType}】土石方解析失败：`, err)
+    const backendMsg =
+      err?.response?.data?.msg || (err?.__fromBackend ? err.message : '')
+    _resetRoadFile(
+      roadType,
+      '土石方量',
+      backendMsg ? `土石方量文件解析失败：${backendMsg}，请重新上传` : '土石方量文件解析失败，请检查文件格式后重新上传'
+    )
+    delete _lastEarthworkFile[roadType]
   } finally {
     _parsingEarthwork[roadType] = false
   }
 }
 
+// ─── 道路中心线解析（本地）────────────────────────────────────
 const _parseCenterLine = async (roadType, file) => {
   const ext = file.name.split('.').pop().toLowerCase()
   try {
@@ -677,84 +718,100 @@ const _parseCenterLine = async (roadType, file) => {
             .filter(Boolean)
         } catch { return [] }
       })()
-      // check 失败时已清空 model/dto/parsed，直接 return，不再写入 parsedCenterLine
+      // 校验失败时已清空并弹错，直接 return
       if (!_checkWithinEarthwork(roadType, '道路中心线', names)) return
     }
-    // 只有校验通过（或无需校验）才持久化解析结果
     roadFileDtos[roadType].parsedCenterLine = featuresJson
     syncRoadCenterLinesToMap(null, true)
+    ElMessage.success(`【${roadType}】道路中心线上传并解析成功`)
   } catch (err) {
-    ElMessage.warning(`道路中心线解析失败：${err.message}`)
-    roadFileDtos[roadType].parsedCenterLine = null
+    console.error(`【${roadType}】道路中心线解析失败：`, err)
+    _resetRoadFile(roadType, '道路中心线', `道路中心线解析失败：${err.message || '请重新上传'}`)
+    syncRoadCenterLinesToMap()
   }
 }
 
-
-
-// ─── 纵断高程解析（接口）──────────────────────────────────────
-
+// ─── 纵断高程解析（后端接口）──────────────────────────────────
 const _parseElevation = async (roadType, file) => {
   try {
-    const res = await api.elevationFile(file)
-    const code = res?.code
-    if (code != null && code !== 200 && code !== 0) {
-      throw new Error(res?.msg || '纵断高程文件解析失败')
+    const res  = await api.elevationFile(file)
+    const code = Number(res?.code)
+    if (Number.isFinite(code) && code !== 200 && code !== 0) {
+      const e = new Error(res?.msg || '纵断高程文件解析失败')
+      e.__fromBackend = true
+      throw e
     }
 
-    // ⚠️ 唯一的开关：中央子午线。你的项目大概率是 105，若偏差约 3° 就改 102
     const elevationList = resolveElevationResponse(res, {
-  epsg: 4543,
-  keepOriginal: true,
-  // lngField: 'xcoordinate', // 默认值，可省略
-  // latField: 'ycoordinate', // 默认值，可省略
-  // keepOriginal: true,      // 想追溯原始平面坐标就打开
-})
-    console.log(elevationList,"ddddd")
+      epsg: 4543,
+      keepOriginal: true,
+    })
     if (!Array.isArray(elevationList) || elevationList.length === 0) {
-      throw new Error(res?.msg || '纵断高程文件解析结果为空，请检查文件内容')
+      throw new Error(res?.msg || '解析结果为空，请检查文件内容')
     }
 
-    // 后续逻辑不变：roadName 校验、落库
     const names = [...new Set(
       elevationList.map(i => String(i.roadName ?? '').trim()).filter(Boolean)
     )]
     if (!_checkWithinEarthwork(roadType, '路面纵断高程海拔', names)) return
 
     roadFileDtos[roadType].parsedElevation = elevationList
+    mismatchErrors[`${roadType}__elevation`] = ''
     isDirty.value = true
+
+    ElMessage.success(`【${roadType}】纵断高程上传并解析成功`)
   } catch (err) {
-    // ... 原有错误处理
+    const backendMsg =
+      err?.response?.data?.msg || (err?.__fromBackend ? err.message : '')
+    console.error(`【${roadType}】纵断高程解析失败：`, err)
+    _resetRoadFile(
+      roadType,
+      '路面纵断高程海拔',
+      backendMsg ? `纵断高程文件解析失败：${backendMsg}，请重新上传` : '纵断高程文件解析失败，请重新上传'
+    )
   }
 }
 
-// ─── roadHandlers ───────────────────────────────────────────────
+// ─── roadHandlers：全部 async，await 解析后再结束 pending ─────
 const roadHandlers = Object.fromEntries(
   mainRoadTypes.map((type) => [
     type,
     {
-      centerLineSuccess: (dto, file) => {
+      centerLineSuccess: async (dto, file) => {
         roadFileDtos[type].centerLineDto = dto
-        if (file) _parseCenterLine(type, file)
+        if (!file) return
+        beginTask()
+        try { await _parseCenterLine(type, file) } finally { endTask() }
       },
-      elevationSuccess: (dto, file) => {
+      elevationSuccess: async (dto, file) => {
         roadFileDtos[type].elevationDto = dto
-        if (file) _parseElevation(type, file)
+        if (!file) return
+        beginTask()
+        try { await _parseElevation(type, file) } finally { endTask() }
       },
-      retainingWallSuccess: (dto, file) => {
+      retainingWallSuccess: async (dto, file) => {
         roadFileDtos[type].retainingWallDto = dto
-        if (file) _parseRetainingWall(type, file)
+        if (!file) return
+        beginTask()
+        try { await _parseRetainingWall(type, file) } finally { endTask() }
       },
-      ditchSuccess: (dto, file) => {
+      ditchSuccess: async (dto, file) => {
         roadFileDtos[type].ditchDto = dto
-        if (file) _parseDitch(type, file)
+        if (!file) return
+        beginTask()
+        try { await _parseDitch(type, file) } finally { endTask() }
       },
-      culvertSuccess: (dto, file) => {
+      culvertSuccess: async (dto, file) => {
         roadFileDtos[type].culvertDto = dto
-        if (file) _parseCulvert(type, file)
+        if (!file) return
+        beginTask()
+        try { await _parseCulvert(type, file) } finally { endTask() }
       },
-      earthworkSuccess: (dto, file) => {
+      earthworkSuccess: async (dto, file) => {
         roadFileDtos[type].earthworkDto = dto
-        _handleEarthworkParse(type, file)
+        if (!file) return
+        beginTask()
+        try { await _handleEarthworkParse(type, file) } finally { endTask() }
       },
       centerLineRemove: () => {
         roadFileDtos[type].centerLineDto    = null
@@ -785,6 +842,7 @@ const roadHandlers = Object.fromEntries(
       earthworkRemove: () => {
         roadFileDtos[type].earthworkDto    = null
         roadFileDtos[type].parsedEarthwork = null
+        mismatchErrors[`${type}__earthwork`] = ''
         delete _lastEarthworkFile[type]
       },
     },
@@ -795,7 +853,7 @@ const handleUploadError = (err) => {
   ElMessage.error(`上传失败：${err?.message || '请稍后重试'}`)
 }
 
-// ─── 工序 ───────────────────────────────────────────────────────
+// ─── 工序 ───────────────────────────────────────────────────
 const isProcessSelected = (type, key) =>
   mainRoadForms[type].processes.some((p) => p.key === key)
 
@@ -812,17 +870,17 @@ const removeProcess = (type, index) => {
   mainRoadForms[type].processes.splice(index, 1)
 }
 
-// ─── 模板下载 ───────────────────────────────────────────────────
+// ─── 模板下载 ───────────────────────────────────────────────
 const handleDownloadTemplate = (type) => {
   ElMessage.info(`下载 ${type} 数据模板`)
 }
 
-// ─── 脏标记 ─────────────────────────────────────────────────────
+// ─── 脏标记 ─────────────────────────────────────────────────
 watch([keyDataForm, mainRoadForms, constructionFiles], () => {
   isDirty.value = true
 }, { deep: true })
 
-// ─── DTO 构建工具 ────────────────────────────────────────────────
+// ─── DTO 构建工具 ────────────────────────────────────────────
 const toCommonFileDTO = (dto, bizType) => ({
   fileBusinessType: bizType,
   fileName:   dto.fileName || dto.name || '',
@@ -830,53 +888,47 @@ const toCommonFileDTO = (dto, bizType) => ({
   fileSuffix: dto.fileSuffix || '',
 })
 
-// ─── 土石方路名提取 ─────────────────────────────────────────────
+// ─── 土石方路名提取 ─────────────────────────────────────────
 const _getEarthworkNames = (type) => {
   const ew = roadFileDtos[type].parsedEarthwork
   if (!Array.isArray(ew) || ew.length === 0) return []
   return [...new Set(ew.map(i => String(i.name ?? '').trim()).filter(Boolean))]
 }
 
-// ─── 校验：文件路名须在当前类型土石方路名范围内 ──────────────────
-// 规则：上传文件中存在但不在土石方内的路名 → 不符合规范（需移除）
-//       土石方内有但上传文件中没有的路名   → 合法，不报错
-// 土石方未上传时跳过，等上传后再统一校验
+// ─── 校验：文件路名须在当前类型土石方路名范围内 ──────────────
 const _checkWithinEarthwork = (type, fileLabel, names) => {
   const ewNames = _getEarthworkNames(type)
-  // 土石方未上传，暂不校验
   if (ewNames.length === 0) return true
 
-  // 只检查"文件中有但土石方里没有"的路名
   const invalid = [...new Set(names)].filter(n => !ewNames.includes(n))
 
   const fieldInfo = FILE_LABEL_TO_FIELD[fileLabel]
   const errKey    = fieldInfo ? `${type}__${fieldInfo.fieldKey}` : null
 
   if (invalid.length > 0) {
-    ElMessage.error(
-      `【${type}】${fileLabel} 中存在不符合规范的路段名：${invalid.join('、')}，路段名须在土石方文件范围内`
-    )
-    // 自动移除不合规文件（清除 model / dto / parsed）
+    ElMessage.error({
+      message: `【${type}】${fileLabel} 中存在不符合规范的路段名：${invalid.join('、')}，路段名须在土石方文件范围内`,
+      duration: 5000,
+      showClose: true,
+    })
     if (fieldInfo) {
       mainRoadForms[type][fieldInfo.modelKey] = null
       roadFileDtos[type][fieldInfo.dtoKey]    = null
       roadFileDtos[type][fieldInfo.parsedKey] = null
     }
-    // 显示行内错误提示
     if (errKey) {
       mismatchErrors[errKey] = '该文件道路路段和土石方道路路段不符合，请重新上传'
     }
     return false
   }
 
-  // 校验通过：清除该字段的行内错误
   if (errKey) {
     mismatchErrors[errKey] = ''
   }
   return true
 }
 
-// ─── 校验：不同路段类型的土石方路名不能重复 ─────────────────────
+// ─── 校验：不同路段类型的土石方路名不能重复 ─────────────────
 const checkCrossTypeEarthwork = () => {
   const nameToTypes = {}
   for (const type of mainRoadTypes) {
@@ -895,15 +947,13 @@ const checkCrossTypeEarthwork = () => {
   return true
 }
 
-// ─── 保存 ───────────────────────────────────────────────────────
+// ─── 保存 ───────────────────────────────────────────────────
 const save = async () => {
-  // 1. 道路类型必选
   if (keyDataForm.roadTypeChecked.length === 0) {
     ElMessage.error('请至少选择一种道路类型')
     return false
   }
 
-  // 2. 校验各主路段必填字段
   for (const type of mainRoadTypes) {
     if (!keyDataForm.roadTypeChecked.includes(type)) continue
     const form = mainRoadForms[type]
@@ -914,17 +964,15 @@ const save = async () => {
     if (Number(form.baseWidth) < 1 || Number(form.baseWidth) > 10) { ElMessage.error(`【${type}】路基宽度须在 1-10m 之间`); return false }
     if (!form.maintenanceWidth)      { ElMessage.error(`请填写【${type}】的检修道路宽度`); return false }
     const _mw = Number(form.maintenanceWidth)
-    if (_mw < 1 || _mw > 10)        { ElMessage.error(`【${type}】检修道路宽度须在 1-10m 之间`); return false }
+    if (_mw < 1 || _mw > 10)         { ElMessage.error(`【${type}】检修道路宽度须在 1-10m 之间`); return false }
     if (_mw > Number(form.roadWidth)){ ElMessage.error(`【${type}】检修道路宽度不能大于路面宽度`); return false }
     if (!dto.centerLineDto)          { ElMessage.error(`请上传【${type}】的道路中心线`);   return false }
     if (!dto.earthworkDto)           { ElMessage.error(`请上传【${type}】的土石方量文件`); return false }
     if (form.processes.length === 0) { ElMessage.error(`请选择【${type}】的施工工序`);     return false }
   }
 
-  // 3. 土石方路名跨类型唯一性校验（保存前兜底）
   if (!checkCrossTypeEarthwork()) return false
 
-  // ─── 组装接口 DTO ────────────────────────────────────────────
   const constructionFilesPayload = constructionFiles.value
     .filter(Boolean)
     .map((f) => toCommonFileDTO(f, '施工图纸'))
@@ -994,7 +1042,7 @@ const reset = () => {
   isDirty.value = false
 }
 
-// ─── 加载工序枚举（designType=1 道路）────────────────────────────
+// ─── 加载工序枚举（designType=1 道路）────────────────────────
 const loadProcessCodes = async () => {
   try {
     const res = await api.queryProcessCodeByDesignType(1)
