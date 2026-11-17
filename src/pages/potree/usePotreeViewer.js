@@ -7,6 +7,7 @@ import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
 import { enablePotreeNavigationCube } from '@/utils/potreeNavigationCube.js'
 import {
   fitPointCloudNorth45,
+  fitPointCloudTightCenter,
   stopStandardViewFlight,
 } from '@/utils/potreeViewFitUtils.js'
 import { EMPTY_CLOUD_HINT } from './processData.js'
@@ -215,7 +216,8 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   }
 
   /**
-   * 拟合新点云视角：有记忆则恢复，道路用北偏 45°，其余 fitToScreen。
+   * 拟合新点云视角：有记忆则恢复。道路朝西俯视并略拉近，
+   * 其余模块把注视点放在点云真实范围中心。
    *
    * @returns {void}
    */
@@ -224,13 +226,11 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       restoreCameraState()
       return
     }
-    if (getPageType() === 'road') {
-      requestAnimationFrame(() => {
-        if (viewer) fitPointCloudNorth45(viewer)
-      })
-      return
-    }
-    viewer.fitToScreen()
+    requestAnimationFrame(() => {
+      if (!viewer) return
+      if (getPageType() === 'road') fitPointCloudNorth45(viewer)
+      else fitPointCloudTightCenter(viewer)
+    })
   }
 
   /**
