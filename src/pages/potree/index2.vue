@@ -21,6 +21,8 @@
       :split-compare-active="filterBar.splitCompareActive"
       :split-compare-disabled="filterBar.splitCompareDisabled"
       :module-name="moduleName"
+      :point-pixel-size="pointPixelSize"
+      @update:point-pixel-size="setPointPixelSize"
       @back="backToProject"
       @exit-fullscreen="exitCloudFullscreen"
       @update:entity-value="onEntityChange"
@@ -244,7 +246,13 @@ const {
   splitCompareNames,
 } = processApi
 
-const { cloudLoading, cloudEmptyHint, beforeCloudLoading } = viewerApi
+const {
+  cloudLoading,
+  cloudEmptyHint,
+  beforeCloudLoading,
+  pointPixelSize,
+  setPointPixelSize,
+} = viewerApi
 const { measurePopup, close: closeMeasurePopup } = popupApi
 const { indicatorLegend, earthworkZone } = layersApi
 

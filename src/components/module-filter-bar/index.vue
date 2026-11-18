@@ -66,6 +66,24 @@
       :split-disabled="splitCompareDisabled"
       @change="$emit('processViewChange', $event)"
     />
+    <div class="mf-pixel" role="group" aria-label="点云像素大小">
+      <span class="mf-pixel__label">像素</span>
+      <button
+        type="button"
+        class="mf-pixel__btn"
+        title="减小点云像素"
+        :disabled="pointPixelSize <= POINT_PIXEL_MIN"
+        @click="stepPointPixelSize(-1)"
+      >−</button>
+      <span class="mf-pixel__value">{{ pointPixelSize }}</span>
+      <button
+        type="button"
+        class="mf-pixel__btn"
+        title="增大点云像素"
+        :disabled="pointPixelSize >= POINT_PIXEL_MAX"
+        @click="stepPointPixelSize(1)"
+      >+</button>
+    </div>
     </div>
     <div v-if="sheetOpen" class="mf-sheet-mask" @click="closeSheet"></div>
 
@@ -75,6 +93,10 @@
 <script setup>
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import ProcessViewTabs from '@/components/process-view-tabs/index.vue'
+import {
+  POINT_PIXEL_MAX,
+  POINT_PIXEL_MIN,
+} from '@/utils/pointPixelSize.js'
 import FilterSelect from './FilterSelect.vue'
 
 const props = defineProps({
@@ -95,6 +117,7 @@ const props = defineProps({
   splitCompareActive: { type: Boolean, default: false },
   splitCompareDisabled: { type: Boolean, default: true },
   moduleName: { type: String, default: '' },
+  pointPixelSize: { type: Number, default: POINT_PIXEL_MIN },
 })
 
 const emit = defineEmits([
@@ -103,6 +126,7 @@ const emit = defineEmits([
   'update:processValue',
   'update:indicatorValue',
   'processViewChange',
+  'update:pointPixelSize',
   'exit-fullscreen',
 ])
 
@@ -143,6 +167,18 @@ const onProcessSelect = (value) => {
 const onIndicatorSelect = (value) => {
   openMap.indicator = false
   emit('update:indicatorValue', value)
+}
+
+/**
+ * 按一步增减点云像素。到边界时不发出。
+ *
+ * @param {number} delta - 1 或 -1
+ * @returns {void}
+ */
+const stepPointPixelSize = (delta) => {
+  const next = props.pointPixelSize + delta
+  if (next < POINT_PIXEL_MIN || next > POINT_PIXEL_MAX) return
+  emit('update:pointPixelSize', next)
 }
 
 const onDocMouseDown = (event) => {
@@ -217,6 +253,56 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   transform: translateY(1px);
 }
 .mf-back__text { display: flex; align-items: center; height: 14px; line-height: 14px; }
+
+.mf-pixel {
+  display: flex;
+  align-items: center;
+  height: var(--mf-control-height);
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.mf-pixel__label {
+  margin-right: 2px;
+  color: var(--mf-text);
+  font-size: 14px;
+  line-height: 14px;
+}
+.mf-pixel__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--mf-text);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.mf-pixel__btn:hover:not(:disabled) {
+  background: #E6F4FF;
+  color: var(--mf-text-link);
+}
+.mf-pixel__btn:disabled {
+  color: #BBB;
+  cursor: not-allowed;
+}
+.mf-pixel__value {
+  min-width: 18px;
+  color: var(--mf-text);
+  font-size: 14px;
+  line-height: 14px;
+  text-align: center;
+}
 
 .mf-controls {
   display: contents;
