@@ -6,6 +6,88 @@ import { filterQualificationRows } from './potreeIndicatorCardConfig.js'
 
 const PASS_STATUS = new Set(['合格', '通过', '符合'])
 const FAIL_STATUS = new Set(['不合格', '不通过', '不符合'])
+const UPPER_REBAR_GROUPS = ['rebar.top.radial', 'rebar.top.circular']
+const LOWER_REBAR_GROUPS = ['rebar.bottom.radial', 'rebar.bottom.circular']
+
+/**
+ * 钢筋分组键。优先用 indicatorKey，否则用 layer 与 rebarType 拼出来。
+ *
+ * @param {object|null|undefined} source - subIndicator、scope 或几何 properties
+ * @returns {string} 如 rebar.top.radial；无法识别时为空串
+ */
+export function rebarGroupKey(source) {
+  if (typeof source?.indicatorKey === 'string' && source.indicatorKey) {
+    return source.indicatorKey
+  }
+  const layer = source?.scope?.layer ?? source?.layer
+  const rebarType = source?.scope?.rebarType ?? source?.rebarType
+  if (!layer || !rebarType) return ''
+  return `rebar.${layer}.${rebarType}`
+}
+
+/**
+ * 这根钢筋或这个分组是否应该画出来。没有分组键的线保持显示。
+ *
+ * @param {object|null|undefined} source - 几何 properties 或 subIndicator
+ * @param {Iterable<string>|null|undefined} hiddenKeys - 隐藏的分组键
+ * @returns {boolean} 显示时为 true
+ */
+export function isRebarGroupShown(source, hiddenKeys) {
+  const key = rebarGroupKey(source)
+  if (!key) return true
+  return !new Set(hiddenKeys ?? []).has(key)
+}
+
+/**
+ * 按点云勾选得到应隐藏的钢筋组。施工前对下层，施工后对上层。
+ *
+ * @param {{before?: boolean, after?: boolean, split?: boolean}|null|undefined} view
+ * 当前点云勾选；分屏时两组都显示
+ * @returns {string[]} 要隐藏的分组键
+ */
+export function defaultHiddenRebarGroups(view) {
+  if (view?.split) return []
+  const hidden = []
+  if (!view?.before) hidden.push(...LOWER_REBAR_GROUPS)
+  if (!view?.after) hidden.push(...UPPER_REBAR_GROUPS)
+  return hidden
+}
+
+/**
+ * 施工前或施工后开关后的隐藏分组。只改这一侧，另一侧保持原样。
+ *
+ * @param {Iterable<string>|null|undefined} hidden - 当前隐藏的分组键
+ * @param {'before'|'after'} which - 被切换的点云
+ * @param {boolean} active - 切换后是否打开
+ * @returns {string[]} 新的隐藏分组键
+ */
+export function hiddenRebarGroupsAfterCloudToggle(hidden, which, active) {
+  const keys = which === 'before' ? LOWER_REBAR_GROUPS : UPPER_REBAR_GROUPS
+  const next = [...(hidden ?? [])].filter((key) => !keys.includes(key))
+  if (!active) next.push(...keys)
+  return next
+}
+
+/**
+ * 换点云前记下仍应保留的钢筋质量卡。后续清理会先把弹框关掉。
+ *
+ * @param {object|null|undefined} popup - 当前测量弹框
+ * @returns {object|null} 要写回的弹框；不是打开的钢筋质量卡时为 null
+ */
+export function rebarCardKeptAcrossReload(popup) {
+  if (popup?.visible !== true) return null
+  if (popup.indicator !== 'rebar' || popup.placement !== 'center') return null
+  return {
+    visible: true,
+    x: popup.x ?? 0,
+    y: popup.y ?? 0,
+    indicator: 'rebar',
+    stats: popup.stats ?? null,
+    feature: popup.feature ?? null,
+    placement: 'center',
+    sampleName: popup.sampleName ?? '',
+  }
+}
 
 /**
  * 根数展示，空值显示为 -。
@@ -112,7 +194,7 @@ function buildRebarSpecRow(groupKey, item) {
  * @returns {object[]} 分组行加规格行
  */
 function buildRebarGroupRows(group, groupIndex) {
-  const groupKey = group?.indicatorKey ?? `group-${groupIndex}`
+  const groupKey = rebarGroupKey(group) || `group-${groupIndex}`
   const aligned = alignRebarSpecs(group?.scanSpecs, group?.designSpecs)
   const specRows = aligned.length
     ? aligned.map((item) => buildRebarSpecRow(groupKey, item))

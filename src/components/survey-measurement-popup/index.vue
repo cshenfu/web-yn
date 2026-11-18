@@ -139,7 +139,42 @@
               v-if="row.type === 'group'"
               class="smp__td smp__td--group"
               colspan="3"
-            >{{ row.label }}</td>
+            >
+              <span>{{ row.label }}</span>
+              <button
+                v-if="isRebarGroupRow(row)"
+                type="button"
+                class="smp__group-eye"
+                :aria-pressed="isGroupEyeOn(row.key)"
+                :aria-label="rebarEyeLabel(row)"
+                @click.stop="$emit('toggle-rebar-group', row.key)"
+              >
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M1.2 8s2.2-3.4 6.8-3.4S14.8 8 14.8 8s-2.2 3.4-6.8 3.4S1.2 8 1.2 8z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="1.6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <path
+                    v-if="!isGroupEyeOn(row.key)"
+                    d="M3 3.2L13 12.8"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </td>
             <td
               v-if="row.type !== 'group'"
               class="smp__td smp__td--label"
@@ -223,9 +258,43 @@ const props = defineProps({
   placement: { type: String, default: 'anchor' },
   sampleName: { type: String, default: '' },
   processCode: { type: [Number, String], default: null },
+  hiddenRebarGroups: { type: Array, default: () => [] },
 })
 
-defineEmits(['close'])
+defineEmits(['close', 'toggle-rebar-group'])
+
+/**
+ * 钢筋质量卡里可以开关的分组行。
+ *
+ * @param {{type?: string, key?: string}} row - 白卡行
+ * @returns {boolean} 键为 rebar.* 时为 true
+ */
+function isRebarGroupRow(row) {
+  return props.indicator === 'rebar'
+    && row?.type === 'group'
+    && String(row.key ?? '').startsWith('rebar.')
+}
+
+/**
+ * 分组眼睛是否为显示状态。
+ *
+ * @param {string} key - 分组键
+ * @returns {boolean} 不在隐藏列表中时为 true
+ */
+function isGroupEyeOn(key) {
+  return !props.hiddenRebarGroups.includes(key)
+}
+
+/**
+ * 分组眼睛的无障碍名称。
+ *
+ * @param {{label?: string, key?: string}} row - 分组行
+ * @returns {string} 显示或隐藏加分组名
+ */
+function rebarEyeLabel(row) {
+  const verb = isGroupEyeOn(row.key) ? '隐藏' : '显示'
+  return `${verb}${row.label || '钢筋'}`
+}
 
 /**
  * 采样点类指标的单位兜底。
@@ -804,10 +873,32 @@ function summaryDesignClass(row) {
   overflow-y: auto;
 }
 .smp__td--group {
+  position: relative;
+  padding-right: 32px;
   background: rgba(9, 86, 248, 0.04);
   color: var(--smp-title);
   font-weight: 500;
 }
+.smp__group-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--smp-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.smp__group-eye[aria-pressed='true'] { color: var(--smp-brand); }
+.smp__group-eye:hover { color: var(--smp-text); }
+.smp__group-eye svg { display: block; }
 .smp__table {
   width: 100%;
   border-collapse: collapse;

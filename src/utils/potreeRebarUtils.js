@@ -216,6 +216,7 @@ export const hitTestRebarLines = (
 
   for (const handle of handles ?? []) {
     for (const record of handle.records ?? []) {
+      if (record.line?.visible === false) continue
       for (let i = 1; i < record.points.length; i += 1) {
         projected.copy(record.points[i - 1]).project(camera)
         const ax = (projected.x + 1) * 0.5 * rect.width

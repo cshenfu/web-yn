@@ -177,33 +177,6 @@ export function getSplitCompareNames(files) {
 }
 
 /**
- * 当前视图要画的钢筋层。施工前对应 bottom，施工后对应 top。
- * 分屏时主屏是施工后，副屏是施工前。
- *
- * @param {{before?: boolean, after?: boolean, split?: boolean}} view - 点云视图
- * @returns {{main: string[], beforePane: string[]}} 主屏、施工前副屏的 layer
- */
-export function rebarLayersForView(view) {
-  if (view?.split) return { main: ['top'], beforePane: ['bottom'] }
-  const main = []
-  if (view?.after) main.push('top')
-  if (view?.before) main.push('bottom')
-  return { main, beforePane: [] }
-}
-
-/**
- * 留下 properties.layer 落在指定层里的钢筋线。
- *
- * @param {Array<{properties?: {layer?: string}}>} geometry - rebar.geometry
- * @param {string[]} layers - 要保留的 layer
- * @returns {Array} 过滤后的 geometry
- */
-export function filterRebarGeometry(geometry, layers) {
-  const allow = new Set(layers ?? [])
-  return (geometry ?? []).filter((item) => allow.has(item?.properties?.layer))
-}
-
-/**
  * 把 callBackDTOList 拍平并按 code 聚合。
  *
  * 关键：potree 不再丢弃。

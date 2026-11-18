@@ -315,6 +315,12 @@ export function useModuleProcess(options) {
       if (afterCloudDisabled.value) return
       afterCloudActive.value = !afterCloudActive.value
     }
+    if (selectedIndicator.value === 'rebar') {
+      const active = which === 'before'
+        ? beforeCloudActive.value
+        : afterCloudActive.value
+      layersApi.applyCloudRebarToggle?.(which, active)
+    }
     if (splitCompareActive.value) forceExitSplitCompare()
     applyCloudOverlay()
   }

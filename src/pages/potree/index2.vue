@@ -56,7 +56,9 @@
       :placement="measurePopup.placement"
       :sample-name="measurePopup.sampleName"
       :process-code="selectedProcess"
+      :hidden-rebar-groups="hiddenRebarGroups"
       @close="closeMeasurePopup"
+      @toggle-rebar-group="toggleRebarGroup"
     />
 
     <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
@@ -191,7 +193,7 @@ const layersRef = { api: null }
 
 const viewerApi = usePotreeViewer({
   getPageType: () => currentPageType.value,
-  getClearLayers: () => layersRef.api?.clearAllLayers,
+  getClearLayers: () => layersRef.api?.clearOverlaysForCloudReload,
 })
 
 const popupApi = createMeasurePopupTracker(() => viewerApi.getViewer())
@@ -254,7 +256,12 @@ const {
   setPointPixelSize,
 } = viewerApi
 const { measurePopup, close: closeMeasurePopup } = popupApi
-const { indicatorLegend, earthworkZone } = layersApi
+const {
+  indicatorLegend,
+  earthworkZone,
+  hiddenRebarGroups,
+  toggleRebarGroup,
+} = layersApi
 
 const backToProject = () => {
   const { projectId, projectName, from } = route.query

@@ -42,11 +42,15 @@ import {
   disposeRebarLines,
 } from '@/utils/potreeRebarUtils.js'
 import {
+  defaultHiddenRebarGroups,
+  hiddenRebarGroupsAfterCloudToggle,
+  isRebarGroupShown,
+  rebarCardKeptAcrossReload,
+} from '@/utils/rebarCardSummary.js'
+import {
   WALL_LAYER_INDICATORS,
   buildEarthworkData,
   buildDimensionCardStats,
-  filterRebarGeometry,
-  rebarLayersForView,
 } from './processData.js'
 import {
   bindOverlayClick,
@@ -91,7 +95,7 @@ function sortWallOverlayFeatures(features) {
  * @param {() => object|null} options.getFoundationData - 风机基础条目
  * @param {() => string} options.getEntityDisplayName - 当前实体展示名
  * @param {() => string|null} [options.getSelectedIndicator] - 当前指标
- * @param {() => object} [options.getCloudView] - {before, after, split} 点云视图
+ * @param {() => object} [options.getCloudView] - {before, after, split} 点云勾选
  * @param {() => object|null} [options.getBeforeViewer] - 分屏施工前 Viewer
  * @returns {object} 图层 API
  */
@@ -110,6 +114,7 @@ export function useIndicatorLayers(options) {
   } = options
 
   const indicatorLegend = ref(null)
+  const hiddenRebarGroups = ref([])
 
   let widthMeasures = []
   let widthClickBinding = null
@@ -753,8 +758,75 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 按当前施工前 / 施工后重画钢筋线。
-   * 施工前画 layer=bottom，施工后画 layer=top。点云由勾选加载，这里不切云。
+   * 按隐藏分组设置已画钢筋线的 visible。
+   *
+   * @returns {void}
+   */
+  const applyRebarGroupVisibility = () => {
+    const hidden = hiddenRebarGroups.value
+    const handles = [...foundationRebarObjects, ...beforeRebarObjects]
+    for (const handle of handles) {
+      for (const record of handle?.records ?? []) {
+        if (!record?.line) continue
+        record.line.visible = isRebarGroupShown(record.properties, hidden)
+      }
+    }
+  }
+
+  /**
+   * 清掉场景里的指标线。钢筋质量卡先记下，清理函数关弹框后再写回。
+   *
+   * @returns {void}
+   */
+  const clearOverlaysForCloudReload = () => {
+    const kept = rebarCardKeptAcrossReload(popupApi.measurePopup?.value)
+    clearWidthLines()
+    clearCenterLines()
+    clearThicknessSpheres()
+    clearPathOffsetMeshes()
+    clearEarthworkMeshes()
+    clearLongitudinalElevation()
+    clearFoundationDimensionMeshes()
+    clearFoundationRebarLines()
+    clearBeforeRebarLines()
+    if (kept) popupApi.measurePopup.value = kept
+    closeEarthworkZone()
+    indicatorLegend.value = null
+  }
+
+  /**
+   * 施工前开关下层筋，施工后开关上层筋。
+   *
+   * @param {'before'|'after'} which - 被切换的点云
+   * @param {boolean} active - 切换后是否打开
+   * @returns {void}
+   */
+  const applyCloudRebarToggle = (which, active) => {
+    hiddenRebarGroups.value = hiddenRebarGroupsAfterCloudToggle(
+      hiddenRebarGroups.value,
+      which,
+      active,
+    )
+    applyRebarGroupVisibility()
+  }
+
+  /**
+   * 切换一组钢筋线的显隐。不改质量卡上的根数和偏差。
+   *
+   * @param {string} key - 分组键，如 rebar.top.radial
+   * @returns {void}
+   */
+  const toggleRebarGroup = (key) => {
+    if (!key) return
+    const current = hiddenRebarGroups.value
+    hiddenRebarGroups.value = current.includes(key)
+      ? current.filter((item) => item !== key)
+      : [...current, key]
+    applyRebarGroupVisibility()
+  }
+
+  /**
+   * 按当前显隐重画钢筋线。施工前 / 施工后只换点云，不按 layer 拆线。
    *
    * @returns {void}
    */
@@ -764,15 +836,9 @@ export function useIndicatorLayers(options) {
     if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
     const geometry = getFoundationData()?.rebar?.geometry
     if (!geometry?.length) return
-    const layers = rebarLayersForView(getCloudView?.() ?? {})
-    foundationRebarObjects = drawRebarLines(
-      getViewer(),
-      filterRebarGeometry(geometry, layers.main),
-    )
-    beforeRebarObjects = drawRebarLines(
-      getBeforeViewer?.(),
-      filterRebarGeometry(geometry, layers.beforePane),
-    )
+    foundationRebarObjects = drawRebarLines(getViewer(), geometry)
+    beforeRebarObjects = drawRebarLines(getBeforeViewer?.(), geometry)
+    applyRebarGroupVisibility()
   }
 
   /**
@@ -790,6 +856,7 @@ export function useIndicatorLayers(options) {
     clearFoundationDimensionMeshes()
     clearFoundationRebarLines()
     clearBeforeRebarLines()
+    hiddenRebarGroups.value = []
     popupApi.close()
     closeEarthworkZone()
     indicatorLegend.value = null
@@ -829,6 +896,7 @@ export function useIndicatorLayers(options) {
       showSummaryCard('dimension')
     }
     else if (val === 'rebar') {
+      hiddenRebarGroups.value = defaultHiddenRebarGroups(getCloudView?.() ?? {})
       syncRebarLines()
       showSummaryCard('rebar')
     }
@@ -847,5 +915,9 @@ export function useIndicatorLayers(options) {
     clearAllLayers,
     applyIndicatorLayers,
     syncRebarLines,
+    hiddenRebarGroups,
+    toggleRebarGroup,
+    applyCloudRebarToggle,
+    clearOverlaysForCloudReload,
   }
 }
