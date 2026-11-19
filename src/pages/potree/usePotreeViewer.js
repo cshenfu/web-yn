@@ -133,6 +133,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   let beforeViewer = null
   let beforeLoadSeq = 0
   let cameraSync = null
+  const driveMainCamera = () => cameraSync?.driveMain()
 
   /**
    * 取当前 Viewer。
@@ -488,7 +489,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     viewer.scene.scene.background = null
     applyLeftPanRightRotate(viewer)
     enablePotreeNavigationCube(viewer, {
-      onStandardView: () => cameraSync?.driveMain?.(),
+      onStandardView: driveMainCamera,
     })
     bindVisibilityHandler()
     window.__potreeViewer = viewer
@@ -661,6 +662,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     loadPointCloud,
     loadPointCloudGroup,
     getBeforeViewer,
+    driveMainCamera,
     unloadPointCloud,
     enterSplitCompare,
     exitSplitCompare,

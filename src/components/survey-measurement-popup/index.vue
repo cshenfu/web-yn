@@ -179,7 +179,17 @@
               v-if="row.type !== 'group'"
               class="smp__td smp__td--label"
               :class="summaryLabelClass(row)"
-            >{{ row.label }}</td>
+            >
+              <button
+                v-if="row.rebarSpec"
+                type="button"
+                class="smp__rebar-spec"
+                :aria-pressed="selectedRebarSpec?.groupKey === row.rebarSpec.groupKey
+                  && selectedRebarSpec?.diameterMm === row.rebarSpec.diameterMm"
+                @click.stop="$emit('locate-rebar-spec', row.rebarSpec)"
+              >{{ row.label }}</button>
+              <template v-else>{{ row.label }}</template>
+            </td>
             <td
               v-if="row.type !== 'group'"
               class="smp__td"
@@ -259,9 +269,10 @@ const props = defineProps({
   sampleName: { type: String, default: '' },
   processCode: { type: [Number, String], default: null },
   hiddenRebarGroups: { type: Array, default: () => [] },
+  selectedRebarSpec: { type: Object, default: null },
 })
 
-defineEmits(['close', 'toggle-rebar-group'])
+defineEmits(['close', 'toggle-rebar-group', 'locate-rebar-spec'])
 
 /**
  * 钢筋质量卡里可以开关的分组行。
@@ -899,6 +910,21 @@ function summaryDesignClass(row) {
 .smp__group-eye[aria-pressed='true'] { color: var(--smp-brand); }
 .smp__group-eye:hover { color: var(--smp-text); }
 .smp__group-eye svg { display: block; }
+.smp__rebar-spec {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.smp__rebar-spec[aria-pressed='true'] {
+  background: #ffe6ff;
+  font-weight: 600;
+}
 .smp__table {
   width: 100%;
   border-collapse: collapse;

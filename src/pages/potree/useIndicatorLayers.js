@@ -3,6 +3,7 @@
  */
 
 import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { buildIndicatorLegend } from '@/utils/indicatorLegendUtils.js'
 import {
   waitForPointCloudReady,
@@ -40,7 +41,9 @@ import {
 import {
   buildRebarLines,
   disposeRebarLines,
+  highlightRebarSpec,
 } from '@/utils/potreeRebarUtils.js'
+import { frameWorldBounds } from '@/utils/potreeViewFitUtils.js'
 import {
   defaultHiddenRebarGroups,
   hiddenRebarGroupsAfterCloudToggle,
@@ -97,6 +100,7 @@ function sortWallOverlayFeatures(features) {
  * @param {() => string|null} [options.getSelectedIndicator] - 当前指标
  * @param {() => object} [options.getCloudView] - {before, after, split} 点云勾选
  * @param {() => object|null} [options.getBeforeViewer] - 分屏施工前 Viewer
+ * @param {() => void} [options.driveMainCamera] - 将分屏相机联动交给主屏
  * @returns {object} 图层 API
  */
 export function useIndicatorLayers(options) {
@@ -111,10 +115,12 @@ export function useIndicatorLayers(options) {
     getSelectedIndicator,
     getCloudView,
     getBeforeViewer,
+    driveMainCamera,
   } = options
 
   const indicatorLegend = ref(null)
   const hiddenRebarGroups = ref([])
+  const selectedRebarSpec = ref(null)
 
   let widthMeasures = []
   let widthClickBinding = null
@@ -745,6 +751,7 @@ export function useIndicatorLayers(options) {
   const clearFoundationRebarLines = () => {
     disposeRebarLines(foundationRebarObjects, getViewer())
     foundationRebarObjects = []
+    selectedRebarSpec.value = null
   }
 
   /**
@@ -757,6 +764,13 @@ export function useIndicatorLayers(options) {
     beforeRebarObjects = []
   }
 
+  const clearRebarSelection = () => {
+    if (!selectedRebarSpec.value) return
+    selectedRebarSpec.value = null
+    highlightRebarSpec(foundationRebarObjects, null)
+    highlightRebarSpec(beforeRebarObjects, null)
+  }
+
   /**
    * 按隐藏分组设置已画钢筋线的 visible。
    *
@@ -764,6 +778,7 @@ export function useIndicatorLayers(options) {
    */
   const applyRebarGroupVisibility = () => {
     const hidden = hiddenRebarGroups.value
+    if (hidden.includes(selectedRebarSpec.value?.groupKey)) clearRebarSelection()
     const handles = [...foundationRebarObjects, ...beforeRebarObjects]
     for (const handle of handles) {
       for (const record of handle?.records ?? []) {
@@ -771,6 +786,25 @@ export function useIndicatorLayers(options) {
         record.line.visible = isRebarGroupShown(record.properties, hidden)
       }
     }
+  }
+
+  const locateRebarSpec = (spec) => {
+    const selected = selectedRebarSpec.value
+    if (selected?.groupKey === spec.groupKey && selected.diameterMm === spec.diameterMm) {
+      clearRebarSelection()
+      return
+    }
+    const bounds = highlightRebarSpec(foundationRebarObjects, spec)
+    if (bounds.isEmpty()) {
+      clearRebarSelection()
+      ElMessage.info('当前成果无可定位的钢筋')
+      return
+    }
+    highlightRebarSpec(beforeRebarObjects, spec)
+    selectedRebarSpec.value = spec
+    if (hiddenRebarGroups.value.includes(spec.groupKey)) toggleRebarGroup(spec.groupKey)
+    driveMainCamera?.()
+    frameWorldBounds(getViewer(), bounds)
   }
 
   /**
@@ -917,6 +951,9 @@ export function useIndicatorLayers(options) {
     syncRebarLines,
     hiddenRebarGroups,
     toggleRebarGroup,
+    selectedRebarSpec,
+    locateRebarSpec,
+    clearRebarSelection,
     applyCloudRebarToggle,
     clearOverlaysForCloudReload,
   }

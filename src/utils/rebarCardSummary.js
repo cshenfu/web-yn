@@ -182,6 +182,9 @@ function buildRebarSpecRow(groupKey, item) {
     label: `Φ${item.diameterMm}mm`,
     scan: formatRebarCount(item.scan?.count),
     design: formatRebarCount(item.design?.count),
+    rebarSpec: groupKey.startsWith('rebar.') && Number(item.scan?.count) > 0
+      ? { groupKey, diameterMm: item.diameterMm }
+      : null,
     ...rebarSpecTones(item.scan, item.design),
   }
 }

@@ -328,13 +328,29 @@ export function flyToProjectedCenter(
  * @returns {void}
  */
 function frameTightPointCloud(viewer, zoomScale) {
-  const view = viewer.scene?.view
-  if (!view) return
   const box = getPointCloudWorldBox(viewer)
   if (isInvalidBox(box)) {
+    stopStandardViewFlight(viewer)
+    stopOrbitInertia(viewer)
     viewer.fitToScreen?.()
     return
   }
+  frameWorldBounds(viewer, box, zoomScale)
+}
+
+/**
+ * 沿当前朝向取景，把给定的世界坐标范围纳入画面。
+ *
+ * @param {object} viewer - Potree Viewer 实例
+ * @param {{min: object, max: object}} box - 世界坐标包围盒
+ * @param {number} [zoomScale=1] - 取景距离缩放
+ * @returns {void}
+ */
+export function frameWorldBounds(viewer, box, zoomScale = 1) {
+  const view = viewer?.scene?.view
+  if (!view || isInvalidBox(box)) return
+  stopStandardViewFlight(viewer)
+  stopOrbitInertia(viewer)
   const center = boxCenter(box)
   const fov = viewer.scene.cameraP?.fov || DEFAULT_FOV
   const aspect = getCanvasAspect(viewer)
@@ -360,10 +376,8 @@ export function fitPointCloudNorth45(viewer) {
   const view = viewer?.scene?.view
   if (!view) return
 
-  stopStandardViewFlight(viewer)
   view.yaw = DEFAULT_YAW
   view.pitch = TILT_30_PITCH
-  stopOrbitInertia(viewer)
   frameTightPointCloud(viewer, ZOOM_IN_SCALE)
 }
 
@@ -377,8 +391,6 @@ export function fitPointCloudNorth45(viewer) {
 export function fitPointCloudTightCenter(viewer) {
   const view = viewer?.scene?.view
   if (!view) return
-  stopStandardViewFlight(viewer)
-  stopOrbitInertia(viewer)
   frameTightPointCloud(viewer, 1)
 }
 

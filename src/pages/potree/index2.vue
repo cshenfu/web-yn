@@ -57,8 +57,10 @@
       :sample-name="measurePopup.sampleName"
       :process-code="selectedProcess"
       :hidden-rebar-groups="hiddenRebarGroups"
+      :selected-rebar-spec="selectedRebarSpec"
       @close="closeMeasurePopup"
       @toggle-rebar-group="toggleRebarGroup"
+      @locate-rebar-spec="locateRebarSpec"
     />
 
     <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
@@ -209,6 +211,7 @@ const layersApi = useIndicatorLayers({
   getSelectedIndicator: () => dataGetters.getSelectedIndicator(),
   getCloudView: () => dataGetters.getCloudView(),
   getBeforeViewer: viewerApi.getBeforeViewer,
+  driveMainCamera: viewerApi.driveMainCamera,
 })
 layersRef.api = layersApi
 
@@ -255,13 +258,21 @@ const {
   pointPixelSize,
   setPointPixelSize,
 } = viewerApi
-const { measurePopup, close: closeMeasurePopup } = popupApi
+const { measurePopup } = popupApi
 const {
   indicatorLegend,
   earthworkZone,
   hiddenRebarGroups,
   toggleRebarGroup,
+  selectedRebarSpec,
+  locateRebarSpec,
+  clearRebarSelection,
 } = layersApi
+
+const closeMeasurePopup = () => {
+  clearRebarSelection()
+  popupApi.close()
+}
 
 const backToProject = () => {
   const { projectId, projectName, from } = route.query

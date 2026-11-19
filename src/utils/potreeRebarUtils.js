@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import { rebarGroupKey } from './rebarCardSummary.js'
 
 const REBAR_GREEN = 0x20e06a
+const REBAR_HIGHLIGHT_COLOR = 0xff00ff
 const HIT_THRESHOLD_PX = 10
 // 接近实测钢筋半径。再粗会把相邻筋之间的空隙填死。
 const REBAR_TUBE_RADIUS = 0.026
@@ -168,6 +170,36 @@ export const buildRebarLines = (geometry = [], viewer, options = {}) => {
   return [{ group, records, material }]
 }
 
+/**
+ * 设置规格高亮，返回命中圆管的世界坐标包围盒。传 null 时恢复原材质。
+ *
+ * @param {Array<object>} handles - buildRebarLines 的句柄
+ * @param {{groupKey: string, diameterMm: number}|null} spec - 扫描规格
+ * @returns {THREE.Box3} 命中范围，未命中时为空
+ */
+export function highlightRebarSpec(handles, spec) {
+  const bounds = new THREE.Box3()
+  for (const handle of handles) {
+    for (const { line, points, properties } of handle.records) {
+      const matches = spec && properties.diameterBinMm === spec.diameterMm
+        && rebarGroupKey(properties) === spec.groupKey
+        && properties.identityConfirmed !== false
+      if (matches) {
+        if (!handle.highlightMaterial) {
+          handle.highlightMaterial = handle.material.clone()
+          handle.highlightMaterial.color.setHex(REBAR_HIGHLIGHT_COLOR)
+        }
+        line.material = handle.highlightMaterial
+        for (const point of points) bounds.expandByPoint(point)
+      } else {
+        line.material = handle.material
+      }
+    }
+  }
+  if (!bounds.isEmpty()) bounds.expandByScalar(REBAR_TUBE_RADIUS)
+  return bounds
+}
+
 export const disposeRebarLines = (handles = [], viewer) => {
   for (const handle of handles) {
     if (handle?.group && viewer?.scene?.scene) {
@@ -177,6 +209,7 @@ export const disposeRebarLines = (handles = [], viewer) => {
       record.line?.geometry?.dispose?.()
     }
     handle?.material?.dispose?.()
+    handle?.highlightMaterial?.dispose?.()
   }
 }
 

@@ -140,13 +140,18 @@ test('group row key matches geometry layer and rebar type', () => {
     subIndicators: [{
       indicatorKey: 'rebar.top.radial',
       indicatorName: '上层径向筋',
-      scanSpecs: [{ diameterMm: 36, count: 1 }],
-      designSpecs: [{ diameterMm: 36, count: 1 }],
+      scanSpecs: [{ diameterMm: 36, count: 1 }, { diameterMm: 30, count: 0 }],
+      designSpecs: [{ diameterMm: 36, count: 1 }, { diameterMm: 32, count: 1 }],
     }],
   }, 'F04')
   const group = card.rows.find((row) => row.type === 'group')
   assert.equal(group.key, 'rebar.top.radial')
   assert.equal(group.label, '上层径向筋')
+  assert.deepEqual(card.rows.find((row) => row.label === 'Φ36mm').rebarSpec, {
+    groupKey: 'rebar.top.radial', diameterMm: 36,
+  })
+  assert.equal(card.rows.find((row) => row.label === 'Φ32mm').rebarSpec, null)
+  assert.equal(card.rows.find((row) => row.label === 'Φ30mm').rebarSpec, null)
 })
 
 test('before cloud defaults to bottom radial and circular rebar', () => {
