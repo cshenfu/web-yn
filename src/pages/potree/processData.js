@@ -86,7 +86,6 @@ export function listPotreeMetadataUrls(files) {
 
 /**
  * 取 potree.output_files 最后一个有效地址，供默认点云渲染。
- * 钢筋层切云仍按索引取 [0]/[1]，不走这里。
  *
  * @param {string[]|undefined|null} files - 原始目录数组
  * @returns {string|null} metadata.json 地址
@@ -107,15 +106,43 @@ export function canSplitCompare(files) {
 }
 
 /**
- * 分屏点云地址：施工前 [0]，施工后 [1]。
+ * 施工前 / 施工后在 output_files 中的下标。施工前 [0]，施工后 [1]。
+ *
+ * @returns {{before: number, after: number}} 下标
+ */
+export function cloudSlotIndex() {
+  return { before: 0, after: 1 }
+}
+
+/**
+ * 按勾选取出要加载的 metadata 地址。下标对应原始 output_files。
  *
  * @param {string[]|undefined|null} files - potree.output_files
- * @returns {{before: string, after: string}|null} 不足两条时为 null
+ * @param {{before?: boolean, after?: boolean}} selection - 勾选
+ * @returns {string[]} metadata 地址，缺下标的勾选会被丢掉
+ */
+export function selectCloudUrls(files, selection) {
+  const list = Array.isArray(files) ? files : []
+  const slot = cloudSlotIndex()
+  const picked = []
+  if (selection?.before) picked.push(list[slot.before])
+  if (selection?.after) picked.push(list[slot.after])
+  return listPotreeMetadataUrls(picked)
+}
+
+/**
+ * 分屏点云地址。施工前 [0]，施工后 [1]。
+ *
+ * @param {string[]|undefined|null} files - potree.output_files
+ * @returns {{before: string, after: string}|null} 缺任一条时为 null
  */
 export function getSplitCompareUrls(files) {
-  const urls = listPotreeMetadataUrls(files)
-  if (urls.length < 2) return null
-  return { before: urls[0], after: urls[1] }
+  const list = Array.isArray(files) ? files : []
+  const slot = cloudSlotIndex()
+  const before = listPotreeMetadataUrls([list[slot.before]])[0]
+  const after = listPotreeMetadataUrls([list[slot.after]])[0]
+  if (!before || !after) return null
+  return { before, after }
 }
 
 /**
@@ -135,16 +162,17 @@ export function getPotreeFileStem(file) {
 }
 
 /**
- * 分屏角标用的点云文件名：施工前 [0]，施工后 [1]。
+ * 分屏角标用的点云文件名，下标与 getSplitCompareUrls 一致。
  *
  * @param {string[]|undefined|null} files - potree.output_files
  * @returns {{before: string, after: string}} 最后一段目录名
  */
 export function getSplitCompareNames(files) {
   const list = Array.isArray(files) ? files : []
+  const slot = cloudSlotIndex()
   return {
-    before: getPotreeFileStem(list[0]),
-    after: getPotreeFileStem(list[1]),
+    before: getPotreeFileStem(list[slot.before]),
+    after: getPotreeFileStem(list[slot.after]),
   }
 }
 
@@ -152,7 +180,7 @@ export function getSplitCompareNames(files) {
  * 把 callBackDTOList 拍平并按 code 聚合。
  *
  * 关键：potree 不再丢弃。
- * grouped.potree.output_files 保留原始目录数组（供钢筋层按索引取）。
+ * grouped.potree.output_files 保留原始目录数组，施工前 / 施工后按索引取。
  *
  * @param {Array} groups - 二维/一维分组
  * @returns {object} 按 code 聚合的指标
@@ -194,7 +222,7 @@ function collectGroups(groups) {
 
 /**
  * 解析工序成果。
- * 默认点云取 potree.output_files 最后一条；钢筋层切云仍用完整列表。
+ * 默认点云取 potree.output_files 最后一条。
  *
  * @param {object|null|undefined} responseData - 接口或 mock 响应
  * @returns {{grouped: object, potreeUrl: string|null}}

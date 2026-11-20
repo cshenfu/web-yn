@@ -7,10 +7,16 @@ import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
 import { enablePotreeNavigationCube } from '@/utils/potreeNavigationCube.js'
 import {
   fitPointCloudNorth45,
+  fitPointCloudTightCenter,
   stopStandardViewFlight,
 } from '@/utils/potreeViewFitUtils.js'
 import { EMPTY_CLOUD_HINT } from './processData.js'
 import { releasePointCloud } from './potreeCloudDispose.js'
+import {
+  applyPointPixelSize,
+  clampPointPixelSize,
+  POINT_PIXEL_DEFAULT,
+} from '@/utils/pointPixelSize.js'
 import {
   attachBeforePointCloud,
   bindCameraSync,
@@ -110,6 +116,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   const cloudLoading = ref(false)
   const cloudEmptyHint = ref('')
   const beforeCloudLoading = ref(false)
+  const pointPixelSize = ref(POINT_PIXEL_DEFAULT)
 
   let viewer = null
   let currentPointCloud = null
@@ -126,6 +133,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   let beforeViewer = null
   let beforeLoadSeq = 0
   let cameraSync = null
+  const driveMainCamera = () => cameraSync?.driveMain()
 
   /**
    * 取当前 Viewer。
@@ -215,7 +223,8 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
   }
 
   /**
-   * 拟合新点云视角：有记忆则恢复，道路用北偏 45°，其余 fitToScreen。
+   * 拟合新点云视角：有记忆则恢复。道路朝西俯视并略拉近，
+   * 其余模块把注视点放在点云真实范围中心。
    *
    * @returns {void}
    */
@@ -224,13 +233,11 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       restoreCameraState()
       return
     }
-    if (getPageType() === 'road') {
-      requestAnimationFrame(() => {
-        if (viewer) fitPointCloudNorth45(viewer)
-      })
-      return
-    }
-    viewer.fitToScreen()
+    requestAnimationFrame(() => {
+      if (!viewer) return
+      if (getPageType() === 'road') fitPointCloudNorth45(viewer)
+      else fitPointCloudTightCenter(viewer)
+    })
   }
 
   /**
@@ -272,9 +279,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     }
     currentPointCloud = event.pointcloud
     viewer.scene.addPointCloud(currentPointCloud)
-    const mat = currentPointCloud.material
-    mat.size = 1
-    mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
+    applyPointPixelSize(currentPointCloud.material, pointPixelSize.value)
     applyLoadedCloudView()
     startLruCleanup()
     const worldBb = currentPointCloud.boundingBox
@@ -418,9 +423,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
           }
           const pc = event.pointcloud
           viewer.scene.addPointCloud(pc)
-          const mat = pc.material
-          mat.size = 1
-          mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
+          applyPointPixelSize(pc.material, pointPixelSize.value)
           loadedPCs.push(pc)
           pending -= 1
           if (pending > 0) return
@@ -486,7 +489,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     viewer.scene.scene.background = null
     applyLeftPanRightRotate(viewer)
     enablePotreeNavigationCube(viewer, {
-      onStandardView: () => cameraSync?.driveMain?.(),
+      onStandardView: driveMainCamera,
     })
     bindVisibilityHandler()
     window.__potreeViewer = viewer
@@ -536,7 +539,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
           resolve(false)
           return
         }
-        attachBeforePointCloud(beforeViewer, event)
+        attachBeforePointCloud(beforeViewer, event, pointPixelSize.value)
         copyPotreeView(viewer, beforeViewer)
         resolve(true)
       })
@@ -611,10 +614,43 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
    */
   const isSplitCompareActive = () => !!beforeViewer
 
+  /**
+   * 分屏施工前 Viewer。未分屏时为 null。
+   *
+   * @returns {object|null} 副 Viewer
+   */
+  const getBeforeViewer = () => beforeViewer
+
+  /**
+   * 把当前像素大小写到一个 Viewer 里已加载的点云。
+   *
+   * @param {object|null} target - Potree Viewer
+   * @returns {void}
+   */
+  const paintViewerPointSize = (target) => {
+    const clouds = target?.scene?.pointclouds
+    if (!clouds) return
+    clouds.forEach((pc) => applyPointPixelSize(pc.material, pointPixelSize.value))
+  }
+
+  /**
+   * 设置点云屏幕像素，并立刻作用到主屏和分屏。
+   *
+   * @param {number} pixels - 目标像素
+   * @returns {void}
+   */
+  const setPointPixelSize = (pixels) => {
+    pointPixelSize.value = clampPointPixelSize(pixels)
+    paintViewerPointSize(viewer)
+    paintViewerPointSize(beforeViewer)
+  }
+
   return {
     cloudLoading,
     cloudEmptyHint,
     beforeCloudLoading,
+    pointPixelSize,
+    setPointPixelSize,
     getViewer,
     hasPointCloud,
     getSceneGroundZ,
@@ -624,8 +660,9 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
     clearLastCloudRoadKey,
     createViewer,
     loadPointCloud,
-    // ── 钢筋层切换 ──
     loadPointCloudGroup,
+    getBeforeViewer,
+    driveMainCamera,
     unloadPointCloud,
     enterSplitCompare,
     exitSplitCompare,

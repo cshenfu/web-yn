@@ -321,7 +321,53 @@ export function flyToProjectedCenter(
 }
 
 /**
- * 将视角设为朝西、俯视 30°，并把点云包围盒居中后略微拉近。
+ * 沿当前视线框住真实点云范围，注视点放在该范围中心。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @param {number} zoomScale - 取景距离缩放，1 为刚好框住
+ * @returns {void}
+ */
+function frameTightPointCloud(viewer, zoomScale) {
+  const box = getPointCloudWorldBox(viewer)
+  if (isInvalidBox(box)) {
+    stopStandardViewFlight(viewer)
+    stopOrbitInertia(viewer)
+    viewer.fitToScreen?.()
+    return
+  }
+  frameWorldBounds(viewer, box, zoomScale)
+}
+
+/**
+ * 沿当前朝向取景，把给定的世界坐标范围纳入画面。
+ *
+ * @param {object} viewer - Potree Viewer 实例
+ * @param {{min: object, max: object}} box - 世界坐标包围盒
+ * @param {number} [zoomScale=1] - 取景距离缩放
+ * @returns {void}
+ */
+export function frameWorldBounds(viewer, box, zoomScale = 1) {
+  const view = viewer?.scene?.view
+  if (!view || isInvalidBox(box)) return
+  stopStandardViewFlight(viewer)
+  stopOrbitInertia(viewer)
+  const center = boxCenter(box)
+  const fov = viewer.scene.cameraP?.fov || DEFAULT_FOV
+  const aspect = getCanvasAspect(viewer)
+  alignCameraToView(viewer.scene.cameraP, view, fov, aspect)
+  const { forward, right, up } = getCameraBasis(viewer.scene.cameraP, view)
+  const fitted = computeFitDistance(box, center, forward, right, up, fov, aspect)
+  const distance = fitted * zoomScale
+  view.radius = distance
+  view.position.set(
+    center.x - forward.x * distance,
+    center.y - forward.y * distance,
+    center.z - forward.z * distance,
+  )
+}
+
+/**
+ * 将视角设为朝西、俯视 30°，并把点云真实范围居中后略微拉近。
  *
  * @param {object} viewer - Potree.Viewer 实例
  * @returns {void}
@@ -330,35 +376,22 @@ export function fitPointCloudNorth45(viewer) {
   const view = viewer?.scene?.view
   if (!view) return
 
-  stopStandardViewFlight(viewer)
   view.yaw = DEFAULT_YAW
   view.pitch = TILT_30_PITCH
-  stopOrbitInertia(viewer)
+  frameTightPointCloud(viewer, ZOOM_IN_SCALE)
+}
 
-  const box = getPointCloudWorldBox(viewer)
-  if (isInvalidBox(box)) {
-    viewer.fitToScreen?.()
-    return
-  }
-
-  const center = {
-    x: (box.min.x + box.max.x) / 2,
-    y: (box.min.y + box.max.y) / 2,
-    z: (box.min.z + box.max.z) / 2,
-  }
-  const fov = viewer.scene.cameraP?.fov || DEFAULT_FOV
-  const aspect = getCanvasAspect(viewer)
-  alignCameraToView(viewer.scene.cameraP, view, fov, aspect)
-  const { forward, right, up } = getCameraBasis(viewer.scene.cameraP, view)
-  const distance = computeFitDistance(box, center, forward, right, up, fov, aspect)
-    * ZOOM_IN_SCALE
-
-  view.radius = distance
-  view.position.set(
-    center.x - forward.x * distance,
-    center.y - forward.y * distance,
-    center.z - forward.z * distance,
-  )
+/**
+ * 把注视点放到点云真实范围中心，并按当前朝向框住该范围。
+ * 与道路使用同一套 position 范围，不套用道路的拉近比例。
+ *
+ * @param {object} viewer - Potree.Viewer 实例
+ * @returns {void}
+ */
+export function fitPointCloudTightCenter(viewer) {
+  const view = viewer?.scene?.view
+  if (!view) return
+  frameTightPointCloud(viewer, 1)
 }
 
 const STANDARD_VIEW_MS = 700

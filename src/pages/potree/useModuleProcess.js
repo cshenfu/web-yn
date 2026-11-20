@@ -27,6 +27,7 @@ import {
   getSplitCompareUrls,
   listPotreeMetadataUrls,
   parseApiData,
+  selectCloudUrls,
 } from './processData.js'
 import {
   computeFeatureCenter,
@@ -139,8 +140,6 @@ export function useModuleProcess(options) {
   const filterBarHold = ref(null)
   const foundationData = ref(null)
   const currentGroupedData = ref(null)
-  const foundationRebarLayer = ref('top')
-  const rebarPanelClosed = ref(false)
   const splitCompareActive = ref(false)
 
   let roadData = {}
@@ -233,64 +232,6 @@ export function useModuleProcess(options) {
     return getter?.()?.geojson?.features ?? []
   })
 
-  // ── 钢筋层切换 ────────────────────────────────────────
-  const rebarLayerVisible = computed(() => {
-    if (currentPageType.value !== 'foundation') return false
-    return indicatorOptions.value.some((o) => o.value === 'rebar')
-  })
-
-  const onRebarLayerChange = async (layer) => {
-    if (!rebarLayerVisible.value || splitCompareActive.value) return
-    if (!layer || layer === foundationRebarLayer.value) return
-    foundationRebarLayer.value = layer
-    await layersApi.setFoundationRebarLayer?.(layer)
-  }
-
-  // ── 钢筋面板：简化判断，与天梁版对齐 ──────────────────
-  /**
-   * 钢筋面板显示条件：
-   *   1. 当前是风机基础
-   *   2. 用户没点关闭
-   *   3. 当前工序的数据里有 rebar（即接口返回了钢筋数据）
-   *
-   * 不再依赖 indicatorOptions（那依赖 currentGroupedData 完成计算），
-   * 避免"数据已到但面板条件因为时序滞后而 false"。
-   *
-   * @returns {boolean}
-   */
-  const rebarPanelVisible = computed(() => {
-    const visible =
-      currentPageType.value === 'foundation'
-      && !rebarPanelClosed.value
-      && !!foundationData.value?.rebar
-
-    // 排查用日志：正常跑通后可删
-    if (currentPageType.value === 'foundation') {
-      console.log('[rebar-panel] probe =', {
-        visible,
-        pageType: currentPageType.value,
-        closed: rebarPanelClosed.value,
-        hasRebar: !!foundationData.value?.rebar,
-        hasPotree: !!foundationData.value?.potree,
-        hasCurrentGroupedData: !!currentGroupedData.value,
-        groupedKeys: currentGroupedData.value
-          ? Object.keys(currentGroupedData.value)
-          : null,
-        process: selectedProcess.value,
-      })
-    }
-
-    return visible
-  })
-
-  const rebarPanelComparisonIndicator = computed(() =>
-    foundationData.value?.rebar?.comparisonIndicators ?? null,
-  )
-
-  const closeRebarPanel = () => {
-    rebarPanelClosed.value = true
-  }
-
   /**
    * 当前工序有效点云条数。
    *
@@ -339,20 +280,24 @@ export function useModuleProcess(options) {
    * @returns {void}
    */
   const applyCloudOverlay = () => {
-    const urls = listPotreeMetadataUrls(
-      currentGroupedData.value?.potree?.output_files,
-    )
-    const selected = []
-    if (beforeCloudActive.value && urls[0]) selected.push(urls[0])
-    if (afterCloudActive.value && urls[1]) selected.push(urls[1])
+    const files = currentGroupedData.value?.potree?.output_files
+    const selected = selectCloudUrls(files, {
+      before: beforeCloudActive.value,
+      after: afterCloudActive.value,
+    })
+    const refreshLines = () => layersApi.syncRebarLines?.()
     if (!selected.length) {
       viewerApi.unloadPointCloud()
-      viewerApi.cloudEmptyHint.value = urls.length ? '' : EMPTY_CLOUD_HINT
+      viewerApi.cloudEmptyHint.value = listPotreeMetadataUrls(files).length
+        ? ''
+        : EMPTY_CLOUD_HINT
+      refreshLines()
       return
     }
     viewerApi.cloudEmptyHint.value = ''
     viewerApi.loadPointCloudGroup(selected, () => {
       viewerApi.setLastCloudRoadKey(getCurrentEntityKey())
+      refreshLines()
     })
   }
 
@@ -369,6 +314,12 @@ export function useModuleProcess(options) {
     } else {
       if (afterCloudDisabled.value) return
       afterCloudActive.value = !afterCloudActive.value
+    }
+    if (selectedIndicator.value === 'rebar') {
+      const active = which === 'before'
+        ? beforeCloudActive.value
+        : afterCloudActive.value
+      layersApi.applyCloudRebarToggle?.(which, active)
     }
     if (splitCompareActive.value) forceExitSplitCompare()
     applyCloudOverlay()
@@ -524,14 +475,15 @@ export function useModuleProcess(options) {
   )
 
   /**
-   * 关掉分屏但不恢复钢筋层切云（换工序 / 进模块时用）。
+   * 关掉分屏。先按当前勾选重画主屏钢筋线，再销毁施工前副屏。
    *
    * @returns {void}
    */
   const forceExitSplitCompare = () => {
     if (!splitCompareActive.value && !viewerApi.isSplitCompareActive?.()) return
-    viewerApi.exitSplitCompare()
     splitCompareActive.value = false
+    layersApi.syncRebarLines?.()
+    viewerApi.exitSplitCompare()
   }
 
   /**
@@ -561,7 +513,10 @@ export function useModuleProcess(options) {
     splitCompareActive.value = true
     await nextTick()
     const ok = await viewerApi.enterSplitCompare(urls)
-    if (ok) return
+    if (ok) {
+      layersApi.syncRebarLines?.()
+      return
+    }
     viewerApi.exitSplitCompare()
     splitCompareActive.value = false
     ElMessage.warning('施工前点云无法加载，无法分屏')
@@ -570,8 +525,6 @@ export function useModuleProcess(options) {
   const applyModuleProcess = async (processCode) => {
     forceExitSplitCompare()
     const seq = ++processLoadSeq
-    foundationRebarLayer.value = 'top'
-    rebarPanelClosed.value = false
     layersApi.clearAllLayers()
     popupApi.close()
     viewerApi.cloudEmptyHint.value = ''
@@ -687,9 +640,6 @@ export function useModuleProcess(options) {
     afterCloudActive: afterCloudActive.value,
     beforeCloudDisabled: beforeCloudDisabled.value,
     afterCloudDisabled: afterCloudDisabled.value,
-    rebarLayerVisible: rebarLayerVisible.value,
-    rebarLayerValue: foundationRebarLayer.value,
-    rebarLayerDisabled: splitCompareActive.value,
     splitCompareActive: splitCompareActive.value,
     splitCompareDisabled: !splitCompareEnabled.value,
   })
@@ -732,8 +682,6 @@ export function useModuleProcess(options) {
     selectedIndicator.value = null
     foundationData.value = null
     currentGroupedData.value = null
-    foundationRebarLayer.value = 'top'
-    rebarPanelClosed.value = false
     roadData = {}
     clearCloudOverlaySelection()
     viewerApi.cloudLoading.value = false
@@ -815,12 +763,6 @@ export function useModuleProcess(options) {
     onIndicatorChange,
     onProcessViewTabChange,
     enterCurrentModule,
-    rebarLayerVisible,
-    rebarLayerValue: foundationRebarLayer,
-    onRebarLayerChange,
-    rebarPanelVisible,
-    rebarPanelComparisonIndicator,
-    closeRebarPanel,
     splitCompareActive,
     splitCompareEnabled,
     splitCompareNames,

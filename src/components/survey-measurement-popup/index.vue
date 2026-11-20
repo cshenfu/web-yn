@@ -113,7 +113,11 @@
       </table>
     </div>
 
-    <div v-else-if="summaryModel" class="smp__table-wrap">
+    <div
+      v-else-if="summaryModel"
+      class="smp__table-wrap"
+      :class="{ 'smp__table-wrap--scroll': summaryModel.scroll }"
+    >
       <table class="smp__table">
         <thead>
           <tr>
@@ -131,8 +135,63 @@
               :class="cardFailed ? 'smp__td--alert' : 'smp__td--ok'"
               :rowspan="summaryModel.rows.length"
             >{{ summaryModel.sample }}</td>
-            <td class="smp__td smp__td--label">{{ row.label }}</td>
             <td
+              v-if="row.type === 'group'"
+              class="smp__td smp__td--group"
+              colspan="3"
+            >
+              <span>{{ row.label }}</span>
+              <button
+                v-if="isRebarGroupRow(row)"
+                type="button"
+                class="smp__group-eye"
+                :aria-pressed="isGroupEyeOn(row.key)"
+                :aria-label="rebarEyeLabel(row)"
+                @click.stop="$emit('toggle-rebar-group', row.key)"
+              >
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M1.2 8s2.2-3.4 6.8-3.4S14.8 8 14.8 8s-2.2 3.4-6.8 3.4S1.2 8 1.2 8z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <circle
+                    cx="8"
+                    cy="8"
+                    r="1.6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                  />
+                  <path
+                    v-if="!isGroupEyeOn(row.key)"
+                    d="M3 3.2L13 12.8"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </td>
+            <td
+              v-if="row.type !== 'group'"
+              class="smp__td smp__td--label"
+              :class="summaryLabelClass(row)"
+            >
+              <button
+                v-if="row.rebarSpec"
+                type="button"
+                class="smp__rebar-spec"
+                :aria-pressed="selectedRebarSpec?.groupKey === row.rebarSpec.groupKey
+                  && selectedRebarSpec?.diameterMm === row.rebarSpec.diameterMm"
+                @click.stop="$emit('locate-rebar-spec', row.rebarSpec)"
+              >{{ row.label }}</button>
+              <template v-else>{{ row.label }}</template>
+            </td>
+            <td
+              v-if="row.type !== 'group'"
               class="smp__td"
               :class="summaryCellClass(row)"
               :colspan="row.merged ? 2 : 1"
@@ -165,7 +224,11 @@
               </span>
               <template v-else>{{ row.scan }}</template>
             </td>
-            <td v-if="!row.merged" class="smp__td">{{ row.design }}</td>
+            <td
+              v-if="row.type !== 'group' && !row.merged"
+              class="smp__td"
+              :class="summaryDesignClass(row)"
+            >{{ row.design }}</td>
           </tr>
         </tbody>
       </table>
@@ -180,6 +243,7 @@ import {
   SHOW_QUALIFICATION_FIELDS,
   filterQualificationRows,
 } from '@/utils/potreeIndicatorCardConfig.js'
+import { buildRebarSummary } from '@/utils/rebarCardSummary.js'
 
 const SURVEY_INDICATORS = new Set([
   'road_width',
@@ -204,9 +268,44 @@ const props = defineProps({
   placement: { type: String, default: 'anchor' },
   sampleName: { type: String, default: '' },
   processCode: { type: [Number, String], default: null },
+  hiddenRebarGroups: { type: Array, default: () => [] },
+  selectedRebarSpec: { type: Object, default: null },
 })
 
-defineEmits(['close'])
+defineEmits(['close', 'toggle-rebar-group', 'locate-rebar-spec'])
+
+/**
+ * 钢筋质量卡里可以开关的分组行。
+ *
+ * @param {{type?: string, key?: string}} row - 白卡行
+ * @returns {boolean} 键为 rebar.* 时为 true
+ */
+function isRebarGroupRow(row) {
+  return props.indicator === 'rebar'
+    && row?.type === 'group'
+    && String(row.key ?? '').startsWith('rebar.')
+}
+
+/**
+ * 分组眼睛是否为显示状态。
+ *
+ * @param {string} key - 分组键
+ * @returns {boolean} 不在隐藏列表中时为 true
+ */
+function isGroupEyeOn(key) {
+  return !props.hiddenRebarGroups.includes(key)
+}
+
+/**
+ * 分组眼睛的无障碍名称。
+ *
+ * @param {{label?: string, key?: string}} row - 分组行
+ * @returns {string} 显示或隐藏加分组名
+ */
+function rebarEyeLabel(row) {
+  const verb = isGroupEyeOn(row.key) ? '隐藏' : '显示'
+  return `${verb}${row.label || '钢筋'}`
+}
 
 /**
  * 采样点类指标的单位兜底。
@@ -314,6 +413,9 @@ const summaryModel = computed(() => {
   }
   if (props.indicator === 'dimension' || props.indicator === 'foundation_dimension') {
     return buildDimensionSummary(props.stats, props.sampleName)
+  }
+  if (props.indicator === 'rebar') {
+    return buildRebarSummary(props.stats, props.sampleName)
   }
   if (props.indicator === 'center_offset' || props.indicator === 'retaining_wall'
       || props.indicator === 'wall_length') {
@@ -691,11 +793,31 @@ function buildAreaSummary(stats, sampleName) {
  * @returns {string} class 名
  */
 function summaryCellClass(row) {
+  if (row.scanTone === 'fail' || row.tone === 'fail') return 'smp--fail'
   if (row.tone === 'pass') return 'smp--pass'
-  if (row.tone === 'fail') return 'smp--fail'
   if (row.tone === 'neutral') return ''
   if (row.label === '偏差' && cardFailed.value) return 'smp__td--alert'
   return row.merged ? '' : 'smp__td--scan'
+}
+
+/**
+ * 指标列 class。直径对不上时标红。
+ *
+ * @param {{ labelTone?: string }} row - 行模型
+ * @returns {string} class 名
+ */
+function summaryLabelClass(row) {
+  return row.labelTone === 'fail' ? 'smp--fail' : ''
+}
+
+/**
+ * 设计列 class。
+ *
+ * @param {{ designTone?: string }} row - 行模型
+ * @returns {string} class 名
+ */
+function summaryDesignClass(row) {
+  return row.designTone === 'fail' ? 'smp--fail' : ''
 }
 </script>
 
@@ -756,6 +878,52 @@ function summaryCellClass(row) {
   border-radius: 4px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.9);
+}
+.smp__table-wrap--scroll {
+  max-height: 520px;
+  overflow-y: auto;
+}
+.smp__td--group {
+  position: relative;
+  padding-right: 32px;
+  background: rgba(9, 86, 248, 0.04);
+  color: var(--smp-title);
+  font-weight: 500;
+}
+.smp__group-eye {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--smp-muted);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.smp__group-eye[aria-pressed='true'] { color: var(--smp-brand); }
+.smp__group-eye:hover { color: var(--smp-text); }
+.smp__group-eye svg { display: block; }
+.smp__rebar-spec {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.smp__rebar-spec[aria-pressed='true'] {
+  background: #ffe6ff;
+  font-weight: 600;
 }
 .smp__table {
   width: 100%;

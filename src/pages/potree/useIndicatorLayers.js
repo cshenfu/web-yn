@@ -3,6 +3,7 @@
  */
 
 import { ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { buildIndicatorLegend } from '@/utils/indicatorLegendUtils.js'
 import {
   waitForPointCloudReady,
@@ -40,13 +41,19 @@ import {
 import {
   buildRebarLines,
   disposeRebarLines,
-  hitTestRebarLines,
+  highlightRebarSpec,
 } from '@/utils/potreeRebarUtils.js'
+import { frameWorldBounds } from '@/utils/potreeViewFitUtils.js'
+import {
+  defaultHiddenRebarGroups,
+  hiddenRebarGroupsAfterCloudToggle,
+  isRebarGroupShown,
+  rebarCardKeptAcrossReload,
+} from '@/utils/rebarCardSummary.js'
 import {
   WALL_LAYER_INDICATORS,
   buildEarthworkData,
   buildDimensionCardStats,
-  FOUNDATION_POINT_CLOUD_URL,
 } from './processData.js'
 import {
   bindOverlayClick,
@@ -79,42 +86,6 @@ function sortWallOverlayFeatures(features) {
   })
 }
 
-// ── 钢筋层切换 ──
-/**
- * 把 potree 输出目录转成 metadata.json 地址。
- *
- * @param {string|undefined|null} file - output_files 条目
- * @returns {string|null} metadata.json 地址
- */
-const _toMetadataUrl = (file) => {
-  if (!file) return null
-  const base = String(file).replace(/\/+$/, '')
-  return base.endsWith('/metadata.json') ? base : `${base}/metadata.json`
-}
-
-/**
- * 把 potree 条目的 output_files 按钢筋层解析为 metadata URL 组。
- *
- * 约定：output_files[0] 为「上部」，output_files[1] 为「下部」。
- *
- * @param {object|null|undefined} potreeEntry - foundationData.potree
- * @param {'top'|'bottom'|'all'} layer - 钢筋层
- * @returns {string[]} metadata URL 组
- */
-const getFoundationRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
-  const files = potreeEntry?.output_files
-  if (Array.isArray(files) && files.length) {
-    const indexes = layer === 'all' ? [0, 1] : [layer === 'bottom' ? 1 : 0]
-    return indexes
-      .map((i) => files[i] ?? files[0])
-      .filter(Boolean)
-      .map(_toMetadataUrl)
-      .filter(Boolean)
-  }
-  const fallback = FOUNDATION_POINT_CLOUD_URL
-  return fallback ? [fallback] : []
-}
-
 /**
  * 管理 9 类指标图层的加载、点击与清理。
  *
@@ -126,10 +97,10 @@ const getFoundationRebarPointCloudUrls = (potreeEntry, layer = 'top') => {
  * @param {() => object|null} options.getGroupedData - 聚合接口数据
  * @param {() => object|null} options.getFoundationData - 风机基础条目
  * @param {() => string} options.getEntityDisplayName - 当前实体展示名
- * @param {(urls: string[], cb?: () => void) => Promise<void>} [options.loadPointCloudGroup] - 切云组（组相同直接回调）
- * @param {() => 'top'|'bottom'|'all'} [options.getRebarLayer] - 当前钢筋层
- * @param {() => string|null} [options.getSelectedIndicator] - 当前指标（防竞态）
- * @param {() => boolean} [options.getSplitCompareActive] - 分屏中为 true
+ * @param {() => string|null} [options.getSelectedIndicator] - 当前指标
+ * @param {() => object} [options.getCloudView] - {before, after, split} 点云勾选
+ * @param {() => object|null} [options.getBeforeViewer] - 分屏施工前 Viewer
+ * @param {() => void} [options.driveMainCamera] - 将分屏相机联动交给主屏
  * @returns {object} 图层 API
  */
 export function useIndicatorLayers(options) {
@@ -141,14 +112,15 @@ export function useIndicatorLayers(options) {
     getGroupedData,
     getFoundationData,
     getEntityDisplayName,
-    // ── 钢筋层切换 ──
-    loadPointCloudGroup,
-    getRebarLayer,
     getSelectedIndicator,
-    getSplitCompareActive,
+    getCloudView,
+    getBeforeViewer,
+    driveMainCamera,
   } = options
 
   const indicatorLegend = ref(null)
+  const hiddenRebarGroups = ref([])
+  const selectedRebarSpec = ref(null)
 
   let widthMeasures = []
   let widthClickBinding = null
@@ -170,7 +142,7 @@ export function useIndicatorLayers(options) {
 
   let foundationDimensionObjects = []
   let foundationRebarObjects = []
-  let rebarClickBinding = null
+  let beforeRebarObjects = []
 
   // ── 土石方填挖方气泡窗 ────────────────────────────────────
   /**
@@ -423,6 +395,11 @@ export function useIndicatorLayers(options) {
     }
     if (indicator === 'dimension') {
       return buildDimensionCardStats(getFoundationData()?.dimension)
+    }
+    if (indicator === 'rebar') {
+      const entry = getFoundationData()?.rebar
+      if (!entry) return null
+      return entry.comparisonIndicators ?? {}
     }
     const code = SUMMARY_CODE_MAP[indicator]
     if (!code) return null
@@ -752,108 +729,150 @@ export function useIndicatorLayers(options) {
   }
 
   /**
-   * 钢筋矢量与点选。
+   * 在指定 Viewer 上画一组钢筋线。
    *
-   * @param {object} entry - rebar 指标条目
-   * @param {'top'|'bottom'|'all'} [layer] - 钢筋层，缺省 all
-   * @returns {void}
+   * @param {object|null|undefined} viewer - Potree Viewer
+   * @param {Array} geometry - 已按 layer 过滤的 geometry
+   * @returns {Array} buildRebarLines 的句柄
    */
-  const loadFoundationRebarLines = (entry, layer = 'all') => {
-    const viewer = getViewer()
-    if (!viewer) return
-    const geometry = (entry?.geometry ?? []).filter(
-      (item) => layer === 'all' || item?.properties?.layer === layer,
-    )
-    if (!geometry.length) return
-    foundationRebarObjects = buildRebarLines(geometry, viewer, {
+  const drawRebarLines = (viewer, geometry) => {
+    if (!viewer || !geometry.length) return []
+    return buildRebarLines(geometry, viewer, {
       color: '#20E06A',
       opacity: 1,
     })
-    if (!foundationRebarObjects.length) return
-    const gl = viewer.renderer.domElement
-    rebarClickBinding = bindOverlayClick(gl, {
-      getViewer,
-      hitTest: (event, { viewer: v, rect }) => hitTestRebarLines(
-        foundationRebarObjects,
-        v,
-        event.clientX,
-        event.clientY,
-        rect,
-      ),
-      onHit: (hit, event) => {
-        popupApi.measurePopup.value = {
-          visible: true,
-          x: event.clientX,
-          y: event.clientY,
-          indicator: 'rebar',
-          stats: entry.comparisonIndicators ?? null,
-          feature: { properties: hit.properties },
-        }
-        popupApi.startTracking(hit.center)
-      },
-      onMiss: () => popupApi.close(),
-    })
   }
 
   /**
-   * 切到指定钢筋层：清旧线 → 切点云（组相同直接回调）→ 重画钢筋线。
-   *
-   * @param {'top'|'bottom'|'all'} layer - 目标层
-   * @returns {Promise<void>}
-   */
-  const setFoundationRebarLayer = async (layer) => {
-    const fd = getFoundationData()
-    const entry = fd?.rebar
-    if (!entry) return
-
-    clearFoundationRebarLines()
-
-    const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
-    if (!urls.length) return
-
-    if (!loadPointCloudGroup || getSplitCompareActive?.()) {
-      loadFoundationRebarLines(entry, layer)
-      return
-    }
-
-    await loadPointCloudGroup(urls, () => {
-      if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
-      loadFoundationRebarLines(entry, layer)
-    })
-  }
-
-  /**
-   * 按当前钢筋层铺设钢筋矢量；必要时先确保点云层一致。
-   *
-   * @returns {void}
-   */
-  const loadRebarLayer = () => {
-    const fd = getFoundationData()
-    const entry = fd?.rebar
-    if (!entry?.geometry?.length) return
-    const layer = getRebarLayer?.() ?? 'top'
-    const urls = getFoundationRebarPointCloudUrls(fd.potree, layer)
-    if (!loadPointCloudGroup || !urls.length || getSplitCompareActive?.()) {
-      loadFoundationRebarLines(entry, layer)
-      return
-    }
-    loadPointCloudGroup(urls, () => {
-      if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
-      loadFoundationRebarLines(entry, layer)
-    })
-  }
-
-  /**
-   * 清理钢筋线与点击。
+   * 清理主屏钢筋线。不关指标卡。
    *
    * @returns {void}
    */
   const clearFoundationRebarLines = () => {
-    rebarClickBinding?.unbind()
-    rebarClickBinding = null
     disposeRebarLines(foundationRebarObjects, getViewer())
     foundationRebarObjects = []
-    popupApi.close()
+    selectedRebarSpec.value = null
+  }
+
+  /**
+   * 清理分屏施工前副屏上的钢筋线。
+   *
+   * @returns {void}
+   */
+  const clearBeforeRebarLines = () => {
+    disposeRebarLines(beforeRebarObjects, getBeforeViewer?.())
+    beforeRebarObjects = []
+  }
+
+  const clearRebarSelection = () => {
+    if (!selectedRebarSpec.value) return
+    selectedRebarSpec.value = null
+    highlightRebarSpec(foundationRebarObjects, null)
+    highlightRebarSpec(beforeRebarObjects, null)
+  }
+
+  /**
+   * 按隐藏分组设置已画钢筋线的 visible。
+   *
+   * @returns {void}
+   */
+  const applyRebarGroupVisibility = () => {
+    const hidden = hiddenRebarGroups.value
+    if (hidden.includes(selectedRebarSpec.value?.groupKey)) clearRebarSelection()
+    const handles = [...foundationRebarObjects, ...beforeRebarObjects]
+    for (const handle of handles) {
+      for (const record of handle?.records ?? []) {
+        if (!record?.line) continue
+        record.line.visible = isRebarGroupShown(record.properties, hidden)
+      }
+    }
+  }
+
+  const locateRebarSpec = (spec) => {
+    const selected = selectedRebarSpec.value
+    if (selected?.groupKey === spec.groupKey && selected.diameterMm === spec.diameterMm) {
+      clearRebarSelection()
+      return
+    }
+    const bounds = highlightRebarSpec(foundationRebarObjects, spec)
+    if (bounds.isEmpty()) {
+      clearRebarSelection()
+      ElMessage.info('当前成果无可定位的钢筋')
+      return
+    }
+    highlightRebarSpec(beforeRebarObjects, spec)
+    selectedRebarSpec.value = spec
+    if (hiddenRebarGroups.value.includes(spec.groupKey)) toggleRebarGroup(spec.groupKey)
+    driveMainCamera?.()
+    frameWorldBounds(getViewer(), bounds)
+  }
+
+  /**
+   * 清掉场景里的指标线。钢筋质量卡先记下，清理函数关弹框后再写回。
+   *
+   * @returns {void}
+   */
+  const clearOverlaysForCloudReload = () => {
+    const kept = rebarCardKeptAcrossReload(popupApi.measurePopup?.value)
+    clearWidthLines()
+    clearCenterLines()
+    clearThicknessSpheres()
+    clearPathOffsetMeshes()
+    clearEarthworkMeshes()
+    clearLongitudinalElevation()
+    clearFoundationDimensionMeshes()
+    clearFoundationRebarLines()
+    clearBeforeRebarLines()
+    if (kept) popupApi.measurePopup.value = kept
+    closeEarthworkZone()
+    indicatorLegend.value = null
+  }
+
+  /**
+   * 施工前开关下层筋，施工后开关上层筋。
+   *
+   * @param {'before'|'after'} which - 被切换的点云
+   * @param {boolean} active - 切换后是否打开
+   * @returns {void}
+   */
+  const applyCloudRebarToggle = (which, active) => {
+    hiddenRebarGroups.value = hiddenRebarGroupsAfterCloudToggle(
+      hiddenRebarGroups.value,
+      which,
+      active,
+    )
+    applyRebarGroupVisibility()
+  }
+
+  /**
+   * 切换一组钢筋线的显隐。不改质量卡上的根数和偏差。
+   *
+   * @param {string} key - 分组键，如 rebar.top.radial
+   * @returns {void}
+   */
+  const toggleRebarGroup = (key) => {
+    if (!key) return
+    const current = hiddenRebarGroups.value
+    hiddenRebarGroups.value = current.includes(key)
+      ? current.filter((item) => item !== key)
+      : [...current, key]
+    applyRebarGroupVisibility()
+  }
+
+  /**
+   * 按当前显隐重画钢筋线。施工前 / 施工后只换点云，不按 layer 拆线。
+   *
+   * @returns {void}
+   */
+  const syncRebarLines = () => {
+    clearFoundationRebarLines()
+    clearBeforeRebarLines()
+    if (getSelectedIndicator?.() && getSelectedIndicator() !== 'rebar') return
+    const geometry = getFoundationData()?.rebar?.geometry
+    if (!geometry?.length) return
+    foundationRebarObjects = drawRebarLines(getViewer(), geometry)
+    beforeRebarObjects = drawRebarLines(getBeforeViewer?.(), geometry)
+    applyRebarGroupVisibility()
   }
 
   /**
@@ -870,6 +889,8 @@ export function useIndicatorLayers(options) {
     clearLongitudinalElevation()
     clearFoundationDimensionMeshes()
     clearFoundationRebarLines()
+    clearBeforeRebarLines()
+    hiddenRebarGroups.value = []
     popupApi.close()
     closeEarthworkZone()
     indicatorLegend.value = null
@@ -908,7 +929,11 @@ export function useIndicatorLayers(options) {
       loadDimensionLayer()
       showSummaryCard('dimension')
     }
-    else if (val === 'rebar') loadRebarLayer()
+    else if (val === 'rebar') {
+      hiddenRebarGroups.value = defaultHiddenRebarGroups(getCloudView?.() ?? {})
+      syncRebarLines()
+      showSummaryCard('rebar')
+    }
     else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
     else if (WALL_LAYER_INDICATORS.has(val)) {
       loadWallOverlayMeshes()
@@ -923,7 +948,13 @@ export function useIndicatorLayers(options) {
     closeEarthworkZone,
     clearAllLayers,
     applyIndicatorLayers,
-    // ── 钢筋层切换 ──
-    setFoundationRebarLayer,
+    syncRebarLines,
+    hiddenRebarGroups,
+    toggleRebarGroup,
+    selectedRebarSpec,
+    locateRebarSpec,
+    clearRebarSelection,
+    applyCloudRebarToggle,
+    clearOverlaysForCloudReload,
   }
 }

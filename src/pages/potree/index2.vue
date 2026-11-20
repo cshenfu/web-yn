@@ -18,19 +18,17 @@
       :after-cloud-active="filterBar.afterCloudActive"
       :before-cloud-disabled="filterBar.beforeCloudDisabled"
       :after-cloud-disabled="filterBar.afterCloudDisabled"
-      :rebar-layer-visible="filterBar.rebarLayerVisible"
-      :rebar-layer-value="filterBar.rebarLayerValue"
-      :rebar-layer-disabled="filterBar.rebarLayerDisabled"
       :split-compare-active="filterBar.splitCompareActive"
       :split-compare-disabled="filterBar.splitCompareDisabled"
       :module-name="moduleName"
+      :point-pixel-size="pointPixelSize"
+      @update:point-pixel-size="setPointPixelSize"
       @back="backToProject"
       @exit-fullscreen="exitCloudFullscreen"
       @update:entity-value="onEntityChange"
       @update:process-value="onProcessChange"
       @update:indicator-value="onIndicatorChange"
       @process-view-change="onProcessViewTabChange"
-      @update:rebar-layer-value="onRebarLayerChange"
     />
 
     <div v-if="cloudLoading" class="custom-loading">
@@ -48,9 +46,8 @@
       @row-click="onSurveyRowClick"
     />
 
-    <!-- 统一采样点弹框（rebar 除外，rebar 走左侧固定面板） -->
     <SurveyMeasurementPopup
-      :visible="measurePopup.visible && measurePopup.indicator !== 'rebar'"
+      :visible="measurePopup.visible"
       :x="measurePopup.x"
       :y="measurePopup.y"
       :indicator="measurePopup.indicator"
@@ -59,17 +56,11 @@
       :placement="measurePopup.placement"
       :sample-name="measurePopup.sampleName"
       :process-code="selectedProcess"
+      :hidden-rebar-groups="hiddenRebarGroups"
+      :selected-rebar-spec="selectedRebarSpec"
       @close="closeMeasurePopup"
-    />
-
-    <!-- 钢筋面板：左侧固定面板 -->
-    <RebarPanel
-      v-if="rebarPanelVisible"
-      :visible="true"
-      :x="16"
-      :y="145"
-      :comparison-indicator="rebarPanelComparisonIndicator"
-      @close="closeRebarPanel"
+      @toggle-rebar-group="toggleRebarGroup"
+      @locate-rebar-spec="locateRebarSpec"
     />
 
     <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
@@ -146,7 +137,6 @@ import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
 import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
-import RebarPanel from '@/components/rebar-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
@@ -198,15 +188,14 @@ const dataGetters = {
   getFoundationData: () => null,
   getEntityDisplayName: () => '',
   getSelectedIndicator: () => null,
-  getRebarLayer: () => 'top',
-  getSplitCompareActive: () => false,
+  getCloudView: () => ({ before: false, after: false, split: false }),
 }
 
 const layersRef = { api: null }
 
 const viewerApi = usePotreeViewer({
   getPageType: () => currentPageType.value,
-  getClearLayers: () => layersRef.api?.clearAllLayers,
+  getClearLayers: () => layersRef.api?.clearOverlaysForCloudReload,
 })
 
 const popupApi = createMeasurePopupTracker(() => viewerApi.getViewer())
@@ -219,10 +208,10 @@ const layersApi = useIndicatorLayers({
   getGroupedData: () => dataGetters.getGroupedData(),
   getFoundationData: () => dataGetters.getFoundationData(),
   getEntityDisplayName: () => dataGetters.getEntityDisplayName(),
-  loadPointCloudGroup: viewerApi.loadPointCloudGroup,
-  getRebarLayer: () => dataGetters.getRebarLayer(),
   getSelectedIndicator: () => dataGetters.getSelectedIndicator(),
-  getSplitCompareActive: () => dataGetters.getSplitCompareActive(),
+  getCloudView: () => dataGetters.getCloudView(),
+  getBeforeViewer: viewerApi.getBeforeViewer,
+  driveMainCamera: viewerApi.driveMainCamera,
 })
 layersRef.api = layersApi
 
@@ -239,8 +228,11 @@ dataGetters.getGroupedData = () => processApi.currentGroupedData.value
 dataGetters.getFoundationData = () => processApi.foundationData.value
 dataGetters.getEntityDisplayName = processApi.getEntityDisplayName
 dataGetters.getSelectedIndicator = () => processApi.selectedIndicator.value
-dataGetters.getRebarLayer = () => processApi.rebarLayerValue.value
-dataGetters.getSplitCompareActive = () => processApi.splitCompareActive.value
+dataGetters.getCloudView = () => ({
+  before: processApi.beforeCloudActive.value,
+  after: processApi.afterCloudActive.value,
+  split: processApi.splitCompareActive.value,
+})
 
 const {
   filterBar,
@@ -254,18 +246,33 @@ const {
   onProcessChange,
   onIndicatorChange,
   onProcessViewTabChange,
-  onRebarLayerChange,
-  rebarPanelVisible,
-  rebarPanelComparisonIndicator,
-  closeRebarPanel,
   enterCurrentModule,
   splitCompareActive,
   splitCompareNames,
 } = processApi
 
-const { cloudLoading, cloudEmptyHint, beforeCloudLoading } = viewerApi
-const { measurePopup, close: closeMeasurePopup } = popupApi
-const { indicatorLegend, earthworkZone } = layersApi
+const {
+  cloudLoading,
+  cloudEmptyHint,
+  beforeCloudLoading,
+  pointPixelSize,
+  setPointPixelSize,
+} = viewerApi
+const { measurePopup } = popupApi
+const {
+  indicatorLegend,
+  earthworkZone,
+  hiddenRebarGroups,
+  toggleRebarGroup,
+  selectedRebarSpec,
+  locateRebarSpec,
+  clearRebarSelection,
+} = layersApi
+
+const closeMeasurePopup = () => {
+  clearRebarSelection()
+  popupApi.close()
+}
 
 const backToProject = () => {
   const { projectId, projectName, from } = route.query

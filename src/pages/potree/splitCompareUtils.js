@@ -5,6 +5,10 @@
 import { applyLeftPanRightRotate } from '@/utils/potreeOrbitMouseUtils.js'
 import { stopStandardViewFlight } from '@/utils/potreeViewFitUtils.js'
 import { releasePointCloud } from './potreeCloudDispose.js'
+import {
+  applyPointPixelSize,
+  POINT_PIXEL_DEFAULT,
+} from '@/utils/pointPixelSize.js'
 
 /**
  * 把源 Viewer 的轨道相机写到目标 Viewer。
@@ -97,16 +101,14 @@ export function destroyBeforeViewer(viewer) {
  *
  * @param {object} viewer - 副 Potree Viewer
  * @param {object} event - Potree.loadPointCloud 回调
+ * @param {number} [pixels] - 屏幕像素大小
  * @returns {void}
  */
-export function attachBeforePointCloud(viewer, event) {
+export function attachBeforePointCloud(viewer, event, pixels = POINT_PIXEL_DEFAULT) {
   const pc = event?.pointcloud
   if (!viewer || !pc) return
   viewer.scene.addPointCloud(pc)
-  const mat = pc.material
-  if (!mat) return
-  mat.size = 1
-  mat.pointSizeType = Potree.PointSizeType.ADAPTIVE
+  applyPointPixelSize(pc.material, pixels)
 }
 
 /**
