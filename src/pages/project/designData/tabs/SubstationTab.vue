@@ -61,7 +61,7 @@
         </el-form-item>
       </el-form>
 
-      <!-- ── 建筑类型面板（综合楼 / 生产楼 / 附属用房 / 危废间）── -->
+      <!-- ── 建筑类型面板（除站内道路外，共用同一套表单）── -->
       <template v-for="opt in BUILDING_TYPE_OPTIONS" :key="opt.value">
         <div
           v-if="form.checkedTypes.includes(opt.value)"
@@ -149,8 +149,8 @@
               <div class="process-section">
                 <div class="process-btn-row">
                   <button
-                    v-for="proc in BLDG_PROCESS_OPTIONS"
-                    :key="proc.key"
+                    v-for="proc in bldgProcessOptions"
+                    :key="proc.code"
                     type="button"
                     class="process-btn"
                     :class="{ active: isBldgProcessSelected(opt.value, proc.key) }"
@@ -193,7 +193,7 @@
       </template>
 
       <!-- ── 站内道路面板 ── -->
-      <div v-if="form.checkedTypes.includes(4)" class="sub-block">
+      <div v-if="form.checkedTypes.includes(ROAD_TYPE_VALUE)" class="sub-block">
         <div class="sub-title">升压站站内道路</div>
 
         <el-form :model="roadForm" label-width="140px">
@@ -323,7 +323,6 @@
 <script setup>
 import { ref, reactive, watch, nextTick, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Close } from '@element-plus/icons-vue'
 import OmniUploader from '@/components/upload/Upload.vue'
 import * as api from '@/api/modules/project'
 import { parseKml, parseKmz, parseXlsx } from '@/utils/fileParser'
@@ -342,14 +341,26 @@ const substationMainId = ref(null)
 
 // ─── 类型常量 ──────────────────────────────────────────────────
 const TYPE_OPTIONS = [
-  { value: 1, label: '综合楼' },
-  { value: 2, label: '生产楼' },
-  { value: 3, label: '附属用房' },
-  { value: 4, label: '升压站站内道路' },
-  { value: 5, label: '危废间' },
+  { value: 1,  label: '整站场地平整' },
+  { value: 2,  label: '综合楼' },
+  { value: 3,  label: '生产楼' },
+  { value: 4,  label: '附属用房' },
+  { value: 5,  label: '危废间' },
+  { value: 6,  label: '事故油池' },
+  { value: 7,  label: '站内道路' },
+  { value: 8,  label: '主变压器基础' },
+  { value: 9,  label: '无功补偿及设备基础' },
+  { value: 10, label: '配电设备构筑物' },
+  { value: 11, label: '户外构架及设备基础' },
+  { value: 12, label: '围墙' },
+  { value: 13, label: '绿化' },
 ]
-const BUILDING_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== 4)
-const BUILDING_TYPE_CODES   = BUILDING_TYPE_OPTIONS.map((o) => o.value) // [1,2,3,5]
+
+// 站内道路单独处理，其余共用“建筑类”表单
+const ROAD_TYPE_VALUE = 7
+
+const BUILDING_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== ROAD_TYPE_VALUE)
+const BUILDING_TYPE_CODES   = BUILDING_TYPE_OPTIONS.map((o) => o.value) // [1,2,3,4,5,6,8,9,10,11,12,13]
 
 // ─── 枚举映射 ──────────────────────────────────────────────────
 /** earthworkCondition: 1=岩质, 2=土质（后端用整数） */
@@ -358,15 +369,44 @@ const SOIL_CONDITION_REVERSE_MAP = {
   1: '岩质', 2: '土质', '1': '岩质', '2': '土质',
 }
 
-const BLDG_PROCESS_CODE_MAP = {
-  场地平整: 1, 基坑开挖: 2, 垫层: 3,
-  底板钢筋: 4, 底板浇筑: 5, 基础钢筋绑扎: 6,
-  基础浇筑: 7, 框架钢筋绑扎: 8, 框架浇筑: 9,
-}
-const BLDG_PROCESS_CODE_REVERSE_MAP = Object.fromEntries(
-  Object.entries(BLDG_PROCESS_CODE_MAP).map(([k, v]) => [v, k])
-)
+// ─── 建筑类施工工序（接口动态获取）──────────────────────────────
+// 需要填写厚度的工序名称（接口只返回 code→label，不含厚度标识）
+const BLDG_PROCESS_NEED_THICKNESS = new Set(['垫层'])
 
+const bldgProcessOptions    = ref([])   // [{ code, key, needThickness }]
+const bldgProcessCodeMap    = ref({})   // { [label]: code }
+const bldgProcessCodeRevMap = ref({})   // { [code]: label }
+
+const loadBldgProcessOptions = async () => {
+  try {
+    const res = await api.queryProcessCodeByDesignType(3)
+    // 后端 data 可能是 JSON 字符串
+    const raw = typeof res?.data === 'string'
+      ? JSON.parse(res.data)
+      : (res?.data || {})
+
+    const list = Object.entries(raw)
+      .map(([code, label]) => {
+        const name = String(label)
+        return {
+          code:          Number(code),
+          key:           name,
+          needThickness: BLDG_PROCESS_NEED_THICKNESS.has(name),
+        }
+      })
+      .filter((o) => Number.isFinite(o.code))
+      .sort((a, b) => a.code - b.code)
+
+    bldgProcessOptions.value    = list
+    bldgProcessCodeMap.value    = Object.fromEntries(list.map((o) => [o.key, o.code]))
+    bldgProcessCodeRevMap.value = Object.fromEntries(list.map((o) => [o.code, o.key]))
+  } catch (err) {
+    console.error('[SubstationTab] loadBldgProcessOptions error:', err)
+    ElMessage.warning('施工工序加载失败，请刷新后重试')
+  }
+}
+
+// ─── 道路施工工序（硬编码，未走接口）────────────────────────────
 const ROAD_PROCESS_CODE_MAP = {
   土石方: 1, 换填: 2, 垫层: 3,
   基层: 4, 面层: 5, 挡墙: 6, 边沟: 7,
@@ -374,18 +414,6 @@ const ROAD_PROCESS_CODE_MAP = {
 const ROAD_PROCESS_CODE_REVERSE_MAP = Object.fromEntries(
   Object.entries(ROAD_PROCESS_CODE_MAP).map(([k, v]) => [v, k])
 )
-
-const BLDG_PROCESS_OPTIONS = [
-  { key: '场地平整',     needThickness: false },
-  { key: '基坑开挖',     needThickness: false },
-  { key: '垫层',         needThickness: true  },
-  { key: '底板钢筋',     needThickness: false },
-  { key: '底板浇筑',     needThickness: false },
-  { key: '基础钢筋绑扎', needThickness: false },
-  { key: '基础浇筑',     needThickness: false },
-  { key: '框架钢筋绑扎', needThickness: false },
-  { key: '框架浇筑',     needThickness: false },
-]
 
 const ROAD_PROCESS_OPTIONS = [
   { key: '土石方', needThickness: false },
@@ -402,30 +430,27 @@ const formRef = ref(null)
 const form    = reactive({ checkedTypes: [] })
 
 // ─── 顶层施工图纸（单文件）────────────────────────────────────
-const dwgModel = ref(null)   // OmniUploader v-model（用于回显）
-let   dwgDto   = null        // 非响应式 CommonFileDTO
+const dwgModel = ref(null)
+let   dwgDto   = null
 
-// ─── 建筑类型表单（key = substationRelaType: 1/2/3/5）─────────
+// ─── 建筑类表单（key = substationRelaType，除道路外）───────────
 const _createBldgForm = () => ({
   height:     '',
   soilType:   '土质',
-  wallModel:  null,   // OmniUploader v-model
-  earthModel: null,   // OmniUploader v-model
-  processes:  [],     // [{ key, needThickness, thickness }]
+  wallModel:  null,
+  earthModel: null,
+  processes:  [],
 })
 
-const bldgForms = reactive({
-  1: _createBldgForm(),
-  2: _createBldgForm(),
-  3: _createBldgForm(),
-  5: _createBldgForm(),
-})
+const bldgForms = reactive(
+  Object.fromEntries(BUILDING_TYPE_CODES.map((tc) => [tc, _createBldgForm()]))
+)
 
 // 非响应式：DTOs + 服务端记录 id
 const bldgDtos          = {}   // typeCode → { wallDto, earthDto }
-const bldgTypeServerIds = {}   // typeCode → server record id（update 时传 id）
+const bldgTypeServerIds = {}   // typeCode → server record id
 
-// 响应式：解析结果（模板 echo-hint 依赖响应式更新）
+// 响应式：解析结果
 const bldgParsed = reactive({})
 
 BUILDING_TYPE_CODES.forEach((tc) => {
@@ -448,21 +473,44 @@ const _parseBuildingRangeFile = async (tc, file) => {
 }
 
 // ─── 建筑土石方量解析（XLSX → parseXlsx）────────────────────
+// 约定：第1列=名称，第2列=挖方量，第3列=填方量
+// 优先按常见表头取；表头变了则按列顺序兜底
+const _toNumber = (v) => {
+  if (v == null || v === '') return 0
+  const n = Number(String(v).replace(/,/g, '').trim())
+  return Number.isFinite(n) ? n : 0
+}
+
 const _parseBldgEarthworkFile = async (tc, file) => {
   try {
     const { rows } = await parseXlsx(file)
-    bldgParsed[tc].earthworkVolumeStr = rows.map(r => ({
-      name:             String(r['名称'] ?? r['项目名称'] ?? ''),
-      excavationVolume: Number(r['挖方量'] ?? r['挖方量(m³)'] ?? 0) || 0,
-      fillVolume:       Number(r['填方量'] ?? r['填方量(m³)'] ?? 0) || 0,
-    }))
+
+    bldgParsed[tc].earthworkVolumeStr = (rows || []).map((r) => {
+      // 按对象 value 顺序兜底（xlsx 的 sheet_to_json 默认按列顺序生成 key）
+      const values = Object.values(r)
+
+      const rawName =
+        r['名称'] ?? r['项目名称'] ?? r['项目'] ?? r['工程名称'] ?? values[0]
+
+      const rawExcavation =
+        r['挖方量'] ?? r['挖方量(m³)'] ?? r['挖方(m³)'] ?? r['挖方'] ?? values[1]
+
+      const rawFill =
+        r['填方量'] ?? r['填方量(m³)'] ?? r['填方(m³)'] ?? r['填方'] ?? values[2]
+
+      return {
+        name:             String(rawName ?? '').trim(),
+        excavationVolume: _toNumber(rawExcavation),
+        fillVolume:       _toNumber(rawFill),
+      }
+    })
   } catch (err) {
     ElMessage.error(`解析土石方量文件失败：${err.message}`)
     bldgParsed[tc].earthworkVolumeStr = null
   }
 }
 
-// ─── 建筑类型上传回调 ─────────────────────────────────────────
+// ─── 建筑上传回调 ─────────────────────────────────────────────
 const onBldgUpload = (tc, field, dto, file) => {
   if (field === 'wall') {
     bldgDtos[tc].wallDto = { ...dto }
@@ -483,7 +531,7 @@ const onBldgRemove = (tc, field) => {
   }
 }
 
-// ─── 建筑类型工序 ─────────────────────────────────────────────
+// ─── 建筑工序选择 ─────────────────────────────────────────────
 const isBldgProcessSelected = (tc, key) =>
   bldgForms[tc].processes.some((p) => p.key === key)
 
@@ -503,12 +551,10 @@ const roadForm = reactive({
   processes:      [],
 })
 
-// 非响应式
-const roadDtos   = { centerDto: null, elevationDto: null }
+const roadDtos = { centerDto: null, elevationDto: null }
 
-// 响应式：道路解析结果（echo-hint 需要）
 const roadParsed = reactive({ roadCenterLine: null, verticalElevationStr: null })
-let   roadTypeServerId = null   // 服务端 type 记录 id
+let   roadTypeServerId = null
 
 // ─── 道路中心线解析（KML/KMZ → JSON string）──────────────────
 const _parseRoadCenterFile = async (file) => {
@@ -541,7 +587,6 @@ const _parseElevationFile = async (file) => {
       let parsed = null
       if (ext === 'kml')      parsed = await parseKml(file)
       else if (ext === 'kmz') parsed = await parseKmz(file)
-      // 只取 Point 类型，映射为 RoadProfileElevationImportDTO
       roadParsed.verticalElevationStr = (parsed?.points || []).map(p => ({
         roadName:        p.name || '',
         stakeNumber:     p.name || '',
@@ -622,8 +667,8 @@ const getSubstationInfo = async () => {
 
     // 顶层施工图纸回显（取第一个文件）
     if (data.constructionFiles?.length) {
-      const f      = data.constructionFiles[0]
-      dwgDto       = { ...f }
+      const f        = data.constructionFiles[0]
+      dwgDto         = { ...f }
       dwgModel.value = { ...f }
     }
 
@@ -634,17 +679,16 @@ const getSubstationInfo = async () => {
       for (const item of data.substationTypes) {
         const tc = item.substationRelaType
 
-        // ── 站内道路（type 4）
-        if (tc === 4) {
+        // ── 站内道路
+        if (tc === ROAD_TYPE_VALUE) {
           roadTypeServerId = item.id ?? null
 
           if (item.roadWidth != null) roadForm.roadWidth = String(item.roadWidth)
           if (item.baseWidth != null) roadForm.baseWidth = String(item.baseWidth)
 
-          if (item.roadCenterLine)              roadParsed.roadCenterLine       = item.roadCenterLine
+          if (item.roadCenterLine)               roadParsed.roadCenterLine       = item.roadCenterLine
           if (item.verticalElevationStr?.length) roadParsed.verticalElevationStr = item.verticalElevationStr
 
-          // 工序回显
           roadForm.processes = (item.constructionSequence || []).map((seq) => {
             const key = seq.step || ROAD_PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || ''
             const opt = ROAD_PROCESS_OPTIONS.find((p) => p.key === key)
@@ -655,7 +699,6 @@ const getSubstationInfo = async () => {
             }
           })
 
-          // constructionFiles 里仍存中心线 / 纵断高程文件 DTO → 回显到对应 uploader
           if (item.constructionFiles?.length) {
             item.constructionFiles.forEach((f) => {
               if (f.fileBusinessType === '道路中心线') {
@@ -671,7 +714,7 @@ const getSubstationInfo = async () => {
           continue
         }
 
-        // ── 建筑类型（1/2/3/5）
+        // ── 建筑类
         if (!BUILDING_TYPE_CODES.includes(tc)) continue
 
         if (item.id != null) bldgTypeServerIds[tc] = item.id
@@ -683,14 +726,15 @@ const getSubstationInfo = async () => {
         if (item.earthworkCondition != null)
           bf.soilType = SOIL_CONDITION_REVERSE_MAP[item.earthworkCondition] || '土质'
 
-        // 解析结果回填
         if (item.buildingMainRange)          bldgParsed[tc].buildingMainRange  = item.buildingMainRange
         if (item.earthworkVolumeStr?.length) bldgParsed[tc].earthworkVolumeStr = item.earthworkVolumeStr
 
-        // 工序回显
+        // 工序回显（依赖已加载好的 bldgProcessCodeRevMap / bldgProcessOptions）
         bf.processes = (item.constructionSequence || []).map((seq) => {
-          const key = seq.step || BLDG_PROCESS_CODE_REVERSE_MAP[seq.roadProcessCode] || ''
-          const opt = BLDG_PROCESS_OPTIONS.find((p) => p.key === key)
+          const key = seq.step
+                   || bldgProcessCodeRevMap.value[seq.roadProcessCode]
+                   || ''
+          const opt = bldgProcessOptions.value.find((p) => p.key === key)
           return {
             key,
             needThickness: opt?.needThickness ?? false,
@@ -698,7 +742,6 @@ const getSubstationInfo = async () => {
           }
         })
 
-        // constructionFiles 里存外墙范围 / 土石方文件 DTO → 回显到对应 uploader
         if (item.constructionFiles?.length) {
           item.constructionFiles.forEach((f) => {
             if (f.fileBusinessType === '平台边界数据文件') {
@@ -725,6 +768,11 @@ watch([form, bldgForms, roadForm, dwgModel], () => { isDirty.value = true }, { d
 
 // ─── 保存 ──────────────────────────────────────────────────────
 const save = async () => {
+  if (!bldgProcessOptions.value.length) {
+    ElMessage.error('施工工序未加载，请刷新后重试')
+    return false
+  }
+
   // ── 校验
   if (form.checkedTypes.length === 0) {
     ElMessage.error('请至少选择一个施工项目')
@@ -738,7 +786,6 @@ const save = async () => {
     const dtos   = bldgDtos[tc]
     const parsed = bldgParsed[tc]
 
-    // 新建时必须上传；编辑时已有解析数据即可通过
     const hasWall  = !!dtos.wallDto  || !!parsed.buildingMainRange
     const hasEarth = !!dtos.earthDto || !!parsed.earthworkVolumeStr?.length
 
@@ -747,7 +794,7 @@ const save = async () => {
     if (!hasEarth)  { ElMessage.error(`【${opt.label}】请上传土石方量`);     return false }
   }
 
-  if (form.checkedTypes.includes(4)) {
+  if (form.checkedTypes.includes(ROAD_TYPE_VALUE)) {
     const hasCenter = !!roadDtos.centerDto || !!roadParsed.roadCenterLine
     if (!roadForm.roadWidth)             { ElMessage.error('【站内道路】请输入路面宽度');   return false }
     if (!roadForm.baseWidth)             { ElMessage.error('【站内道路】请输入路基宽度');   return false }
@@ -766,7 +813,6 @@ const save = async () => {
     const dtos   = bldgDtos[tc]
     const parsed = bldgParsed[tc]
 
-    // 把 wall/earth 文件 DTO 放入 constructionFiles（后端靠 fileBusinessType 区分用途）
     const constructionFiles = [
       dtos.wallDto  && toFileDTO(dtos.wallDto,  '平台边界数据文件'),
       dtos.earthDto && toFileDTO(dtos.earthDto, '土石方量'),
@@ -774,14 +820,14 @@ const save = async () => {
 
     const constructionSequence = bf.processes.map((p) => ({
       step:            p.key,
-      roadProcessCode: BLDG_PROCESS_CODE_MAP[p.key],
+      roadProcessCode: bldgProcessCodeMap.value[p.key],
       thickness:       p.needThickness ? (Number(p.thickness) || null) : null,
     }))
 
     const typeItem = {
       substationRelaType: tc,
       buildingMainHeight: bf.height ? Number(bf.height) : undefined,
-      buildingMainRange:  parsed.buildingMainRange  || undefined,
+      buildingMainRange:  parsed.buildingMainRange || undefined,
       earthworkCondition: SOIL_CONDITION_MAP[bf.soilType],
       earthworkVolumeStr: parsed.earthworkVolumeStr?.length
         ? parsed.earthworkVolumeStr
@@ -798,7 +844,7 @@ const save = async () => {
   }
 
   // 站内道路
-  if (form.checkedTypes.includes(4)) {
+  if (form.checkedTypes.includes(ROAD_TYPE_VALUE)) {
     const roadConstructionFiles = [
       roadDtos.centerDto    && toFileDTO(roadDtos.centerDto,    '道路中心线'),
       roadDtos.elevationDto && toFileDTO(roadDtos.elevationDto, '路面纵断高程海拔'),
@@ -811,7 +857,7 @@ const save = async () => {
     }))
 
     const roadItem = {
-      substationRelaType:   4,
+      substationRelaType:   ROAD_TYPE_VALUE,
       roadWidth:            roadForm.roadWidth ? Number(roadForm.roadWidth) : undefined,
       baseWidth:            roadForm.baseWidth ? Number(roadForm.baseWidth) : undefined,
       roadCenterLine:       roadParsed.roadCenterLine || undefined,
@@ -829,10 +875,8 @@ const save = async () => {
     substationTypes.push(roadItem)
   }
 
-  // 顶层施工图纸（单文件，包装成数组）
-  const constructionFiles = dwgDto
-    ? [toFileDTO(dwgDto, '升压站图纸文件')]
-    : []
+  // 顶层施工图纸
+  const constructionFiles = dwgDto ? [toFileDTO(dwgDto, '升压站图纸文件')] : []
 
   const payload = isEdit.value
     ? {
@@ -851,7 +895,6 @@ const save = async () => {
       await api.updatesubstation(payload)
     } else {
       await api.createsubstation(payload)
-      // 创建成功后刷新详情，确保后续再保存时 id 全部正确
       await getSubstationInfo()
     }
     isEdit.value  = true
@@ -869,6 +912,8 @@ const reset = () => {
 }
 
 onMounted(async () => {
+  // 先拉工序，保证 getSubstationInfo 回显工序时 reverse map / options 已就绪
+  await loadBldgProcessOptions()
   await getSubstationInfo()
 })
 

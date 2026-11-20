@@ -69,6 +69,42 @@
             </div>
           </el-form-item>
 
+          <!-- 挡墙数据 -->
+          <el-form-item label="挡墙数据">
+            <OmniUploader
+              v-model="form.wallModel"
+              accept=".xlsx"
+              biz-type="挡墙数据"
+              button-text="点击上传"
+              :user-name="userName"
+              :show-progress="true"
+              @start="() => isUploading = true"
+              @end="() => isUploading = false"
+              @success="(dto, file) => handleUploadSuccess('wall', dto, file)"
+              @remove="() => handleUploadRemove('wall')"
+              @error="handleUploadError"
+            />
+            <div class="upload-hint">支持xlsx格式</div>
+          </el-form-item>
+
+          <!-- 边沟数据 -->
+          <el-form-item label="边沟数据">
+            <OmniUploader
+              v-model="form.ditchModel"
+              accept=".xlsx"
+              biz-type="边沟数据"
+              button-text="点击上传"
+              :user-name="userName"
+              :show-progress="true"
+              @start="() => isUploading = true"
+              @end="() => isUploading = false"
+              @success="(dto, file) => handleUploadSuccess('ditch', dto, file)"
+              @remove="() => handleUploadRemove('ditch')"
+              @error="handleUploadError"
+            />
+            <div class="upload-hint">支持xlsx格式</div>
+          </el-form-item>
+
           <!-- 土石方情况 -->
           <el-form-item label="土石方情况">
             <el-radio-group v-model="form.soilType">
@@ -96,15 +132,16 @@ const props = defineProps({
 const userName = sessionStorage.getItem('userName')
 
 // ─── 状态标记 ─────────────────────────────────────────────────
-const isDirty         = ref(false)
-const isUploading     = ref(false)
-const isEdit          = ref(false)
+const isDirty          = ref(false)
+const isUploading      = ref(false)
+const isEdit           = ref(false)
 const platformDetailId = ref(null)
 
 // ─── 枚举映射 ─────────────────────────────────────────────────
 const SOIL_CONDITION_MAP         = { '岩质': 1, '土质': 2 }
 const SOIL_CONDITION_REVERSE_MAP = {
-  1: '岩质', 2: '土质'}
+  1: '岩质', 2: '土质', '1': '岩质', '2': '土质',
+}
 
 // ─── 表单（参与响应式，供 OmniUploader v-model 和 watch）──────
 const form = reactive({
@@ -112,17 +149,21 @@ const form = reactive({
   dwgModel:      null,
   boundaryModel: null,
   earthModel:    null,
+  wallModel:     null,   // 新增：挡墙数据
+  ditchModel:    null,   // 新增：边沟数据
 })
 
-// ─── 文件 DTO + 解析结果（普通对象，不参与响应式，不触发 watch）
+// ─── 文件 DTO + 解析结果（普通对象，不参与响应式）─────────────
 const fileDtos = {
-  dwgDto:      null,   // 吊装平台图纸
-  boundaryDto: null,   // 平台边界数据
-  earthDto:    null,   // 土石方量
+  dwgDto:      null,
+  boundaryDto: null,
+  earthDto:    null,
+  wallDto:     null,   // 新增
+  ditchDto:    null,   // 新增
 }
 const parsedData = {
-  hoistRange:         null,   // JSON.stringify(features)，来自 kml/kmz 解析
-  earthworkVolumeStr: null,   // 来自 checkStoneXls 解析
+  hoistRange:         null,
+  earthworkVolumeStr: null,
 }
 
 // ─── 边界数据解析（kml/kmz → features JSON 字符串）────────────
@@ -164,6 +205,14 @@ const handleUploadSuccess = (field, dto, file) => {
   } else if (field === 'earth') {
     fileDtos.earthDto = { ...dto }
     if (file) _parseEarthworkFile(file)
+
+  } else if (field === 'wall') {
+    // 挡墙数据：只存 DTO，不解析
+    fileDtos.wallDto = { ...dto }
+
+  } else if (field === 'ditch') {
+    // 边沟数据：只存 DTO，不解析
+    fileDtos.ditchDto = { ...dto }
   }
 }
 
@@ -172,12 +221,18 @@ const handleUploadRemove = (field) => {
     fileDtos.dwgDto = null
 
   } else if (field === 'boundary') {
-    fileDtos.boundaryDto      = null
-    parsedData.hoistRange     = null
+    fileDtos.boundaryDto  = null
+    parsedData.hoistRange = null
 
   } else if (field === 'earth') {
-    fileDtos.earthDto                = null
-    parsedData.earthworkVolumeStr    = null
+    fileDtos.earthDto             = null
+    parsedData.earthworkVolumeStr = null
+
+  } else if (field === 'wall') {
+    fileDtos.wallDto = null
+
+  } else if (field === 'ditch') {
+    fileDtos.ditchDto = null
   }
 }
 
@@ -192,17 +247,15 @@ const handleDownloadTemplate = (type) => {
 // ─── DTO 构建工具 ─────────────────────────────────────────────
 const toFileDTO = (dto, bizType) => ({
   fileBusinessType: bizType,
-  fileName:         dto.fileName  || dto.name      || '',
-  filePath:         dto.filePath  || dto.objectKey || '',
+  fileName:         dto.fileName   || dto.name      || '',
+  filePath:         dto.filePath   || dto.objectKey || '',
   fileSuffix:       dto.fileSuffix || '',
 })
 
 // ─── 数据回显 ─────────────────────────────────────────────────
 const getPlatformInfo = async () => {
   try {
-    // ⚠️ 方法名请对照 project.js 确认
     const res  = await api.getHoistPlatformDetail(props.projectId)
-    // 接口返回数组，取第一个元素
     const list = res?.data
     if (!Array.isArray(list) || list.length === 0) return
     const data = list[0]
@@ -210,7 +263,7 @@ const getPlatformInfo = async () => {
     isEdit.value           = true
     platformDetailId.value = data.id
 
-    // 土石方情况（服务端可能返回 ROCK/SOIL 或数字字符串 "1"/"2"）
+    // 土石方情况
     if (data.soilCondition) {
       form.soilType = SOIL_CONDITION_REVERSE_MAP[data.soilCondition] || '土质'
     }
@@ -220,13 +273,17 @@ const getPlatformInfo = async () => {
       const dwgFile   = data.hoistFiles.find(f => f.fileBusinessType === '吊装平台图纸文件')
       const boundFile = data.hoistFiles.find(f => f.fileBusinessType === '平台边界数据文件')
       const earthFile = data.hoistFiles.find(f => f.fileBusinessType === '土石方量')
+      const wallFile  = data.hoistFiles.find(f => f.fileBusinessType === '挡墙数据')
+      const ditchFile = data.hoistFiles.find(f => f.fileBusinessType === '边沟数据')
 
       if (dwgFile)   { fileDtos.dwgDto      = { ...dwgFile };   form.dwgModel      = { ...dwgFile }   }
       if (boundFile) { fileDtos.boundaryDto = { ...boundFile }; form.boundaryModel = { ...boundFile } }
       if (earthFile) { fileDtos.earthDto    = { ...earthFile }; form.earthModel    = { ...earthFile } }
+      if (wallFile)  { fileDtos.wallDto     = { ...wallFile };  form.wallModel     = { ...wallFile }  }
+      if (ditchFile) { fileDtos.ditchDto    = { ...ditchFile }; form.ditchModel    = { ...ditchFile } }
     }
 
-    // 解析数据回填（hoistRange 已是 JSON 字符串，直接存，不需要重新解析）
+    // 解析数据回填
     if (data.hoistRange)                 parsedData.hoistRange         = data.hoistRange
     if (data.earthworkVolumeStr?.length) parsedData.earthworkVolumeStr = data.earthworkVolumeStr
 
@@ -255,6 +312,8 @@ const save = async () => {
     fileDtos.dwgDto      && toFileDTO(fileDtos.dwgDto,      '吊装平台图纸文件'),
     fileDtos.boundaryDto && toFileDTO(fileDtos.boundaryDto, '平台边界数据文件'),
     fileDtos.earthDto    && toFileDTO(fileDtos.earthDto,    '土石方量'),
+    fileDtos.wallDto     && toFileDTO(fileDtos.wallDto,     '挡墙数据'),
+    fileDtos.ditchDto    && toFileDTO(fileDtos.ditchDto,    '边沟数据'),
   ].filter(Boolean)
 
   const payload = {
@@ -273,7 +332,6 @@ const save = async () => {
   }
 
   try {
-    // ⚠️ 方法名请对照 project.js 确认
     if (isEdit.value) {
       await api.updateHoistPlatform(payload)
     } else {
