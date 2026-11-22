@@ -42,6 +42,7 @@ import {
   buildRebarLines,
   disposeRebarLines,
   highlightRebarSpec,
+  hitTestRebarLines,
 } from '@/utils/potreeRebarUtils.js'
 import { frameWorldBounds } from '@/utils/potreeViewFitUtils.js'
 import {
@@ -58,6 +59,7 @@ import {
 import {
   bindOverlayClick,
   computeFeatureCenter,
+  createMeasurePopupTracker,
   findNearestCenter,
   getActiveCamera,
   project,
@@ -143,6 +145,12 @@ export function useIndicatorLayers(options) {
   let foundationDimensionObjects = []
   let foundationRebarObjects = []
   let beforeRebarObjects = []
+  let rebarClickBindings = []
+  let rebarPopupViewer = null
+  let pickedRebarLine = null
+  const rebarBarPopupApi = createMeasurePopupTracker(
+    () => rebarPopupViewer ?? getViewer(),
+  )
 
   // ── 土石方填挖方气泡窗 ────────────────────────────────────
   /**
@@ -744,14 +752,134 @@ export function useIndicatorLayers(options) {
   }
 
   /**
+   * 卸掉钢筋点选。不关钢筋质量卡。
+   *
+   * @returns {void}
+   */
+  const unbindRebarClicks = () => {
+    for (const binding of rebarClickBindings) binding.unbind()
+    rebarClickBindings = []
+  }
+
+  /**
+   * 按当前规格和点选重绘品红。规格包围盒不含单独点选的筋。
+   *
+   * @returns {object} 主屏规格命中范围
+   */
+  const applyRebarHighlight = () => {
+    const spec = selectedRebarSpec.value
+    const main = highlightRebarSpec(
+      foundationRebarObjects,
+      spec,
+      pickedRebarLine,
+    )
+    highlightRebarSpec(beforeRebarObjects, spec, pickedRebarLine)
+    return main
+  }
+
+  /**
+   * 关掉单根气泡，并去掉这根筋的点选高亮。规格高亮保留。
+   *
+   * @returns {void}
+   */
+  const closeClickedRebar = () => {
+    pickedRebarLine = null
+    rebarBarPopupApi.close()
+    applyRebarHighlight()
+  }
+
+  /**
+   * 打开单根气泡，锚在点击处离这根筋最近的点，并把该筋标成品红。
+   *
+   * @param {{record?: object, anchor?: object}|null} hit - 点选结果
+   * @param {MouseEvent} event - 点击事件
+   * @param {object} viewer - 被点中的 Viewer
+   * @returns {void}
+   */
+  const openRebarBarPopup = (hit, event, viewer) => {
+    const record = hit?.record
+    rebarPopupViewer = viewer
+    rebarBarPopupApi.measurePopup.value = {
+      visible: true,
+      x: event.clientX,
+      y: event.clientY,
+      indicator: 'rebar_bar',
+      stats: null,
+      feature: { properties: record?.properties ?? {} },
+      placement: 'anchor',
+      sampleName: '',
+    }
+    pickedRebarLine = record?.line ?? null
+    applyRebarHighlight()
+    if (hit?.anchor) rebarBarPopupApi.startTracking(hit.anchor)
+  }
+
+  /**
+   * 给一块点云画布绑定钢筋点选。该屏没有钢筋线时不绑。
+   *
+   * @param {object|null|undefined} viewer - Potree Viewer
+   * @param {Array} handles - 该屏上的钢筋线句柄
+   * @returns {{unbind: function}|null} 解绑句柄
+   */
+  const bindRebarCanvas = (viewer, handles) => {
+    const gl = viewer?.renderer?.domElement
+    if (!gl || !handles?.length) return null
+    return bindOverlayClick(gl, {
+      getViewer: () => viewer,
+      requireCamera: true,
+      hitTest: (event, { rect }) => hitTestRebarLines(
+        handles,
+        viewer,
+        event.clientX,
+        event.clientY,
+        rect,
+      ),
+      onHit: (hit, event) => openRebarBarPopup(hit, event, viewer),
+      onMiss: () => closeClickedRebar(),
+    })
+  }
+
+  /**
+   * 主屏和分屏施工前都绑定钢筋点选。
+   *
+   * @returns {void}
+   */
+  const bindRebarClicks = () => {
+    unbindRebarClicks()
+    const bindings = [
+      bindRebarCanvas(getViewer(), foundationRebarObjects),
+      bindRebarCanvas(getBeforeViewer?.(), beforeRebarObjects),
+    ]
+    rebarClickBindings = bindings.filter(Boolean)
+  }
+
+  /**
+   * 气泡对应的筋已被隐藏时关掉气泡。
+   *
+   * @returns {void}
+   */
+  const closeRebarBarIfHidden = () => {
+    const popup = rebarBarPopupApi.measurePopup.value
+    if (!popup?.visible) return
+    const shown = isRebarGroupShown(
+      popup.feature?.properties,
+      hiddenRebarGroups.value,
+    )
+    if (!shown) closeClickedRebar()
+  }
+
+  /**
    * 清理主屏钢筋线。不关指标卡。
    *
    * @returns {void}
    */
   const clearFoundationRebarLines = () => {
+    pickedRebarLine = null
+    rebarBarPopupApi.close()
     disposeRebarLines(foundationRebarObjects, getViewer())
     foundationRebarObjects = []
     selectedRebarSpec.value = null
+    unbindRebarClicks()
   }
 
   /**
@@ -767,8 +895,7 @@ export function useIndicatorLayers(options) {
   const clearRebarSelection = () => {
     if (!selectedRebarSpec.value) return
     selectedRebarSpec.value = null
-    highlightRebarSpec(foundationRebarObjects, null)
-    highlightRebarSpec(beforeRebarObjects, null)
+    applyRebarHighlight()
   }
 
   /**
@@ -786,6 +913,7 @@ export function useIndicatorLayers(options) {
         record.line.visible = isRebarGroupShown(record.properties, hidden)
       }
     }
+    closeRebarBarIfHidden()
   }
 
   const locateRebarSpec = (spec) => {
@@ -794,13 +922,18 @@ export function useIndicatorLayers(options) {
       clearRebarSelection()
       return
     }
-    const bounds = highlightRebarSpec(foundationRebarObjects, spec)
+    const bounds = highlightRebarSpec(
+      foundationRebarObjects,
+      spec,
+      pickedRebarLine,
+    )
     if (bounds.isEmpty()) {
       clearRebarSelection()
+      applyRebarHighlight()
       ElMessage.info('当前成果无可定位的钢筋')
       return
     }
-    highlightRebarSpec(beforeRebarObjects, spec)
+    highlightRebarSpec(beforeRebarObjects, spec, pickedRebarLine)
     selectedRebarSpec.value = spec
     if (hiddenRebarGroups.value.includes(spec.groupKey)) toggleRebarGroup(spec.groupKey)
     driveMainCamera?.()
@@ -873,6 +1006,7 @@ export function useIndicatorLayers(options) {
     foundationRebarObjects = drawRebarLines(getViewer(), geometry)
     beforeRebarObjects = drawRebarLines(getBeforeViewer?.(), geometry)
     applyRebarGroupVisibility()
+    bindRebarClicks()
   }
 
   /**
@@ -953,6 +1087,8 @@ export function useIndicatorLayers(options) {
     toggleRebarGroup,
     selectedRebarSpec,
     locateRebarSpec,
+    rebarBarPopup: rebarBarPopupApi.measurePopup,
+    closeRebarBarPopup: closeClickedRebar,
     clearRebarSelection,
     applyCloudRebarToggle,
     clearOverlaysForCloudReload,

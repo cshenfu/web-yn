@@ -171,26 +171,44 @@ export const buildRebarLines = (geometry = [], viewer, options = {}) => {
 }
 
 /**
- * 设置规格高亮，返回命中圆管的世界坐标包围盒。传 null 时恢复原材质。
+ * 规格命中，或这根圆管就是当前点选。
+ *
+ * @param {object} properties - 钢筋 properties
+ * @param {THREE.Object3D} line - 钢筋圆管
+ * @param {{groupKey: string, diameterMm: number}|null} spec - 扫描规格
+ * @param {THREE.Object3D|null} pickedLine - 点选的圆管
+ * @returns {{spec: boolean, picked: boolean}} 是否规格命中、是否点选
+ */
+function rebarHighlightMatch(properties, line, spec, pickedLine) {
+  const specMatch = !!spec
+    && properties.diameterBinMm === spec.diameterMm
+    && rebarGroupKey(properties) === spec.groupKey
+    && properties.identityConfirmed !== false
+  return { spec: specMatch, picked: !!pickedLine && line === pickedLine }
+}
+
+/**
+ * 设置规格或点选高亮。点选与规格都用品红。包围盒只包规格命中。
  *
  * @param {Array<object>} handles - buildRebarLines 的句柄
  * @param {{groupKey: string, diameterMm: number}|null} spec - 扫描规格
- * @returns {THREE.Box3} 命中范围，未命中时为空
+ * @param {THREE.Object3D|null} [pickedLine=null] - 点选的那根圆管
+ * @returns {THREE.Box3} 规格命中范围，未命中时为空
  */
-export function highlightRebarSpec(handles, spec) {
+export function highlightRebarSpec(handles, spec, pickedLine = null) {
   const bounds = new THREE.Box3()
   for (const handle of handles) {
     for (const { line, points, properties } of handle.records) {
-      const matches = spec && properties.diameterBinMm === spec.diameterMm
-        && rebarGroupKey(properties) === spec.groupKey
-        && properties.identityConfirmed !== false
-      if (matches) {
+      const match = rebarHighlightMatch(properties, line, spec, pickedLine)
+      if (match.spec || match.picked) {
         if (!handle.highlightMaterial) {
           handle.highlightMaterial = handle.material.clone()
           handle.highlightMaterial.color.setHex(REBAR_HIGHLIGHT_COLOR)
         }
         line.material = handle.highlightMaterial
-        for (const point of points) bounds.expandByPoint(point)
+        if (match.spec) {
+          for (const point of points) bounds.expandByPoint(point)
+        }
       } else {
         line.material = handle.material
       }
@@ -213,21 +231,90 @@ export const disposeRebarLines = (handles = [], viewer) => {
   }
 }
 
-const distanceToSegment = (px, py, ax, ay, bx, by) => {
+/**
+ * 点到线段的屏幕距离，以及最近点在线段上的比例。
+ *
+ * @param {number} px - 点 x
+ * @param {number} py - 点 y
+ * @param {number} ax - 线段起点 x
+ * @param {number} ay - 线段起点 y
+ * @param {number} bx - 线段终点 x
+ * @param {number} by - 线段终点 y
+ * @returns {{distance: number, t: number}} 距离与 0 到 1 的比例
+ */
+function distanceToSegment(px, py, ax, ay, bx, by) {
   const abx = bx - ax
   const aby = by - ay
   const lengthSquared = abx * abx + aby * aby
-  if (!lengthSquared) return Math.hypot(px - ax, py - ay)
-
-  const t = Math.max(
-    0,
-    Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lengthSquared),
-  )
-  return Math.hypot(px - (ax + t * abx), py - (ay + t * aby))
+  if (!lengthSquared) {
+    return { distance: Math.hypot(px - ax, py - ay), t: 0 }
+  }
+  const raw = ((px - ax) * abx + (py - ay) * aby) / lengthSquared
+  const t = Math.max(0, Math.min(1, raw))
+  const qx = ax + t * abx
+  const qy = ay + t * aby
+  return { distance: Math.hypot(px - qx, py - qy), t }
 }
 
 /**
- * Return the closest rebar line under a screen-space click.
+ * 把世界点投到画布像素。
+ *
+ * @param {THREE.Vector3} point - 世界坐标
+ * @param {object} camera - Three 相机
+ * @param {{width: number, height: number}} rect - 画布矩形
+ * @param {THREE.Vector3} target - 复用的投影向量
+ * @returns {{x: number, y: number, behind: boolean}} 像素坐标
+ */
+function projectToScreen(point, camera, rect, target) {
+  target.copy(point).project(camera)
+  return {
+    x: (target.x + 1) * 0.5 * rect.width,
+    y: (1 - target.y) * 0.5 * rect.height,
+    behind: target.z < -1 || target.z > 1,
+  }
+}
+
+/**
+ * 这根钢筋折线上离屏幕点最近的世界坐标。
+ *
+ * @param {object} record - 钢筋记录，含 points
+ * @param {object} camera - Three 相机
+ * @param {{width: number, height: number}} rect - 画布矩形
+ * @param {number} targetX - 画布内 x
+ * @param {number} targetY - 画布内 y
+ * @param {THREE.Vector3} projected - 复用的投影向量
+ * @returns {{distance: number, anchor: THREE.Vector3}|null} 无有效段时为 null
+ */
+function closestPointOnRebar(record, camera, rect, targetX, targetY, projected) {
+  let best = null
+  for (let i = 1; i < record.points.length; i += 1) {
+    const start = projectToScreen(record.points[i - 1], camera, rect, projected)
+    const end = projectToScreen(record.points[i], camera, rect, projected)
+    if (start.behind && end.behind) continue
+    const hit = distanceToSegment(targetX, targetY, start.x, start.y, end.x, end.y)
+    if (best && hit.distance >= best.distance) continue
+    best = {
+      distance: hit.distance,
+      anchor: new THREE.Vector3().lerpVectors(
+        record.points[i - 1],
+        record.points[i],
+        hit.t,
+      ),
+    }
+  }
+  return best
+}
+
+/**
+ * 找离屏幕点击最近的钢筋，锚点是该筋上离点击最近的位置。
+ *
+ * @param {Array<object>} handles - buildRebarLines 的句柄
+ * @param {object} viewer - Potree Viewer
+ * @param {number} clientX - 点击 clientX
+ * @param {number} clientY - 点击 clientY
+ * @param {{left: number, top: number, width: number, height: number}} rect - 画布矩形
+ * @param {number} [threshold=10] - 命中像素阈值
+ * @returns {{record: object, anchor: THREE.Vector3}|null} 未命中时为 null
  */
 export const hitTestRebarLines = (
   handles,
@@ -250,24 +337,17 @@ export const hitTestRebarLines = (
   for (const handle of handles ?? []) {
     for (const record of handle.records ?? []) {
       if (record.line?.visible === false) continue
-      for (let i = 1; i < record.points.length; i += 1) {
-        projected.copy(record.points[i - 1]).project(camera)
-        const ax = (projected.x + 1) * 0.5 * rect.width
-        const ay = (1 - projected.y) * 0.5 * rect.height
-        const aBehind = projected.z < -1 || projected.z > 1
-
-        projected.copy(record.points[i]).project(camera)
-        const bx = (projected.x + 1) * 0.5 * rect.width
-        const by = (1 - projected.y) * 0.5 * rect.height
-        const bBehind = projected.z < -1 || projected.z > 1
-
-        if (aBehind && bBehind) continue
-        const distance = distanceToSegment(targetX, targetY, ax, ay, bx, by)
-        if (distance < closestDistance) {
-          closestDistance = distance
-          closest = record
-        }
-      }
+      const hit = closestPointOnRebar(
+        record,
+        camera,
+        rect,
+        targetX,
+        targetY,
+        projected,
+      )
+      if (!hit || hit.distance >= closestDistance) continue
+      closestDistance = hit.distance
+      closest = { record, anchor: hit.anchor }
     }
   }
 

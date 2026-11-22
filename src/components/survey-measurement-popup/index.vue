@@ -7,7 +7,39 @@
   >
     <IndicatorCardHeader :title="cardTitle" @close="$emit('close')" />
 
-    <div v-if="isSurveyPoint && stats" class="smp__stats">
+    <div v-if="isRebarBar" class="smp__stats smp__stats--pair">
+      <div class="smp__stat">
+        <span class="smp__stat-label">钢筋直径：</span>
+        <span class="smp__stat-num">{{ rebarBar.diameterText }}</span>
+      </div>
+      <div class="smp__stat">
+        <span class="smp__stat-label">长度：</span>
+        <span class="smp__stat-num">{{ rebarBar.lengthText }}</span>
+      </div>
+    </div>
+
+    <div v-if="isRebarBar" class="smp__table-wrap">
+      <table class="smp__table">
+        <thead>
+          <tr>
+            <th class="smp__th">采样</th>
+            <th class="smp__th">指标</th>
+            <th class="smp__th">扫描</th>
+            <th class="smp__th">设计</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="smp__td">&nbsp;</td>
+            <td class="smp__td">&nbsp;</td>
+            <td class="smp__td">&nbsp;</td>
+            <td class="smp__td">&nbsp;</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div v-else-if="isSurveyPoint && stats" class="smp__stats">
       <div class="smp__stat">
         <span class="smp__stat-label">总采样数：</span>
         <span class="smp__stat-num">{{ stats.totalSamples }}</span>
@@ -243,7 +275,7 @@ import {
   SHOW_QUALIFICATION_FIELDS,
   filterQualificationRows,
 } from '@/utils/potreeIndicatorCardConfig.js'
-import { buildRebarSummary } from '@/utils/rebarCardSummary.js'
+import { buildRebarSummary, rebarBarPopupContent } from '@/utils/rebarCardSummary.js'
 
 const SURVEY_INDICATORS = new Set([
   'road_width',
@@ -343,12 +375,17 @@ const META_MAP = {
 }
 
 const isSurveyPoint = computed(() => SURVEY_INDICATORS.has(props.indicator))
+const isRebarBar = computed(() => props.indicator === 'rebar_bar')
 
 /**
  * 当前采样点 feature.properties（兼容直接传 feature 对象）。
  * 必须定义在 meta 之前，meta 要读它来取偏差 / 合格值单位。
  */
 const p = computed(() => props.feature?.properties ?? props.feature ?? null)
+
+const rebarBar = computed(() => (
+  isRebarBar.value ? rebarBarPopupContent(p.value) : null
+))
 
 /**
  * 采样点卡片元数据。
@@ -435,6 +472,7 @@ const summaryModel = computed(() => {
 })
 
 const cardTitle = computed(() => {
+  if (rebarBar.value) return rebarBar.value.title
   if (isSurveyPoint.value) return meta.value.title
   return summaryModel.value?.title || props.indicator
 })
@@ -859,6 +897,9 @@ function summaryDesignClass(row) {
   gap: 4px 8px;
   padding: 16px 16px 0;
   box-sizing: border-box;
+}
+.smp__stats--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .smp__stat {
   display: flex;

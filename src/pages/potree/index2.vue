@@ -63,6 +63,16 @@
       @locate-rebar-spec="locateRebarSpec"
     />
 
+    <SurveyMeasurementPopup
+      :visible="rebarBarPopup.visible"
+      :x="rebarBarPopup.x"
+      :y="rebarBarPopup.y"
+      :indicator="rebarBarPopup.indicator"
+      :feature="rebarBarPopup.feature"
+      :placement="rebarBarPopup.placement"
+      @close="closeRebarBarPopup"
+    />
+
     <!-- 土石方填挖方气泡窗（复用 index2.vue 的 .zone-tag 结构与样式） -->
     <div
       v-if="earthworkZone.visible"
@@ -267,6 +277,8 @@ const {
   selectedRebarSpec,
   locateRebarSpec,
   clearRebarSelection,
+  rebarBarPopup,
+  closeRebarBarPopup,
 } = layersApi
 
 const closeMeasurePopup = () => {

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Scene } from 'three'
+import { OrthographicCamera, Scene } from 'three'
 import {
   anchorPolyline,
   buildRebarLines,
   disposeRebarLines,
   highlightRebarSpec,
+  hitTestRebarLines,
 } from '../src/utils/potreeRebarUtils.js'
 
 test('ring vertices stay meter-scale after leaving EPSG:4543 origin', () => {
@@ -67,4 +68,63 @@ test('diameter highlight includes confirmed segments in the selected group and r
   disposeRebarLines(handles, viewer)
   assert.ok(disposed)
   assert.equal(viewer.scene.scene.children.length, 0)
+})
+
+test('clicked rebar turns magenta and does not enlarge the spec bounds', () => {
+  const viewer = { scene: { scene: new Scene() } }
+  const geometry = [32, 36].map((diameterBinMm, index) => ({
+    properties: {
+      layer: 'bottom',
+      rebarType: 'radial',
+      diameterBinMm,
+    },
+    coordinates: [[index, 0, 0], [index, 1, 0]],
+  }))
+  const handles = buildRebarLines(geometry, viewer)
+  const [handle] = handles
+  const picked = handle.records[1].line
+  const bounds = highlightRebarSpec(handles, null, picked)
+  assert.equal(handle.records[0].line.material, handle.material)
+  assert.equal(picked.material.color.getHex(), 0xff00ff)
+  assert.ok(bounds.isEmpty())
+
+  const spec = { groupKey: 'rebar.bottom.radial', diameterMm: 32 }
+  const specBounds = highlightRebarSpec(handles, spec, picked)
+  assert.equal(handle.records[0].line.material.color.getHex(), 0xff00ff)
+  assert.equal(picked.material.color.getHex(), 0xff00ff)
+  assert.equal(specBounds.min.x, 0 - 0.026)
+  assert.equal(specBounds.max.x, 0 + 0.026)
+
+  highlightRebarSpec(handles, spec, null)
+  assert.equal(picked.material, handle.material)
+  assert.equal(handle.records[0].line.material.color.getHex(), 0xff00ff)
+  disposeRebarLines(handles, viewer)
+})
+
+test('click anchor stays on the nearest point of the hit rebar', () => {
+  const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100)
+  camera.position.set(0, 0, 20)
+  camera.lookAt(0, 0, 0)
+  camera.updateProjectionMatrix()
+  camera.updateMatrixWorld(true)
+  const viewer = {
+    scene: { scene: new Scene(), getActiveCamera: () => camera },
+  }
+  const geometry = [
+    {
+      properties: { rebarId: 'near', layer: 'bottom', rebarType: 'radial' },
+      coordinates: [[-8, 0, 0], [8, 0, 0]],
+    },
+    {
+      properties: { rebarId: 'far', layer: 'top', rebarType: 'circular' },
+      coordinates: [[-8, 6, 0], [8, 6, 0]],
+    },
+  ]
+  const handles = buildRebarLines(geometry, viewer)
+  const rect = { left: 0, top: 0, width: 200, height: 200 }
+  const hit = hitTestRebarLines(handles, viewer, 170, 100, rect)
+  assert.equal(hit.record.properties.rebarId, 'near')
+  assert.ok(Math.abs(hit.anchor.x - 7) < 0.25)
+  assert.ok(Math.abs(hit.anchor.y) < 0.25)
+  disposeRebarLines(handles, viewer)
 })

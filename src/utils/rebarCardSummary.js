@@ -8,6 +8,10 @@ const PASS_STATUS = new Set(['合格', '通过', '符合'])
 const FAIL_STATUS = new Set(['不合格', '不通过', '不符合'])
 const UPPER_REBAR_GROUPS = ['rebar.top.radial', 'rebar.top.circular']
 const LOWER_REBAR_GROUPS = ['rebar.bottom.radial', 'rebar.bottom.circular']
+const REBAR_BAR_TITLE = {
+  circular: '环向钢筋',
+  radial: '纵向钢筋',
+}
 
 /**
  * 钢筋分组键。优先用 indicatorKey，否则用 layer 与 rebarType 拼出来。
@@ -86,6 +90,50 @@ export function rebarCardKeptAcrossReload(popup) {
     feature: popup.feature ?? null,
     placement: 'center',
     sampleName: popup.sampleName ?? '',
+  }
+}
+
+/**
+ * 单根钢筋的测量值。空值或非数字为 -，否则最多 3 位小数并带单位。
+ *
+ * @param {*} value - 直径或长度
+ * @param {string} unit - 单位，mm 或 m
+ * @returns {string} 展示文本
+ */
+function formatRebarMeasure(value, unit) {
+  if (value == null || value === '') return '-'
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return '-'
+  const text = amount.toFixed(3).replace(/\.?0+$/, '')
+  return `${text}${unit}`
+}
+
+/**
+ * 单根钢筋气泡标题。现场说的纵向筋即 radial。
+ *
+ * @param {object|null|undefined} properties - geometry.properties
+ * @returns {string} 环向钢筋、纵向钢筋，或无法识别时的钢筋
+ */
+function rebarBarTitle(properties) {
+  const typed = REBAR_BAR_TITLE[properties?.rebarType]
+  if (typed) return typed
+  const name = properties?.indicatorName ?? ''
+  if (name.includes('环向')) return REBAR_BAR_TITLE.circular
+  if (name.includes('径向') || name.includes('纵向')) return REBAR_BAR_TITLE.radial
+  return name || '钢筋'
+}
+
+/**
+ * 单根钢筋气泡的标题、直径和长度。采样表不在这里填。
+ *
+ * @param {object|null|undefined} properties - geometry.properties
+ * @returns {{title: string, diameterText: string, lengthText: string}} 展示文案
+ */
+export function rebarBarPopupContent(properties) {
+  return {
+    title: rebarBarTitle(properties),
+    diameterText: formatRebarMeasure(properties?.diameterMm, 'mm'),
+    lengthText: formatRebarMeasure(properties?.lengthM, 'm'),
   }
 }
 

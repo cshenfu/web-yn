@@ -5,6 +5,7 @@ import {
   defaultHiddenRebarGroups,
   hiddenRebarGroupsAfterCloudToggle,
   isRebarGroupShown,
+  rebarBarPopupContent,
   rebarCardKeptAcrossReload,
   rebarGroupKey,
 } from '../src/utils/rebarCardSummary.js'
@@ -191,6 +192,35 @@ test('cloud toggle only changes that side of rebar groups', () => {
   ])
   const afterOn = hiddenRebarGroupsAfterCloudToggle(beforeOff, 'after', true)
   assert.deepEqual(afterOn, ['rebar.bottom.radial', 'rebar.bottom.circular'])
+})
+
+test('clicked rebar popup shows diameter and length only', () => {
+  assert.deepEqual(
+    rebarBarPopupContent({
+      rebarType: 'circular',
+      diameterMm: 40.113,
+      lengthM: 23.179,
+      indicatorName: '上层环向筋',
+    }),
+    { title: '环向钢筋', diameterText: '40.113mm', lengthText: '23.179m' },
+  )
+  const radial = rebarBarPopupContent({
+    rebarType: 'radial',
+    diameterMm: 32,
+    lengthM: 7.662,
+  })
+  assert.equal(radial.title, '纵向钢筋')
+  assert.equal(radial.diameterText, '32mm')
+  assert.equal(radial.lengthText, '7.662m')
+  assert.deepEqual(
+    rebarBarPopupContent({ indicatorName: '下层径向筋' }),
+    { title: '纵向钢筋', diameterText: '-', lengthText: '-' },
+  )
+  assert.deepEqual(rebarBarPopupContent(null), {
+    title: '钢筋',
+    diameterText: '-',
+    lengthText: '-',
+  })
 })
 
 test('rebar card stays after cloud reload closes the popup', () => {
