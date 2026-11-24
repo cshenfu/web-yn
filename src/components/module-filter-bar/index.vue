@@ -84,6 +84,75 @@
         @click="stepPointPixelSize(1)"
       >+</button>
     </div>
+
+    <div class="mf-measure" role="group" aria-label="点云测量工具">
+      <span class="mf-measure__label">测量</span>
+      <button
+        type="button"
+        class="mf-measure__btn"
+        :class="{ 'mf-measure__btn--active': measureMode === 'distance' }"
+        :aria-pressed="measureMode === 'distance'"
+        :disabled="measureDisabled"
+        :title="measureMode === 'distance' ? '取消测距' : '长度测量'"
+        @click="onMeasureToggle('distance')"
+      >
+        <span class="mf-measure__chip">
+          <svg class="mf-measure__icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path
+              d="M2.5 10.7 10.7 2.5 13.5 5.3 5.3 13.5 Z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.35"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M6.2 7 7.6 8.4M8.4 4.8 9.8 6.2M4 9.2 5.4 10.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+            />
+          </svg>
+          长度
+        </span>
+      </button>
+      <button
+        type="button"
+        class="mf-measure__btn"
+        :class="{ 'mf-measure__btn--active': measureMode === 'area' }"
+        :aria-pressed="measureMode === 'area'"
+        :disabled="measureDisabled"
+        :title="measureMode === 'area' ? '取消测面' : '面积测量'"
+        @click="onMeasureToggle('area')"
+      >
+        <span class="mf-measure__chip">
+          <svg class="mf-measure__icon" viewBox="0 0 16 16" aria-hidden="true">
+            <polygon
+              points="3,12.5 4.5,4.2 12.2,3.2 13.2,11.2"
+              fill="currentColor"
+              fill-opacity="0.16"
+              stroke="currentColor"
+              stroke-width="1.35"
+              stroke-linejoin="round"
+            />
+            <circle cx="3" cy="12.5" r="1.2" fill="currentColor" />
+            <circle cx="4.5" cy="4.2" r="1.2" fill="currentColor" />
+            <circle cx="12.2" cy="3.2" r="1.2" fill="currentColor" />
+            <circle cx="13.2" cy="11.2" r="1.2" fill="currentColor" />
+          </svg>
+          面积
+        </span>
+      </button>
+      <button
+        type="button"
+        class="mf-measure__btn"
+        :disabled="!hasMeasurements && !measureMode"
+        title="清除全部测量"
+        @click="$emit('clear-measure')"
+      >
+        <span class="mf-measure__chip">清除</span>
+      </button>
+    </div>
     </div>
     <div v-if="sheetOpen" class="mf-sheet-mask" @click="closeSheet"></div>
 
@@ -118,6 +187,9 @@ const props = defineProps({
   splitCompareDisabled: { type: Boolean, default: true },
   moduleName: { type: String, default: '' },
   pointPixelSize: { type: Number, default: POINT_PIXEL_MIN },
+  measureMode: { type: String, default: '' },
+  measureDisabled: { type: Boolean, default: true },
+  hasMeasurements: { type: Boolean, default: false },
 })
 
 const emit = defineEmits([
@@ -128,6 +200,8 @@ const emit = defineEmits([
   'processViewChange',
   'update:pointPixelSize',
   'exit-fullscreen',
+  'toggle-measure',
+  'clear-measure',
 ])
 
 const rootRef = ref(null)
@@ -179,6 +253,18 @@ const stepPointPixelSize = (delta) => {
   const next = props.pointPixelSize + delta
   if (next < POINT_PIXEL_MIN || next > POINT_PIXEL_MAX) return
   emit('update:pointPixelSize', next)
+}
+
+/**
+ * 切换长度或面积测量；禁用时忽略，移动端触发后顺带收起抽屉。
+ *
+ * @param {'distance'|'area'} mode - 测量模式
+ * @returns {void}
+ */
+const onMeasureToggle = (mode) => {
+  if (props.measureDisabled) return
+  if (sheetOpen.value) closeSheet()
+  emit('toggle-measure', mode)
 }
 
 const onDocMouseDown = (event) => {
@@ -302,6 +388,70 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocMouseDown))
   font-size: 14px;
   line-height: 14px;
   text-align: center;
+}
+
+.mf-measure {
+  display: flex;
+  align-items: center;
+  height: var(--mf-control-height);
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(13.591px);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.mf-measure__label {
+  margin-right: 2px;
+  color: var(--mf-text);
+  font-size: 14px;
+  line-height: 14px;
+  flex-shrink: 0;
+}
+.mf-measure__btn {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--mf-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.mf-measure__chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.4);
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.mf-measure__icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.mf-measure__btn--active {
+  color: var(--mf-text-link);
+}
+.mf-measure__btn--active .mf-measure__chip,
+.mf-measure__btn:hover:not(:disabled) .mf-measure__chip {
+  background: #E6F4FF;
+}
+.mf-measure__btn:hover:not(:disabled) {
+  color: var(--mf-text-link);
+}
+.mf-measure__btn:disabled {
+  color: #BBB;
+  cursor: not-allowed;
 }
 
 .mf-controls {

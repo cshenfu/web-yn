@@ -114,6 +114,7 @@ async function probePotreeUrl(url) {
  */
 export function usePotreeViewer({ getPageType, getClearLayers }) {
   const cloudLoading = ref(false)
+  const cloudReady = ref(false)
   const cloudEmptyHint = ref('')
   const beforeCloudLoading = ref(false)
   const pointPixelSize = ref(POINT_PIXEL_DEFAULT)
@@ -278,6 +279,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       return
     }
     currentPointCloud = event.pointcloud
+    cloudReady.value = true
     viewer.scene.addPointCloud(currentPointCloud)
     applyPointPixelSize(currentPointCloud.material, pointPixelSize.value)
     applyLoadedCloudView()
@@ -311,6 +313,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
       shapeNode = null
     }
     currentPointCloud = null
+    cloudReady.value = false
     // ── 钢筋层切换 ──
     currentPointCloudUrls = []
   }
@@ -429,6 +432,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
           if (pending > 0) return
 
           currentPointCloud = loadedPCs[0]
+          cloudReady.value = true
           currentPointCloudUrls = okUrls.slice()
           applyLoadedCloudView()
           startLruCleanup()
@@ -647,6 +651,7 @@ export function usePotreeViewer({ getPageType, getClearLayers }) {
 
   return {
     cloudLoading,
+    cloudReady,
     cloudEmptyHint,
     beforeCloudLoading,
     pointPixelSize,

@@ -175,6 +175,7 @@ function handleOverlayClick(state, event) {
   const dy = event.clientY - downY
   if (Math.hypot(dx, dy) > dragThreshold) return
   const viewer = options.getViewer?.() ?? null
+  if (viewer?.__measuringActive) return
   const cam = getActiveCamera(viewer)
   if (options.requireCamera && !cam) return
   const rect = gl.getBoundingClientRect()

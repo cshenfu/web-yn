@@ -22,7 +22,12 @@
       :split-compare-disabled="filterBar.splitCompareDisabled"
       :module-name="moduleName"
       :point-pixel-size="pointPixelSize"
+      :measure-mode="measureMode"
+      :measure-disabled="measureDisabled"
+      :has-measurements="hasMeasurements"
       @update:point-pixel-size="setPointPixelSize"
+      @toggle-measure="toggleMeasure"
+      @clear-measure="clearMeasurements"
       @back="backToProject"
       @exit-fullscreen="exitCloudFullscreen"
       @update:entity-value="onEntityChange"
@@ -36,6 +41,9 @@
     </div>
     <div v-else-if="cloudEmptyHint" class="cloud-empty-hint">
       <span>{{ cloudEmptyHint }}</span>
+    </div>
+    <div v-else-if="measureHint" class="measure-hint">
+      <span>{{ measureHint }}</span>
     </div>
 
     <SurveyPointListPanel
@@ -151,6 +159,7 @@ import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
 import { usePotreeViewer } from './usePotreeViewer.js'
+import { usePotreeMeasure } from './usePotreeMeasure.js'
 import { useIndicatorLayers } from './useIndicatorLayers.js'
 import { useModuleProcess } from './useModuleProcess.js'
 import { useMobileViewport } from '@/composables/useMobileViewport'
@@ -202,11 +211,28 @@ const dataGetters = {
 }
 
 const layersRef = { api: null }
+const measureRef = { api: null }
+
+/**
+ * 重载点云前清理叠加层与当前测量。
+ *
+ * @returns {void}
+ */
+const clearBeforeCloudReload = () => {
+  measureRef.api?.clearMeasurements()
+  layersRef.api?.clearOverlaysForCloudReload()
+}
 
 const viewerApi = usePotreeViewer({
   getPageType: () => currentPageType.value,
-  getClearLayers: () => layersRef.api?.clearOverlaysForCloudReload,
+  getClearLayers: () => clearBeforeCloudReload,
 })
+
+const measureApi = usePotreeMeasure({
+  getViewer: viewerApi.getViewer,
+  hasPointCloud: viewerApi.hasPointCloud,
+})
+measureRef.api = measureApi
 
 const popupApi = createMeasurePopupTracker(() => viewerApi.getViewer())
 
@@ -263,11 +289,22 @@ const {
 
 const {
   cloudLoading,
+  cloudReady,
   cloudEmptyHint,
   beforeCloudLoading,
   pointPixelSize,
   setPointPixelSize,
 } = viewerApi
+const {
+  activeMode: measureMode,
+  measureCount,
+  getActiveHint,
+  toggleMeasure,
+  clearMeasurements,
+} = measureApi
+const measureDisabled = computed(() => !cloudReady.value || cloudLoading.value)
+const hasMeasurements = computed(() => measureCount.value > 0)
+const measureHint = computed(() => getActiveHint())
 const { measurePopup } = popupApi
 const {
   indicatorLegend,
@@ -371,6 +408,7 @@ watch(
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', hideRotatePromptIfReady)
   releasePointCloudStage()
+  measureApi.dispose()
   layersApi.clearAllLayers()
   popupApi.stopTracking()
   viewerApi.destroy()
@@ -460,7 +498,8 @@ onUnmounted(() => {
 }
 
 .custom-loading,
-.cloud-empty-hint {
+.cloud-empty-hint,
+.measure-hint {
   position: absolute;
   top: calc(var(--vis-header-height, 56px) + var(--vis-toolbar-offset, 12px) + 40px + 8px);
   left: 50%;
