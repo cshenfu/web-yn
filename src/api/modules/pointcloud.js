@@ -40,6 +40,23 @@ export async function getHoistData(data) {
     );
 }
 
+/**
+ * 按项目与建筑物编号获取升压站可视化工序成果。
+ *
+ * @param {object} data - 查询参数
+ * @param {number|string} data.projectId - 项目 ID
+ * @param {string} data.buildCode - 建筑物编号，如 S01 综合楼、S04 站内道路
+ * @param {number|string} data.processCode - 工序编码
+ * @param {boolean} [data.previousProcessFlag] - 是否同时返回上一工序
+ * @returns {Promise<object>} 接口响应
+ */
+export async function getSubstationData(data) {
+    return await publicService.post(
+        `/admin-api/det/show/substation/getSubstationShowDataByProjectId`,
+        data,
+    );
+}
+
 
 
 // 获取数据总览
