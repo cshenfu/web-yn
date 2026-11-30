@@ -15,7 +15,6 @@ import {
   getSelectOptionLabel,
   hasSelectValue,
 } from '@/utils/potreeDefaultSelection.js'
-import { getBoosterProcessData } from './boosterMockData.js'
 import {
   EMPTY_CLOUD_HINT,
   FOUNDATION_POINT_CLOUD_URL,
@@ -380,19 +379,36 @@ export function useModuleProcess(options) {
   }
 
   /**
+   * 请求升压站建筑物工序成果。
+   * buildCode 暂时取当前选中的建筑物名称/编号，后续根据接口实际数据核对。
+   *
+   * @param {number|string} processCode - 工序编码
+   * @returns {Promise<object>} 接口响应
+   */
+  const fetchBoosterProcessData = (processCode) => {
+    const rawProjectId = route.query.projectId
+    const projectId = Number(rawProjectId)
+    const rawCode = Number(processCode)
+    return api.getSubstationData({
+      projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
+      buildCode: selectedEntity.value,
+      processCode: Number.isFinite(rawCode) ? rawCode : processCode,
+      previousProcessFlag: true,
+    })
+  }
+
+  /**
    * 按当前模块请求工序成果。
    *
    * @param {number|string} processCode - 工序编码
-   * @returns {Promise<object|null>} 接口或 mock 响应
+   * @returns {Promise<object|null>} 对应模块接口响应
    */
   const fetchModuleProcessData = async (processCode) => {
     const page = currentPageType.value
     if (page === 'road') return fetchRoadProcessData(processCode)
     if (page === 'foundation') return fetchFoundationProcessData(processCode)
     if (page === 'lifting') return fetchHoistProcessData(processCode)
-    if (page === 'booster') {
-      return getBoosterProcessData(selectedEntity.value, processCode)
-    }
+    if (page === 'booster') return fetchBoosterProcessData(processCode)
     return null
   }
 
