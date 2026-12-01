@@ -59,6 +59,27 @@ const EARTHWORK_POINT_CLOUD_CODES = new Set(['potree'])
 const EARTHWORK_RENDER_CODES = new Set(['earthwork_volume', 'struct_dim'])
 
 /**
+ * 升压站建筑物名称 → 后端 buildCode 枚举值。
+ * 注意：升压站接口使用 buildCode，不可直接传 getExistTaskData 的 targetName。
+ */
+const SUBSTATION_BUILD_CODE_MAP = {
+  '整站场地平整': 1,
+  '综合楼': 2,
+  '生产楼': 3,
+  '附属用房（水泵房）': 4,
+  '危废间': 5,
+  '事故油池': 6,
+  '站内道路': 7,
+  '主变及构架': 8,
+  'SVG': 9,
+  '站用变': 10,
+  '出线构架': 11,
+  '避雷针': 12,
+  '围墙': 13,
+  '绿化': 14,
+}
+
+/**
  * 判断 callBackDTOList 是否为"多组"结构（风机基础土石方工序）。
  *
  * @param {*} list - callBackDTOList
@@ -391,7 +412,7 @@ export function useModuleProcess(options) {
     const rawCode = Number(processCode)
     return api.getSubstationData({
       projectId: Number.isFinite(projectId) ? projectId : rawProjectId,
-      buildCode: selectedEntity.value,
+      buildCode: SUBSTATION_BUILD_CODE_MAP[selectedEntity.value],
       processCode: Number.isFinite(rawCode) ? rawCode : processCode,
       previousProcessFlag: true,
     })
