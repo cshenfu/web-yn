@@ -16,9 +16,10 @@ const GEOM_TYPE_MAP = {
   center_offset: 'LineString',
   path_offset: 'Polygon',
   wall_overlay: 'Polygon',
+  building_area: 'Polygon',
 }
 
-const POLYGON_CODES = new Set(['path_offset', 'wall_overlay'])
+const POLYGON_CODES = new Set(['path_offset', 'wall_overlay', 'building_area'])
 
 export const WALL_LAYER_INDICATORS = new Set([
   'wall_length',
@@ -272,9 +273,20 @@ export function buildRoadData(grouped) {
         : [],
       geojson: {
         type: 'FeatureCollection',
-        features: (entry.geometry ?? []).map((item) =>
-          buildGeoJsonFeature(code, geomType, item),
-        ),
+        features: (entry.geometry ?? []).map((item) => {
+          const feature = buildGeoJsonFeature(code, geomType, item)
+          if (code === 'building_area') {
+            const measurement = item?.properties?.measurement
+            feature.properties = {
+              ...feature.properties,
+              label: '建筑面积',
+              area: measurement,
+              color: '#22C55E',
+              opacity: 0.3,
+            }
+          }
+          return feature
+        }),
       },
     }
   }
