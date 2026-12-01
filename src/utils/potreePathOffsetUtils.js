@@ -456,10 +456,10 @@ function createPointCloudSampler(viewer, bounds) {
   if (!count) return null
   return (x, y) => {
     const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
-    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
       for (const p of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
         const d2 = (p.x - x) ** 2 + (p.y - y) ** 2
-        if (d2 <= 9) near.push({ z: p.z, d2 })
+        if (d2 <= 64) near.push({ z: p.z, d2 })
       }
     }
     if (!near.length) return null
@@ -476,7 +476,7 @@ function createPointCloudSampler(viewer, bounds) {
 function ringHasZ(ring) {
   const open = ring?.length > 1 && ring[0][0] === ring[ring.length - 1][0]
     && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring
-  return open.length >= 3 && open.every((pt) => Number.isFinite(Number(pt?.[2])))
+  return open.length >= 3 && open.every((pt) => pt?.[2] != null && Number.isFinite(Number(pt[2])))
 }
 
 function buildDrapedPolygonGeometry(ring, origin, sampleZ, divisions = 8) {
