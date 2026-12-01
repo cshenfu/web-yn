@@ -207,7 +207,13 @@ function collectGroups(groups) {
       continue
     }
 
-    if (grouped[entry.code]) continue
+    if (grouped[entry.code]) {
+      // 升压站同一工序可能按建筑物拆成多组，建筑面积需要合并全部轮廓。
+      if (entry.code === 'building_area') {
+        grouped[entry.code].geometry.push(...(entry.geometry ?? []))
+      }
+      continue
+    }
     grouped[entry.code] = {
       code: entry.code,
       name: entry.name,
