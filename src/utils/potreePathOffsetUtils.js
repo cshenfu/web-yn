@@ -430,15 +430,18 @@
 function createPointCloudSampler(viewer, bounds) {
   const cells = new Map(), seen = new Set(), size = 1
   let count = 0, maxZ = -Infinity, visitedNodeCount = 0, loadedNodeCount = 0
-  let positionGeometryCount = 0
+  let positionGeometryCount = 0, totalPointCount = 0
+  let worldMinX = Infinity, worldMaxX = -Infinity
+  let worldMinY = Infinity, worldMaxY = -Infinity
+  let nearPointCount = 0
   const clouds = viewer?.scene?.pointclouds ?? []
 
-  // Potree 的可见节点集合在部分视角/加载时机下可能为空。
-  // 与项目已有的 potreeWidthUtils.sampleAllZ 一致，从 octree root
-  // 遍历已经加载的节点几何，避免仅依赖 cloud.visibleNodes。
+  // 与 potreeWidthUtils.sampleAllZ 保持一致：
+  // 从 root 遍历已加载节点，使用 matrixWorld.elements 手动转换世界坐标。
   for (const cloud of clouds) {
     cloud.updateMatrixWorld?.(true)
-    const matrix = cloud.matrixWorld
+    const e = cloud.matrixWorld?.elements
+    if (!e) continue
     const stack = cloud.root ? [cloud.root] : []
 
     while (stack.length) {
@@ -446,22 +449,12 @@ function createPointCloudSampler(viewer, bounds) {
       if (!node) continue
       visitedNodeCount++
 
-      // 节点包围盒先转换到世界坐标并裁剪，避免扫描整份点云。
-      const nodeBox = node.boundingBox
-      if (nodeBox && matrix) {
-        const worldBox = nodeBox.clone().applyMatrix4(matrix)
-        if (worldBox.max.x < bounds.minX - 3 || worldBox.min.x > bounds.maxX + 3
-          || worldBox.max.y < bounds.minY - 3 || worldBox.min.y > bounds.maxY + 3) {
-          continue
-        }
-      }
-
       const children = node.children
-      if (Array.isArray(children)) {
-        for (const child of children) if (child) stack.push(child)
-      } else if (children) {
-        for (const key of Object.keys(children)) {
-          if (children[key]) stack.push(children[key])
+      if (children) {
+        if (Array.isArray(children)) {
+          for (const child of children) if (child) stack.push(child)
+        } else {
+          for (const key of Object.keys(children)) if (children[key]) stack.push(children[key])
         }
       }
 
@@ -469,22 +462,36 @@ function createPointCloudSampler(viewer, bounds) {
       loadedNodeCount++
       const geometry = node.geometryNode?.geometry ?? node.geometry
       if (!geometry || seen.has(geometry)) continue
-      const attr = geometry.attributes?.position
-      if (!attr) continue
+      const posArr = geometry.attributes?.position?.array
+      if (!posArr?.length) continue
       positionGeometryCount++
       seen.add(geometry)
 
-      const p = new THREE.Vector3()
-      for (let i = 0; i < attr.count; i++) {
-        p.fromBufferAttribute(attr, i)
-        if (matrix) p.applyMatrix4(matrix)
-        if (!Number.isFinite(p.x + p.y + p.z)
-          || p.x < bounds.minX - 3 || p.x > bounds.maxX + 3
-          || p.y < bounds.minY - 3 || p.y > bounds.maxY + 3) continue
-        const key = Math.floor(p.x / size) + ':' + Math.floor(p.y / size)
+      for (let i = 0; i < posArr.length; i += 3) {
+        const lx = posArr[i]
+        const ly = posArr[i + 1]
+        const lz = posArr[i + 2]
+        const wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12]
+        const wy = e[1] * lx + e[5] * ly + e[9] * lz + e[13]
+        const wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14]
+        if (!Number.isFinite(wx + wy + wz)) continue
+
+        totalPointCount++
+        worldMinX = Math.min(worldMinX, wx)
+        worldMaxX = Math.max(worldMaxX, wx)
+        worldMinY = Math.min(worldMinY, wy)
+        worldMaxY = Math.max(worldMaxY, wy)
+
+        // 建筑面片坐标与点云坐标存在少量偏差时，先保留 50 米范围内的点，
+        // 并打印实际坐标范围以判断 CRS / 矩阵是否一致。
+        if (wx < bounds.minX - 50 || wx > bounds.maxX + 50
+          || wy < bounds.minY - 50 || wy > bounds.maxY + 50) continue
+
+        nearPointCount++
+        const key = Math.floor(wx / size) + ':' + Math.floor(wy / size)
         if (!cells.has(key)) cells.set(key, [])
-        cells.get(key).push({ x: p.x, y: p.y, z: p.z })
-        maxZ = Math.max(maxZ, p.z)
+        cells.get(key).push({ x: wx, y: wy, z: wz })
+        maxZ = Math.max(maxZ, wz)
         count++
       }
     }
@@ -492,17 +499,22 @@ function createPointCloudSampler(viewer, bounds) {
 
   console.warn('[BuildingArea][点云采样统计]', {
     pointCloudCount: clouds.length, visitedNodeCount, loadedNodeCount,
-    positionGeometryCount, sampledPointCount: count,
-    maxZ: Number.isFinite(maxZ) ? maxZ : null, bounds,
+    positionGeometryCount, totalPointCount, nearPointCount,
+    sampledPointCount: count,
+    pointCloudWorldBounds: totalPointCount ? {
+      minX: worldMinX, maxX: worldMaxX, minY: worldMinY, maxY: worldMaxY,
+    } : null,
+    buildingAreaBounds: bounds,
+    maxZ: Number.isFinite(maxZ) ? maxZ : null,
   })
   if (!count) return null
 
   const sampleZ = (x, y) => {
     const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
-    for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
+    for (let dx = -50; dx <= 50; dx++) for (let dy = -50; dy <= 50; dy++) {
       for (const point of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
         const d2 = (point.x - x) ** 2 + (point.y - y) ** 2
-        if (d2 <= 64) near.push({ z: point.z, d2 })
+        if (d2 <= 2500) near.push({ z: point.z, d2 })
       }
     }
     if (!near.length) return null
@@ -515,7 +527,7 @@ function createPointCloudSampler(viewer, bounds) {
     }
     return weight ? sum / weight : null
   }
-  // 整个建筑面积范围内点云的最高 Z，用作统一水平面高度。
+  // 整个建筑面积附近已加载点云的最高 Z，作为统一水平面高度。
   sampleZ.maxZ = maxZ
   return sampleZ
 }
