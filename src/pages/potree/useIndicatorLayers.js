@@ -581,14 +581,18 @@ export function useIndicatorLayers(options) {
    *
    * @returns {void}
    */
-  const loadBuildingAreaMeshes = () => {
+  const loadBuildingAreaMeshes = async () => {
     const geojson = getRoadData().building_area?.geojson
+    if (!getViewer() || !geojson?.features?.length) return
+    // 等点云节点完成首轮加载，再从可见节点采样建筑轮廓范围内的 XYZ。
+    await waitForPointCloudReady(5000)
     const viewer = getViewer()
-    if (!viewer || !geojson?.features?.length) return
+    if (!viewer) return
     pathOffsetMeshes = buildPathOffsetMeshes(geojson, viewer, {
       allowedLabels: null,
       showAreaLabel: true,
       areaPrecision: 2,
+      drapeToPointCloud: true,
     })
   }
 
