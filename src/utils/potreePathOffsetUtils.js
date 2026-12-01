@@ -429,7 +429,7 @@
  
 function createPointCloudSampler(viewer, bounds) {
   const cells = new Map(), seen = new Set(), size = 1
-  let count = 0
+  let count = 0, maxZ = -Infinity
   for (const cloud of viewer?.scene?.pointclouds ?? []) {
     cloud.updateMatrixWorld?.(true)
     for (const node of cloud.visibleNodes ?? cloud.visibleGeometry ?? []) {
@@ -449,12 +449,14 @@ function createPointCloudSampler(viewer, bounds) {
           || p.y < bounds.minY - 3 || p.y > bounds.maxY + 3) continue
         const key = Math.floor(p.x / size) + ':' + Math.floor(p.y / size)
         if (!cells.has(key)) cells.set(key, [])
-        cells.get(key).push({ x: p.x, y: p.y, z: p.z }); count++
+        cells.get(key).push({ x: p.x, y: p.y, z: p.z })
+        maxZ = Math.max(maxZ, p.z)
+        count++
       }
     }
   }
   if (!count) return null
-  return (x, y) => {
+  const sampleZ = (x, y) => {
     const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
     for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
       for (const p of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
@@ -471,49 +473,33 @@ function createPointCloudSampler(viewer, bounds) {
     }
     return weight ? sum / weight : null
   }
+  // 整个建筑面积范围内点云的最高 Z，用作统一水平面高度。
+  sampleZ.maxZ = maxZ
+  return sampleZ
 }
-
 function ringHasZ(ring) {
   const open = ring?.length > 1 && ring[0][0] === ring[ring.length - 1][0]
     && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring
   return open.length >= 3 && open.every((pt) => pt?.[2] != null && Number.isFinite(Number(pt[2])))
 }
 
-function buildDrapedPolygonGeometry(ring, origin, sampleZ, divisions = 8) {
+function buildFlatPolygonGeometry(ring, origin, planeZ) {
   const ox = origin[0], oy = origin[1], oz = origin[2] ?? 0
   const first = ring[0], last = ring[ring.length - 1]
   const open = last[0] === first[0] && last[1] === first[1] ? ring.slice(0, -1) : ring
   if (open.length < 3) return null
   const indices = earcut(open.flatMap((p) => [p[0] - ox, p[1] - oy]), null, 2)
   if (!indices.length) return null
-  const cache = new Map(), vertices = []
-  const zAt = (x, y) => {
-    const key = x.toFixed(3) + ':' + y.toFixed(3)
-    if (!cache.has(key)) cache.set(key, sampleZ(x, y))
-    const z = cache.get(key)
-    return Number.isFinite(z) ? z : oz
-  }
-  const tri = (a, b, c) => {
-    for (const p of [a, b, c]) vertices.push(p[0] - ox, p[1] - oy, zAt(p[0], p[1]) - oz + Z_OFFSET)
-  }
-  for (let t = 0; t < indices.length; t += 3) {
-    const a = open[indices[t]], b = open[indices[t + 1]], c = open[indices[t + 2]], grid = []
-    for (let i = 0; i <= divisions; i++) {
-      grid[i] = []
-      for (let j = 0; j <= divisions - i; j++) {
-        const u = i / divisions, v = j / divisions
-        grid[i][j] = [a[0]*(1-u-v)+b[0]*u+c[0]*v, a[1]*(1-u-v)+b[1]*u+c[1]*v]
-      }
-    }
-    for (let i = 0; i < divisions; i++) for (let j = 0; j < divisions - i; j++) {
-      const p = grid[i][j], q = grid[i+1][j], r = grid[i][j+1]
-      tri(p, q, r)
-      if (j < divisions - i - 1) tri(q, grid[i+1][j+1], r)
-    }
+  const positions = new Float32Array(indices.length * 3)
+  for (let i = 0; i < indices.length; i++) {
+    const point = open[indices[i]]
+    positions[i * 3] = point[0] - ox
+    positions[i * 3 + 1] = point[1] - oy
+    // 所有顶点使用同一个 Z，保证面片是严格水平的平面。
+    positions[i * 3 + 2] = planeZ - oz + Z_OFFSET
   }
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
-  geometry.computeVertexNormals()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   return geometry
 }
 
@@ -680,9 +666,10 @@ function buildPolygonGeometry(ring, origin) {
  function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel, areaPrecision = 1, geometryOptions = {}) {
    if (!ring?.length) return null
    const origin = ring[0]
-   const geometry = geometryOptions.sampleZ && !ringHasZ(ring)
-    ? buildDrapedPolygonGeometry(ring, origin, geometryOptions.sampleZ)
-    : buildPolygonGeometry(ring, origin)
+   const hasZ = ringHasZ(ring)
+   const geometry = geometryOptions.flatZ != null && !hasZ
+     ? buildFlatPolygonGeometry(ring, origin, geometryOptions.flatZ)
+     : buildPolygonGeometry(ring, origin)
    if (!geometry) return null
    const material = new THREE.MeshBasicMaterial({
      color: new THREE.Color(colorHex),
@@ -700,7 +687,7 @@ function buildPolygonGeometry(ring, origin) {
      mesh, geometry, material,
      labelMesh: null, labelGeo: null, labelMat: null, labelTex: null,
    }
-   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision, geometryOptions.sampleZ, geometryOptions.labelScale ?? 1)
+   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision, geometryOptions.flatZ, geometryOptions.labelScale ?? 1)
    return obj
  }
 
@@ -712,13 +699,13 @@ function buildPolygonGeometry(ring, origin) {
   * @param {Array} ring - 外环坐标
   * @returns {void}
   */
- function attachAreaLabel(obj, feature, ring, areaPrecision = 1, sampleZ = null, labelScale = 1) {
+ function attachAreaLabel(obj, feature, ring, areaPrecision = 1, flatZ = null, labelScale = 1) {
    try {
      const areaM2 = feature.properties?.area != null
        ? feature.properties.area
        : computePolygonArea(ring)
      const centroid = computePolygonCentroid(ring)
-    if (!ringHasZ(ring) && sampleZ) centroid.z = sampleZ(centroid.x, centroid.y) ?? centroid.z
+    if (!ringHasZ(ring) && Number.isFinite(flatZ)) centroid.z = flatZ
      const { labelMesh, labelGeo, labelMat, labelTex } = makeAreaLabel(
        feature.properties?.label,
        areaM2,
@@ -781,8 +768,8 @@ function buildPolygonGeometry(ring, origin) {
      for (const polyRings of polygons) {
        const obj = addOverlayPolygon(
          polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision, {
-         sampleZ,
-         // 建筑面积标注缩小至原来的 1/4；标注统一放在轮廓中心采样到的高度。
+         // 点云只用于确定统一水平面高度，不再逐顶点采样形成起伏。
+         flatZ: sampleZ?.maxZ,
          labelScale: options?.labelScale ?? 1,
        },
        )
