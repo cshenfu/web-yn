@@ -501,7 +501,7 @@
   * @param {string} label   面的类型名称，显示在第一行
   * @param {number} areaM2  面积（m²），显示在第二行
   */
- function makeAreaLabel(label, areaM2) {
+ function makeAreaLabel(label, areaM2, precision = 1) {
    // Canvas 分辨率（像素）。比例 4:1 → 世界单位宽:高 = 4:1
    const W = 512, H = 128
    const canvas = document.createElement('canvas')
@@ -525,7 +525,7 @@
    }
  
    drawText(label,                                W / 2, 36, 30)
-   drawText(`${Number(areaM2).toFixed(1)} m²`,   W / 2, 90, 34)
+   drawText(`${Number(areaM2).toFixed(precision)} m²`, W / 2, 90, 34)
  
    const texture  = new THREE.CanvasTexture(canvas)
    const material = new THREE.MeshBasicMaterial({
@@ -586,7 +586,7 @@
   * @param {boolean} showAreaLabel - 是否绘制面积文字
   * @returns {object|null} 可 dispose 的对象
   */
- function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel) {
+ function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel, areaPrecision = 1) {
    if (!ring?.length) return null
    const origin = ring[0]
    const geometry = buildPolygonGeometry(ring, origin)
@@ -607,7 +607,7 @@
      mesh, geometry, material,
      labelMesh: null, labelGeo: null, labelMat: null, labelTex: null,
    }
-   if (showAreaLabel) attachAreaLabel(obj, feature, ring)
+   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision)
    return obj
  }
 
@@ -619,7 +619,7 @@
   * @param {Array} ring - 外环坐标
   * @returns {void}
   */
- function attachAreaLabel(obj, feature, ring) {
+ function attachAreaLabel(obj, feature, ring, areaPrecision = 1) {
    try {
      const areaM2 = feature.properties?.area != null
        ? feature.properties.area
@@ -628,6 +628,7 @@
      const { labelMesh, labelGeo, labelMat, labelTex } = makeAreaLabel(
        feature.properties?.label,
        areaM2,
+       areaPrecision,
      )
      labelMesh.position.set(centroid.x, centroid.y, centroid.z + Z_OFFSET + 0.2)
      _overlayScene.add(labelMesh)
@@ -655,6 +656,7 @@
    _initOverlay(viewer)
    if (!_overlayScene) return []
    const { labelFilter, showAreaLabel } = resolveOverlayOptions(options)
+   const areaPrecision = Number.isInteger(options?.areaPrecision) ? options.areaPrecision : 1
    const objects = []
    for (const feature of geojson.features) {
      const label = feature.properties?.label
@@ -666,9 +668,10 @@
        : feature.geometry.coordinates
      const style = FEATURE_STYLE[label] ?? { color: '#FF8800', opacity: 0.55 }
      const colorHex = feature.properties?.color ?? style.color
+     const opacity = feature.properties?.opacity ?? style.opacity
      for (const polyRings of polygons) {
        const obj = addOverlayPolygon(
-         polyRings[0], feature, colorHex, style.opacity, showAreaLabel,
+         polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision,
        )
        if (obj) objects.push(obj)
      }
