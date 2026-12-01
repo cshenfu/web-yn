@@ -59,24 +59,24 @@ const EARTHWORK_POINT_CLOUD_CODES = new Set(['potree'])
 const EARTHWORK_RENDER_CODES = new Set(['earthwork_volume', 'struct_dim'])
 
 /**
- * 升压站建筑物名称 → 后端 buildCode 枚举值。
- * 注意：升压站接口使用 buildCode，不可直接传 getExistTaskData 的 targetName。
+ * 升压站建筑物名称 → 后端 buildCode。
+ * 编码格式为大写 S + 两位数字，例如危废间对应 S05。
  */
 const SUBSTATION_BUILD_CODE_MAP = {
-  '整站场地平整': 1,
-  '综合楼': 2,
-  '生产楼': 3,
-  '附属用房（水泵房）': 4,
-  '危废间': 5,
-  '事故油池': 6,
-  '站内道路': 7,
-  '主变及构架': 8,
-  'SVG': 9,
-  '站用变': 10,
-  '出线构架': 11,
-  '避雷针': 12,
-  '围墙': 13,
-  '绿化': 14,
+  '整站场地平整': 'S01',
+  '综合楼': 'S02',
+  '生产楼': 'S03',
+  '附属用房（水泵房）': 'S04',
+  '危废间': 'S05',
+  '事故油池': 'S06',
+  '站内道路': 'S07',
+  '主变及构架': 'S08',
+  'SVG': 'S09',
+  '站用变': 'S10',
+  '出线构架': 'S11',
+  '避雷针': 'S12',
+  '围墙': 'S13',
+  '绿化': 'S14',
 }
 
 /**
@@ -401,7 +401,7 @@ export function useModuleProcess(options) {
 
   /**
    * 请求升压站建筑物工序成果。
-   * buildCode 暂时取当前选中的建筑物名称/编号，后续根据接口实际数据核对。
+   * buildCode 按建筑物名称映射为 S01、S02 ... 格式的字符串编码。
    *
    * @param {number|string} processCode - 工序编码
    * @returns {Promise<object>} 接口响应
