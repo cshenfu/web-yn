@@ -577,6 +577,22 @@ export function useIndicatorLayers(options) {
   }
 
   /**
+   * 绘制建筑面积轮廓：半透明绿色填充，中心显示接口 measurement 面积值。
+   *
+   * @returns {void}
+   */
+  const loadBuildingAreaMeshes = () => {
+    const geojson = getRoadData().building_area?.geojson
+    const viewer = getViewer()
+    if (!viewer || !geojson?.features?.length) return
+    pathOffsetMeshes = buildPathOffsetMeshes(geojson, viewer, {
+      allowedLabels: null,
+      showAreaLabel: true,
+      areaPrecision: 2,
+    })
+  }
+
+  /**
    * 把挡墙叠图面片铺到 Potree overlay canvas。
    *
    * @returns {void}
@@ -1068,7 +1084,11 @@ export function useIndicatorLayers(options) {
       syncRebarLines()
       showSummaryCard('rebar')
     }
-    else if (val === 'building_area' || val === 'retaining_wall') showSummaryCard(val)
+    else if (val === 'building_area') {
+      loadBuildingAreaMeshes()
+      showSummaryCard(val)
+    }
+    else if (val === 'retaining_wall') showSummaryCard(val)
     else if (WALL_LAYER_INDICATORS.has(val)) {
       loadWallOverlayMeshes()
       if (val !== 'wall_overlay') showSummaryCard(val)
