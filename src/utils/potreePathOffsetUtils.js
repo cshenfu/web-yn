@@ -426,7 +426,98 @@
  // 几何体构建
  // ─────────────────────────────────────────────────────────────
  
- function buildPolygonGeometry(ring, origin) {
+ 
+function createPointCloudSampler(viewer, bounds) {
+  const cells = new Map(), seen = new Set(), size = 1
+  let count = 0
+  for (const cloud of viewer?.scene?.pointclouds ?? []) {
+    cloud.updateMatrixWorld?.(true)
+    for (const node of cloud.visibleNodes ?? cloud.visibleGeometry ?? []) {
+      const object = node?.sceneNode ?? (node?.isPoints ? node : null)
+      const geometry = object?.geometry ?? node?.geometry
+      const attr = geometry?.attributes?.position
+      if (!attr || seen.has(geometry)) continue
+      seen.add(geometry)
+      object?.updateMatrixWorld?.(true)
+      const matrix = object?.matrixWorld ?? cloud.matrixWorld
+      const p = new THREE.Vector3()
+      for (let i = 0; i < attr.count; i++) {
+        p.fromBufferAttribute(attr, i)
+        if (matrix) p.applyMatrix4(matrix)
+        if (!Number.isFinite(p.x + p.y + p.z)
+          || p.x < bounds.minX - 3 || p.x > bounds.maxX + 3
+          || p.y < bounds.minY - 3 || p.y > bounds.maxY + 3) continue
+        const key = Math.floor(p.x / size) + ':' + Math.floor(p.y / size)
+        if (!cells.has(key)) cells.set(key, [])
+        cells.get(key).push({ x: p.x, y: p.y, z: p.z }); count++
+      }
+    }
+  }
+  if (!count) return null
+  return (x, y) => {
+    const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+      for (const p of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
+        const d2 = (p.x - x) ** 2 + (p.y - y) ** 2
+        if (d2 <= 9) near.push({ z: p.z, d2 })
+      }
+    }
+    if (!near.length) return null
+    near.sort((a, b) => a.d2 - b.d2)
+    let sum = 0, weight = 0
+    for (const p of near.slice(0, 7)) {
+      const w = 1 / Math.max(p.d2, 0.0025)
+      sum += p.z * w; weight += w
+    }
+    return weight ? sum / weight : null
+  }
+}
+
+function ringHasZ(ring) {
+  const open = ring?.length > 1 && ring[0][0] === ring[ring.length - 1][0]
+    && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring
+  return open.length >= 3 && open.every((pt) => Number.isFinite(Number(pt?.[2])))
+}
+
+function buildDrapedPolygonGeometry(ring, origin, sampleZ, divisions = 8) {
+  const ox = origin[0], oy = origin[1], oz = origin[2] ?? 0
+  const first = ring[0], last = ring[ring.length - 1]
+  const open = last[0] === first[0] && last[1] === first[1] ? ring.slice(0, -1) : ring
+  if (open.length < 3) return null
+  const indices = earcut(open.flatMap((p) => [p[0] - ox, p[1] - oy]), null, 2)
+  if (!indices.length) return null
+  const cache = new Map(), vertices = []
+  const zAt = (x, y) => {
+    const key = x.toFixed(3) + ':' + y.toFixed(3)
+    if (!cache.has(key)) cache.set(key, sampleZ(x, y))
+    const z = cache.get(key)
+    return Number.isFinite(z) ? z : oz
+  }
+  const tri = (a, b, c) => {
+    for (const p of [a, b, c]) vertices.push(p[0] - ox, p[1] - oy, zAt(p[0], p[1]) - oz + Z_OFFSET)
+  }
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = open[indices[t]], b = open[indices[t + 1]], c = open[indices[t + 2]], grid = []
+    for (let i = 0; i <= divisions; i++) {
+      grid[i] = []
+      for (let j = 0; j <= divisions - i; j++) {
+        const u = i / divisions, v = j / divisions
+        grid[i][j] = [a[0]*(1-u-v)+b[0]*u+c[0]*v, a[1]*(1-u-v)+b[1]*u+c[1]*v]
+      }
+    }
+    for (let i = 0; i < divisions; i++) for (let j = 0; j < divisions - i; j++) {
+      const p = grid[i][j], q = grid[i+1][j], r = grid[i][j+1]
+      tri(p, q, r)
+      if (j < divisions - i - 1) tri(q, grid[i+1][j+1], r)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function buildPolygonGeometry(ring, origin) {
    const ox = origin[0]
    const oy = origin[1]
    const oz = origin[2] ?? 0
@@ -586,10 +677,12 @@
   * @param {boolean} showAreaLabel - 是否绘制面积文字
   * @returns {object|null} 可 dispose 的对象
   */
- function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel, areaPrecision = 1) {
+ function addOverlayPolygon(ring, feature, colorHex, opacity, showAreaLabel, areaPrecision = 1, geometryOptions = {}) {
    if (!ring?.length) return null
    const origin = ring[0]
-   const geometry = buildPolygonGeometry(ring, origin)
+   const geometry = geometryOptions.sampleZ && !ringHasZ(ring)
+    ? buildDrapedPolygonGeometry(ring, origin, geometryOptions.sampleZ)
+    : buildPolygonGeometry(ring, origin)
    if (!geometry) return null
    const material = new THREE.MeshBasicMaterial({
      color: new THREE.Color(colorHex),
@@ -607,7 +700,7 @@
      mesh, geometry, material,
      labelMesh: null, labelGeo: null, labelMat: null, labelTex: null,
    }
-   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision)
+   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision, geometryOptions.sampleZ)
    return obj
  }
 
@@ -619,12 +712,13 @@
   * @param {Array} ring - 外环坐标
   * @returns {void}
   */
- function attachAreaLabel(obj, feature, ring, areaPrecision = 1) {
+ function attachAreaLabel(obj, feature, ring, areaPrecision = 1, sampleZ = null) {
    try {
      const areaM2 = feature.properties?.area != null
        ? feature.properties.area
        : computePolygonArea(ring)
      const centroid = computePolygonCentroid(ring)
+    if (!ringHasZ(ring) && sampleZ) centroid.z = sampleZ(centroid.x, centroid.y) ?? centroid.z
      const { labelMesh, labelGeo, labelMat, labelTex } = makeAreaLabel(
        feature.properties?.label,
        areaM2,
@@ -657,6 +751,20 @@
    if (!_overlayScene) return []
    const { labelFilter, showAreaLabel } = resolveOverlayOptions(options)
    const areaPrecision = Number.isInteger(options?.areaPrecision) ? options.areaPrecision : 1
+   let sampleZ = null
+   if (options?.drapeToPointCloud) {
+     const xy = geojson.features.flatMap((feature) => {
+       const type = feature.geometry?.type
+       const polys = type === 'Polygon' ? [feature.geometry.coordinates]
+         : type === 'MultiPolygon' ? feature.geometry.coordinates : []
+       return polys.flatMap((rings) => rings[0] ?? [])
+     }).filter((p) => Number.isFinite(p?.[0]) && Number.isFinite(p?.[1]))
+     if (xy.length) sampleZ = createPointCloudSampler(viewer, {
+       minX: Math.min(...xy.map((p) => p[0])), maxX: Math.max(...xy.map((p) => p[0])),
+       minY: Math.min(...xy.map((p) => p[1])), maxY: Math.max(...xy.map((p) => p[1])),
+     })
+     if (!sampleZ) console.warn('[BuildingArea] 未找到可采样的点云节点，保留原始高度')
+   }
    const objects = []
    for (const feature of geojson.features) {
      const label = feature.properties?.label
@@ -671,7 +779,7 @@
      const opacity = feature.properties?.opacity ?? style.opacity
      for (const polyRings of polygons) {
        const obj = addOverlayPolygon(
-         polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision,
+         polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision, { sampleZ },
        )
        if (obj) objects.push(obj)
      }
