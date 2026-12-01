@@ -593,6 +593,7 @@ export function useIndicatorLayers(options) {
       showAreaLabel: true,
       areaPrecision: 2,
       drapeToPointCloud: true,
+      labelScale: 0.25,
     })
   }
 
