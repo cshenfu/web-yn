@@ -429,14 +429,18 @@
  
 function createPointCloudSampler(viewer, bounds) {
   const cells = new Map(), seen = new Set(), size = 1
-  let count = 0, maxZ = -Infinity
-  for (const cloud of viewer?.scene?.pointclouds ?? []) {
+  let count = 0, maxZ = -Infinity, visibleNodeCount = 0, positionGeometryCount = 0
+  const clouds = viewer?.scene?.pointclouds ?? []
+  for (const cloud of clouds) {
     cloud.updateMatrixWorld?.(true)
-    for (const node of cloud.visibleNodes ?? cloud.visibleGeometry ?? []) {
+    const nodes = cloud.visibleNodes ?? cloud.visibleGeometry ?? []
+    for (const node of nodes) {
+      visibleNodeCount++
       const object = node?.sceneNode ?? (node?.isPoints ? node : null)
       const geometry = object?.geometry ?? node?.geometry
       const attr = geometry?.attributes?.position
       if (!attr || seen.has(geometry)) continue
+      positionGeometryCount++
       seen.add(geometry)
       object?.updateMatrixWorld?.(true)
       const matrix = object?.matrixWorld ?? cloud.matrixWorld
@@ -455,6 +459,10 @@ function createPointCloudSampler(viewer, bounds) {
       }
     }
   }
+  console.warn('[BuildingArea][点云采样统计]', {
+    pointCloudCount: clouds.length, visibleNodeCount, positionGeometryCount,
+    sampledPointCount: count, maxZ: Number.isFinite(maxZ) ? maxZ : null, bounds,
+  })
   if (!count) return null
   const sampleZ = (x, y) => {
     const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
@@ -734,7 +742,15 @@ function buildPolygonGeometry(ring, origin) {
   * @returns {Array} objects - 用于后续 dispose 的对象数组
   */
  export function buildPathOffsetMeshes(geojson, viewer, options = {}) {
-   if (!viewer || !geojson?.features?.length) return []
+   console.warn('[BuildingArea][面片构建入口]', {
+     hasViewer: !!viewer, featureCount: geojson?.features?.length ?? 0,
+     options, firstGeometryType: geojson?.features?.[0]?.geometry?.type,
+     firstRingPoint: geojson?.features?.[0]?.geometry?.coordinates?.[0]?.[0],
+   })
+   if (!viewer || !geojson?.features?.length) {
+     console.warn('[BuildingArea][面片构建终止] viewer 或 GeoJSON features 为空')
+     return []
+   }
    _initOverlay(viewer)
    if (!_overlayScene) return []
    const { labelFilter, showAreaLabel } = resolveOverlayOptions(options)
@@ -750,6 +766,11 @@ function buildPolygonGeometry(ring, origin) {
      if (xy.length) sampleZ = createPointCloudSampler(viewer, {
        minX: Math.min(...xy.map((p) => p[0])), maxX: Math.max(...xy.map((p) => p[0])),
        minY: Math.min(...xy.map((p) => p[1])), maxY: Math.max(...xy.map((p) => p[1])),
+     })
+     console.warn('[BuildingArea][采样结果]', {
+       samplerCreated: !!sampleZ, maxZ: Number.isFinite(sampleZ?.maxZ) ? sampleZ.maxZ : null,
+       firstRingHasZ: ringHasZ(xy.length ? [xy[0], ...(geojson.features[0]?.geometry?.coordinates?.[0] ?? []).slice(1)] : []),
+       firstRingPoint: geojson.features?.[0]?.geometry?.coordinates?.[0]?.[0],
      })
      if (!sampleZ) console.warn('[BuildingArea] 未找到可采样的点云节点，保留原始高度')
    }
