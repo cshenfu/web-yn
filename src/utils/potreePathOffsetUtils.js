@@ -429,21 +429,52 @@
  
 function createPointCloudSampler(viewer, bounds) {
   const cells = new Map(), seen = new Set(), size = 1
-  let count = 0, maxZ = -Infinity, visibleNodeCount = 0, positionGeometryCount = 0
+  let count = 0, maxZ = -Infinity, visitedNodeCount = 0, loadedNodeCount = 0
+  let positionGeometryCount = 0
   const clouds = viewer?.scene?.pointclouds ?? []
+
+  // Potree 的可见节点集合在部分视角/加载时机下可能为空。
+  // 与项目已有的 potreeWidthUtils.sampleAllZ 一致，从 octree root
+  // 遍历已经加载的节点几何，避免仅依赖 cloud.visibleNodes。
   for (const cloud of clouds) {
     cloud.updateMatrixWorld?.(true)
-    const nodes = cloud.visibleNodes ?? cloud.visibleGeometry ?? []
-    for (const node of nodes) {
-      visibleNodeCount++
-      const object = node?.sceneNode ?? (node?.isPoints ? node : null)
-      const geometry = object?.geometry ?? node?.geometry
-      const attr = geometry?.attributes?.position
-      if (!attr || seen.has(geometry)) continue
+    cloud.updateMatrixWorld?.(true)
+    const matrix = cloud.matrixWorld
+    const stack = cloud.root ? [cloud.root] : []
+
+    while (stack.length) {
+      const node = stack.pop()
+      if (!node) continue
+      visitedNodeCount++
+
+      // 节点包围盒先转换到世界坐标并裁剪，避免扫描整份点云。
+      const nodeBox = node.boundingBox
+      if (nodeBox && matrix) {
+        const worldBox = nodeBox.clone().applyMatrix4(matrix)
+        if (worldBox.max.x < bounds.minX - 3 || worldBox.min.x > bounds.maxX + 3
+          || worldBox.max.y < bounds.minY - 3 || worldBox.min.y > bounds.maxY + 3) {
+          continue
+        }
+      }
+
+      const children = node.children
+      if (Array.isArray(children)) {
+        for (const child of children) if (child) stack.push(child)
+      } else if (children) {
+        for (const key of Object.keys(children)) {
+          if (children[key]) stack.push(children[key])
+        }
+      }
+
+      if (!node.loaded) continue
+      loadedNodeCount++
+      const geometry = node.geometryNode?.geometry ?? node.geometry
+      if (!geometry || seen.has(geometry)) continue
+      const attr = geometry.attributes?.position
+      if (!attr) continue
       positionGeometryCount++
       seen.add(geometry)
-      object?.updateMatrixWorld?.(true)
-      const matrix = object?.matrixWorld ?? cloud.matrixWorld
+
       const p = new THREE.Vector3()
       for (let i = 0; i < attr.count; i++) {
         p.fromBufferAttribute(attr, i)
@@ -459,25 +490,29 @@ function createPointCloudSampler(viewer, bounds) {
       }
     }
   }
+
   console.warn('[BuildingArea][点云采样统计]', {
-    pointCloudCount: clouds.length, visibleNodeCount, positionGeometryCount,
-    sampledPointCount: count, maxZ: Number.isFinite(maxZ) ? maxZ : null, bounds,
+    pointCloudCount: clouds.length, visitedNodeCount, loadedNodeCount,
+    positionGeometryCount, sampledPointCount: count,
+    maxZ: Number.isFinite(maxZ) ? maxZ : null, bounds,
   })
   if (!count) return null
+
   const sampleZ = (x, y) => {
     const ix = Math.floor(x / size), iy = Math.floor(y / size), near = []
     for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) {
-      for (const p of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
-        const d2 = (p.x - x) ** 2 + (p.y - y) ** 2
-        if (d2 <= 64) near.push({ z: p.z, d2 })
+      for (const point of cells.get((ix + dx) + ':' + (iy + dy)) ?? []) {
+        const d2 = (point.x - x) ** 2 + (point.y - y) ** 2
+        if (d2 <= 64) near.push({ z: point.z, d2 })
       }
     }
     if (!near.length) return null
     near.sort((a, b) => a.d2 - b.d2)
     let sum = 0, weight = 0
-    for (const p of near.slice(0, 7)) {
-      const w = 1 / Math.max(p.d2, 0.0025)
-      sum += p.z * w; weight += w
+    for (const point of near.slice(0, 7)) {
+      const w = 1 / Math.max(point.d2, 0.0025)
+      sum += point.z * w
+      weight += w
     }
     return weight ? sum / weight : null
   }
