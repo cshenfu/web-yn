@@ -592,7 +592,7 @@ function buildPolygonGeometry(ring, origin) {
   * @param {string} label   面的类型名称，显示在第一行
   * @param {number} areaM2  面积（m²），显示在第二行
   */
- function makeAreaLabel(label, areaM2, precision = 1) {
+ function makeAreaLabel(label, areaM2, precision = 1, scale = 1) {
    // Canvas 分辨率（像素）。比例 4:1 → 世界单位宽:高 = 4:1
    const W = 512, H = 128
    const canvas = document.createElement('canvas')
@@ -629,7 +629,7 @@ function buildPolygonGeometry(ring, origin) {
  
    // 世界单位（米）。宽:高 = 4:1，与 Canvas 比例一致
    // 根据你的场景尺度调整，当前适合 50~200m 俯视距离
-   const planeW = 30, planeH = 7.5
+   const planeW = 30 * scale, planeH = 7.5 * scale
    const geometry = new THREE.PlaneGeometry(planeW, planeH)
    const mesh     = new THREE.Mesh(geometry, material)
    mesh.frustumCulled = false
@@ -700,7 +700,7 @@ function buildPolygonGeometry(ring, origin) {
      mesh, geometry, material,
      labelMesh: null, labelGeo: null, labelMat: null, labelTex: null,
    }
-   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision, geometryOptions.sampleZ)
+   if (showAreaLabel) attachAreaLabel(obj, feature, ring, areaPrecision, geometryOptions.sampleZ, geometryOptions.labelScale ?? 1)
    return obj
  }
 
@@ -712,7 +712,7 @@ function buildPolygonGeometry(ring, origin) {
   * @param {Array} ring - 外环坐标
   * @returns {void}
   */
- function attachAreaLabel(obj, feature, ring, areaPrecision = 1, sampleZ = null) {
+ function attachAreaLabel(obj, feature, ring, areaPrecision = 1, sampleZ = null, labelScale = 1) {
    try {
      const areaM2 = feature.properties?.area != null
        ? feature.properties.area
@@ -723,6 +723,7 @@ function buildPolygonGeometry(ring, origin) {
        feature.properties?.label,
        areaM2,
        areaPrecision,
+       labelScale,
      )
      labelMesh.position.set(centroid.x, centroid.y, centroid.z + Z_OFFSET + 0.2)
      _overlayScene.add(labelMesh)
@@ -779,7 +780,11 @@ function buildPolygonGeometry(ring, origin) {
      const opacity = feature.properties?.opacity ?? style.opacity
      for (const polyRings of polygons) {
        const obj = addOverlayPolygon(
-         polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision, { sampleZ },
+         polyRings[0], feature, colorHex, opacity, showAreaLabel, areaPrecision, {
+         sampleZ,
+         // 建筑面积标注缩小至原来的 1/4；标注统一放在轮廓中心采样到的高度。
+         labelScale: options?.labelScale ?? 1,
+       },
        )
        if (obj) objects.push(obj)
      }
