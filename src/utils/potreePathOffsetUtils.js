@@ -438,7 +438,6 @@ function createPointCloudSampler(viewer, bounds) {
   // 遍历已经加载的节点几何，避免仅依赖 cloud.visibleNodes。
   for (const cloud of clouds) {
     cloud.updateMatrixWorld?.(true)
-    cloud.updateMatrixWorld?.(true)
     const matrix = cloud.matrixWorld
     const stack = cloud.root ? [cloud.root] : []
 
