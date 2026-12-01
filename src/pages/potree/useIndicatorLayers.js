@@ -582,11 +582,29 @@ export function useIndicatorLayers(options) {
    * @returns {void}
    */
   const loadBuildingAreaMeshes = async () => {
+    const viewerBeforeWait = getViewer()
     const geojson = getRoadData().building_area?.geojson
-    if (!getViewer() || !geojson?.features?.length) return
+    console.warn('[BuildingArea][加载函数触发]', {
+      hasViewer: !!viewerBeforeWait,
+      featureCount: geojson?.features?.length ?? 0,
+      pointCloudCount: viewerBeforeWait?.scene?.pointclouds?.length ?? 0,
+      firstGeometryType: geojson?.features?.[0]?.geometry?.type,
+      firstRingPoint: geojson?.features?.[0]?.geometry?.coordinates?.[0]?.[0],
+    })
+    if (!viewerBeforeWait || !geojson?.features?.length) {
+      console.warn('[BuildingArea][加载终止] viewer 不存在或建筑面积 GeoJSON 为空')
+      return
+    }
     // 等点云节点完成首轮加载，再从可见节点采样建筑轮廓范围内的 XYZ。
     await waitForPointCloudReady(5000)
     const viewer = getViewer()
+    console.warn('[BuildingArea][等待点云结束]', {
+      hasViewer: !!viewer,
+      pointCloudCount: viewer?.scene?.pointclouds?.length ?? 0,
+      visibleNodeCounts: (viewer?.scene?.pointclouds ?? []).map((cloud) =>
+        (cloud.visibleNodes ?? cloud.visibleGeometry ?? []).length,
+      ),
+    })
     if (!viewer) return
     pathOffsetMeshes = buildPathOffsetMeshes(geojson, viewer, {
       allowedLabels: null,
@@ -595,6 +613,7 @@ export function useIndicatorLayers(options) {
       drapeToPointCloud: true,
       labelScale: 0.25,
     })
+    console.warn('[BuildingArea][面片构建完成]', { meshCount: pathOffsetMeshes.length })
   }
 
   /**
