@@ -39,6 +39,7 @@ const constructionData = ref(null)
 const overviewLoading = ref(false)
 /** 施工进度汇总表，默认收起，由图层面板标题栏按钮打开 */
 const progressSummaryOpen = ref(false)
+const layerPanelRef = ref(null)
 
 const { cesiumMapRef, focusProject, focusRoadLine, focusFanPoint } = useSharedCesiumMap()
 
@@ -150,9 +151,7 @@ function onSummaryTouchEnd(event) {
  * @returns {void}
  */
 function onSnapshotChange(payload) {
-  // TODO 底图联动：按 payload.date 切换施工快照图层
-  // TODO 进度表联动：把 payload.dimensions 传给 LayerControlPanel
-  console.log('施工快照变化：', payload)
+  layerPanelRef.value?.applySnapshot?.(payload?.dimensions)
 }
 
 watch(summaryIndex, async () => {
@@ -289,6 +288,7 @@ onMounted(() => {
 
     <div v-show="activeTab === 'progress'" class="layer-panel-slot">
       <LayerControlPanel
+        ref="layerPanelRef"
         :project-id="projectId"
         :active="activeTab === 'progress'"
         :map="layerMapAdapter"
