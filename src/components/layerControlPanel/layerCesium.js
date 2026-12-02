@@ -94,7 +94,8 @@ function designColor(item) {
  * @returns {object} Cesium.Color
  */
 function buildColor(item) {
-  return Cesium.Color.fromCssColorString(STATUS_DEFS[item.status || 'pending'].color)
+  const status = item.snapshotCompleted ? 'done' : item.status || 'pending'
+  return Cesium.Color.fromCssColorString(STATUS_DEFS[status].color)
 }
 
 /**
@@ -278,16 +279,17 @@ function fanNameLabel(name) {
  * @returns {{options: object, paint: Function, isFan: boolean}} 实体配置与着色函数
  */
 function buildFanStatusEntity(item, position) {
+  const status = item.snapshotCompleted ? 'done' : item.status || 'pending'
   return {
     isFan: true,
     options: {
       position,
-      model: fanStatusModel(fanStatusColor(item.status, 1)),
-      billboard: fanStatusBillboard(item.status),
+      model: fanStatusModel(fanStatusColor(status, 1)),
+      billboard: fanStatusBillboard(status),
       label: fanNameLabel(item.name),
     },
     paint: (entity, opacity) => {
-      entity.model.color = fanStatusColor(item.status, opacity)
+      entity.model.color = fanStatusColor(status, opacity)
       entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
     },
   }
