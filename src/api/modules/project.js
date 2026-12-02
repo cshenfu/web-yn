@@ -210,3 +210,8 @@ export async function parseFileTitle(data) {
 export async function getTaskData(data) {
   return await publicService.post(`/admin-api/det/task/page`,data);
 }
+
+// 发起项目全部数据重新计算
+export async function recalculateProject(data) {
+  return await publicService.post('/admin-api/det/task/recalculate', data);
+}
