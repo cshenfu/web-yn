@@ -348,17 +348,19 @@ const checkRecalculateAvailability = async () => {
 
 const handleRecalculateAll = async () => {
   if (recalculating.value) return
-
-  // 点击时再次实时检查，避免页面停留期间任务状态发生变化
-  const canRecalculate = await checkRecalculateAvailability()
-  if (!canRecalculate) {
-    if (hasRunningTasks.value) {
-      ElMessage.warning('当前项目存在未完成的计算任务，请等待任务结束后再重新计算')
-    }
-    return
-  }
+  // 从检查到接口返回期间锁定按钮，避免重复弹窗或重复提交
+  recalculating.value = true
 
   try {
+    // 点击时再次实时检查，避免页面停留期间任务状态发生变化
+    const canRecalculate = await checkRecalculateAvailability()
+    if (!canRecalculate) {
+      if (hasRunningTasks.value) {
+        ElMessage.warning('当前项目存在未完成的计算任务，请等待任务结束后再重新计算')
+      }
+      return
+    }
+
     await ElMessageBox.confirm(
       '点击重新计算后会清除目前所有数据进行计算，是否删除后重新计算？',
       '提示',
@@ -370,7 +372,6 @@ const handleRecalculateAll = async () => {
       },
     )
 
-    recalculating.value = true
     const res = await api.recalculateProject({ projectId: Number(projectId) })
     if (res?.code !== 200) {
       throw new Error(res?.msg || '发起重新计算失败')
