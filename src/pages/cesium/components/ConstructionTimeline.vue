@@ -96,7 +96,7 @@ const calendarCells = computed(() => {
       disabled: !minDate || dateStr < minDate || dateStr > maxDate,
       isToday: dateStr === todayStr,
       isActive: dateStr === currentDate.value,
-      hasData: dataDates.value.has(dateStr),
+      hasData: d.getMonth() === month && dataDates.value.has(dateStr),
     })
   }
   return cells
@@ -737,7 +737,7 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
   gap: 2px;
 }
 
- .calendar-cell {
+.calendar-cell {
   position: relative;
   height: 28px;
   padding: 0;
