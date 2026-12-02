@@ -70,9 +70,9 @@
         <el-table-column prop="id" label="计算ID" min-width="140" show-overflow-tooltip />
         
         <!-- 参与计算数据：数组转字符串 -->
-        <el-table-column prop="fileNames" label="参与计算数据" min-width="220" show-overflow-tooltip>
+        <el-table-column label="参与计算数据" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">
-            {{ formatFileNames(row.fileNames) }}
+            {{ formatParticipatingFiles(row) }}
           </template>
         </el-table-column>
 
@@ -201,8 +201,17 @@ const statusMap = {
 const getStatusText = (status) => statusMap[status]?.text || status || '-'
 const getStatusClass = (status) => statusMap[status]?.class || ''
 
-// 处理文件名数组渲染
-const formatFileNames = (fileNames) => {
+// 处理参与计算数据：升压站从 fileList[].fileName 获取，其他类型继续使用 fileNames
+const formatParticipatingFiles = (row) => {
+  if (activeTab.value === '4') {
+    const fileList = Array.isArray(row?.fileList) ? row.fileList : []
+    const names = fileList
+      .map((file) => file?.fileName)
+      .filter((name) => name != null && String(name).trim() !== '')
+    return names.length ? names.join(', ') : '-'
+  }
+
+  const fileNames = row?.fileNames
   if (!fileNames) return '-'
   if (Array.isArray(fileNames)) {
     return fileNames.length > 0 ? fileNames.join(', ') : '-'
