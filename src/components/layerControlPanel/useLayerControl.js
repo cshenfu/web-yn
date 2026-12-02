@@ -12,7 +12,7 @@ import {
   triggerRef,
   watch,
 } from 'vue'
-import { GROUP_DEFS, SOURCE_DEFS, STATUS_KEYS } from './layerConfig'
+import { DATA_TYPE_GROUP, GROUP_DEFS, SOURCE_DEFS, STATUS_KEYS } from './layerConfig'
 import { loadLayerModel, loadRoadBuildLines } from './layerData'
 import { getItemAnchor, LayerScene } from './layerCesium'
 
@@ -101,6 +101,8 @@ export function useLayerControl({ projectId, active, map }) {
   let loadSeq = 0
   let disposed = false
   let flownProjectId = null
+  /** 最近一次时间轴快照，兼容时间轴先于图层模型返回的情况。 */
+  let snapshotDimensions = null
 
   const itemIndex = computed(() => new Map(items.value.map((item) => [item.id, item])))
   const selectedItem = computed(() => itemIndex.value.get(selectedId.value) ?? null)
@@ -277,11 +279,43 @@ export function useLayerControl({ projectId, active, map }) {
       items.value = model.items
       scene?.render(model.items)
       syncVisibility()
+      if (snapshotDimensions) applySnapshot(snapshotDimensions)
       flyToProjectOnce(id)
       loadRoadBuilds(id, model.roadProcesses, seq)
     } finally {
       if (seq === loadSeq) loading.value = false
     }
+  }
+
+  /**
+   * 根据时间轴快照中的 completedNames 更新地图要素完成样式。
+   * 未匹配的要素恢复为图层原有施工状态，不使用汇总数量或其他状态字段。
+   *
+   * @param {Array<object>} dimensions - preview 接口 dimensions
+   * @returns {void}
+   */
+  function applySnapshot(dimensions) {
+    snapshotDimensions = Array.isArray(dimensions) ? dimensions : []
+    const completedByGroup = new Map()
+    snapshotDimensions.forEach((dimension) => {
+      const groupKey = DATA_TYPE_GROUP[Number(dimension?.dimensionType)]
+      if (!groupKey) return
+      const names = new Set(
+        (Array.isArray(dimension.completedNames) ? dimension.completedNames : [])
+          .map((name) => String(name ?? '').trim())
+          .filter(Boolean),
+      )
+      completedByGroup.set(groupKey, names)
+    })
+
+    items.value.forEach((item) => {
+      item.snapshotCompleted = completedByGroup.get(item.groupKey)?.has(item.name) ?? false
+    })
+    triggerRef(items)
+    if (!scene || !items.value.length) return
+    scene.render(items.value)
+    syncVisibility()
+    scene.highlight(selectedItem.value)
   }
 
   /**
@@ -392,5 +426,6 @@ export function useLayerControl({ projectId, active, map }) {
     collapseAllGroups,
     toggleStatus,
     resetFilters,
+    applySnapshot,
   }
 }
