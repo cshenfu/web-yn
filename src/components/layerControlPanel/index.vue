@@ -65,6 +65,7 @@ const {
   collapseAllGroups,
   toggleStatus,
   resetFilters,
+  applySnapshot,
 } = useLayerControl({
   projectId: toRef(props, 'projectId'),
   active: toRef(props, 'active'),
@@ -72,6 +73,8 @@ const {
 })
 
 const isEmpty = computed(() => !loading.value && !groups.value.length)
+
+defineExpose({ applySnapshot })
 
 /**
  * 要素状态色；场区等无状态要素用设计数据色。
