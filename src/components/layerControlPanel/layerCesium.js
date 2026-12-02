@@ -83,9 +83,6 @@ export function getItemAnchor(item) {
  * @returns {object} Cesium.Color
  */
 function designColor(item) {
-  if (item.snapshotCompleted) {
-    return Cesium.Color.fromCssColorString(STATUS_DEFS.done.color)
-  }
   const css = item.groupKey === 'area' ? DESIGN_STYLE.areaColor : DESIGN_STYLE.color
   return Cesium.Color.fromCssColorString(css)
 }
@@ -97,7 +94,7 @@ function designColor(item) {
  * @returns {object} Cesium.Color
  */
 function buildColor(item) {
-  const status = item.snapshotCompleted ? 'done' : item.status || 'pending'
+  const status = item.snapshotStatus || item.status || 'pending'
   return Cesium.Color.fromCssColorString(STATUS_DEFS[status].color)
 }
 
@@ -282,7 +279,7 @@ function fanNameLabel(name) {
  * @returns {{options: object, paint: Function, isFan: boolean}} 实体配置与着色函数
  */
 function buildFanStatusEntity(item, position) {
-  const status = item.snapshotCompleted ? 'done' : item.status || 'pending'
+  const status = item.snapshotStatus || item.status || 'pending'
   return {
     isFan: true,
     options: {
