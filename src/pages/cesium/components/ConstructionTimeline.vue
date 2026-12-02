@@ -73,7 +73,6 @@ const calendarCells = computed(() => {
   const offset = (firstDay.getDay() + 6) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const total = Math.ceil((offset + daysInMonth) / 7) * 7
-  const { minDate, maxDate } = timelineRange.value
   const todayStr = formatDate(new Date())
 
   const cells = []
@@ -109,8 +108,6 @@ function canGoMonth(step) {
   const monthEnd = formatDate(
     new Date(target.getFullYear(), target.getMonth() + 1, 0)
   )
-  const { minDate, maxDate } = timelineRange.value
-  if (!minDate || !maxDate) return false
   return availableDates.value.some((date) => date >= monthStart && date <= monthEnd)
 }
 
@@ -130,7 +127,7 @@ function toggleCalendar() {
 }
 
 function openCalendar() {
-  if (totalDays.value <= 0) return
+  if (!availableDates.value.length) return
   // 打开时定位到当前日期所在月份
   const d = parseDate(currentDate.value)
   calendarViewDate.value = new Date(d.getFullYear(), d.getMonth(), 1)
@@ -414,8 +411,8 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
         </div>
 
         <div class="timeline-scale">
-          <span>{{ timelineRange.minDate || '--' }}</span>
-          <span>{{ timelineRange.maxDate || '--' }}</span>
+          <span>{{ availableDates[0] || '--' }}</span>
+          <span>{{ availableDates[availableDates.length - 1] || '--' }}</span>
         </div>
       </div>
 
