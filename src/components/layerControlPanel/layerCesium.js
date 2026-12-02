@@ -83,6 +83,9 @@ export function getItemAnchor(item) {
  * @returns {object} Cesium.Color
  */
 function designColor(item) {
+  if (item.snapshotCompleted) {
+    return Cesium.Color.fromCssColorString(STATUS_DEFS.done.color)
+  }
   const css = item.groupKey === 'area' ? DESIGN_STYLE.areaColor : DESIGN_STYLE.color
   return Cesium.Color.fromCssColorString(css)
 }
