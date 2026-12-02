@@ -18,7 +18,6 @@ const emit = defineEmits(['snapshot-change'])
 /** 每帧播放间隔（ms） */
 const PLAY_INTERVAL = 2000
 
-const timelineRange = ref({ minDate: '', maxDate: '' })
 const snapshotData = ref([])
 const dataDates = ref(new Set())
 const timelineLoaded = ref(false)
@@ -44,7 +43,6 @@ const hoverRatio = ref(0)
 
 const hoverDate = computed(() => {
   if (hoverIndex.value < 0) return ''
-  const { minDate } = timelineRange.value
   return availableDates.value[hoverIndex.value] || ''
 })
 
@@ -184,16 +182,6 @@ function formatDate(date) {
   return `${y}-${m}-${d}`
 }
 
-function addDays(str, n) {
-  const d = parseDate(str)
-  d.setDate(d.getDate() + n)
-  return formatDate(d)
-}
-
-function diffDays(a, b) {
-  return Math.round((parseDate(b) - parseDate(a)) / 86400000)
-}
-
 /**
  * 请求某天的施工快照。不传 date 时后端默认今天。
  *
@@ -210,11 +198,8 @@ async function requestSnapshot(date) {
     const res = await getTimeLineData(params)
     if (seq !== requestSeq) return
     if (res.code === 200 && res.data) {
-      const { date: respDate, minDate, maxDate, dimensions, dataDates: respDataDates } = res.data
-      if (minDate && maxDate) {
-        timelineRange.value = { minDate, maxDate }
-        timelineLoaded.value = true
-      }
+      const { date: respDate, dimensions, dataDates: respDataDates } = res.data
+      timelineLoaded.value = true
       snapshotData.value = dimensions ?? []
       dataDates.value = new Set(Array.isArray(respDataDates) ? respDataDates : [])
       if (respDate) {
@@ -331,7 +316,6 @@ watch(
     closeCalendar()
     requestSeq++
     timelineLoaded.value = false
-    timelineRange.value = { minDate: '', maxDate: '' }
     snapshotData.value = []
     dataDates.value = new Set()
     currentIndex.value = 0
