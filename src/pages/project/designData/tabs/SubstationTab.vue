@@ -344,23 +344,24 @@ const TYPE_OPTIONS = [
   { value: 1,  label: '整站场地平整' },
   { value: 2,  label: '综合楼' },
   { value: 3,  label: '生产楼' },
-  { value: 4,  label: '附属用房' },
+  { value: 4,  label: '附属用房（水泵房）' },
   { value: 5,  label: '危废间' },
   { value: 6,  label: '事故油池' },
   { value: 7,  label: '站内道路' },
-  { value: 8,  label: '主变压器基础' },
-  { value: 9,  label: '无功补偿及设备基础' },
-  { value: 10, label: '配电设备构筑物' },
-  { value: 11, label: '户外构架及设备基础' },
-  { value: 12, label: '围墙' },
-  { value: 13, label: '绿化' },
+  { value: 8,  label: '主变及构架' },
+  { value: 9,  label: 'SVG' },
+  { value: 10, label: '站用变' },
+  { value: 11, label: '出线构架' },
+  { value: 12, label: '避雷针' },
+  { value: 13, label: '围墙' },
+  { value: 14, label: '绿化' },
 ]
 
 // 站内道路单独处理，其余共用“建筑类”表单
 const ROAD_TYPE_VALUE = 7
 
 const BUILDING_TYPE_OPTIONS = TYPE_OPTIONS.filter((o) => o.value !== ROAD_TYPE_VALUE)
-const BUILDING_TYPE_CODES   = BUILDING_TYPE_OPTIONS.map((o) => o.value) // [1,2,3,4,5,6,8,9,10,11,12,13]
+const BUILDING_TYPE_CODES   = BUILDING_TYPE_OPTIONS.map((o) => o.value) // [1,2,3,4,5,6,8,9,10,11,12,13,14]
 
 // ─── 枚举映射 ──────────────────────────────────────────────────
 /** earthworkCondition: 1=岩质, 2=土质（后端用整数） */
