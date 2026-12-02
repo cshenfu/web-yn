@@ -18,45 +18,62 @@ function parseCoordString(str) {
 // ─────────────────────────────────────────────
 // 内部工具：从已解析的 DOM 提取所有 Feature
 // ─────────────────────────────────────────────
+// 从 Placemark 的 description 中提取 Global Mapper 写入的 area / volume。
+// 空值、缺失值或非数字统一按 0 处理，不根据坐标自行计算。
+function parsePlacemarkMetrics(pm) {
+  const description = pm.querySelector('description')?.textContent ?? ''
+  const normalized = description.replace(/<[^>]*>/g, ' ')
+  const readMetric = (key) => {
+    const match = normalized.match(new RegExp('\\\\b' + key + '\\\\s*=\\\\s*([-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:e[-+]?\\\\d+)?)', 'i'))
+    if (!match) return 0
+    const value = Number(match[1].replace(/,/g, ''))
+    return Number.isFinite(value) ? value : 0
+  }
+  return { area: readMetric('area'), volume: readMetric('volume') }
+}
+
 function extractFeaturesFromDom(dom) {
   const features = []
   const placemarks = dom.querySelectorAll('Placemark')
 
   placemarks.forEach(pm => {
     const name = pm.querySelector('name')?.textContent?.trim() ?? ''
+    const metrics = parsePlacemarkMetrics(pm)
+    const addFeature = (type, coordinates) => features.push({ type, name, coordinates, ...metrics })
 
-    // Point
     pm.querySelectorAll('Point > coordinates').forEach(el => {
       const coords = parseCoordString(el.textContent)
-      if (coords.length) features.push({ type: 'Point', name, coordinates: coords[0] })
+      if (coords.length) addFeature('Point', coords[0])
     })
-
-    // LineString
     pm.querySelectorAll('LineString > coordinates').forEach(el => {
-      features.push({ type: 'LineString', name, coordinates: parseCoordString(el.textContent) })
+      addFeature('LineString', parseCoordString(el.textContent))
     })
-
-    // Polygon（取外环）
     pm.querySelectorAll('Polygon outerBoundaryIs coordinates').forEach(el => {
-      features.push({ type: 'Polygon', name, coordinates: parseCoordString(el.textContent) })
+      addFeature('Polygon', parseCoordString(el.textContent))
     })
-
-    // MultiGeometry 递归子级
     pm.querySelectorAll('MultiGeometry').forEach(mg => {
       mg.querySelectorAll('Point > coordinates').forEach(el => {
         const coords = parseCoordString(el.textContent)
-        if (coords.length) features.push({ type: 'Point', name, coordinates: coords[0] })
+        if (coords.length) addFeature('Point', coords[0])
       })
       mg.querySelectorAll('LineString > coordinates').forEach(el => {
-        features.push({ type: 'LineString', name, coordinates: parseCoordString(el.textContent) })
+        addFeature('LineString', parseCoordString(el.textContent))
       })
       mg.querySelectorAll('Polygon outerBoundaryIs coordinates').forEach(el => {
-        features.push({ type: 'Polygon', name, coordinates: parseCoordString(el.textContent) })
+        addFeature('Polygon', parseCoordString(el.textContent))
       })
     })
   })
-
   return features
+}
+
+function extractPlacemarkMetrics(dom) {
+  return Array.from(dom.querySelectorAll('Placemark')).reduce((total, pm) => {
+    const metrics = parsePlacemarkMetrics(pm)
+    total.area += metrics.area
+    total.volume += metrics.volume
+    return total
+  }, { area: 0, volume: 0 })
 }
 
 // ─────────────────────────────────────────────
@@ -74,7 +91,9 @@ export async function parseKml(file) {
   if (parseErr) throw new Error('KML 格式错误：' + parseErr.textContent)
 
   const features = extractFeaturesFromDom(dom)
+  const metrics = extractPlacemarkMetrics(dom)
   const result = {
+    ...metrics,
     features,
     points:   features.filter(f => f.type === 'Point'),
     polygons: features.filter(f => f.type === 'Polygon'),
@@ -108,7 +127,9 @@ export async function parseKmz(file) {
   if (parseErr) throw new Error('KMZ 内 KML 格式错误：' + parseErr.textContent)
 
   const features = extractFeaturesFromDom(dom)
+  const metrics = extractPlacemarkMetrics(dom)
   const result = {
+    ...metrics,
     features,
     points:   features.filter(f => f.type === 'Point'),
     polygons: features.filter(f => f.type === 'Polygon'),
