@@ -95,7 +95,7 @@
             </el-form-item>
 
             <!-- 建筑主体高度 -->
-            <el-form-item label="建筑主体高度" required>
+            <el-form-item label="建筑主体高度">
               <el-input
                 v-model="bldgForms[opt.value].height"
                 placeholder="请输入"
@@ -790,7 +790,6 @@ const save = async () => {
     const hasEarth = !!dtos.earthDto || !!parsed.earthworkVolumeStr?.length
 
     if (!hasWall)   { ElMessage.error(`【${opt.label}】请上传建筑外墙范围`); return false }
-    if (!bf.height) { ElMessage.error(`【${opt.label}】请输入建筑主体高度`); return false }
     if (!hasEarth)  { ElMessage.error(`【${opt.label}】请上传土石方量`);     return false }
   }
 
