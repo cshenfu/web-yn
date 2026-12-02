@@ -24,7 +24,10 @@ function parsePlacemarkMetrics(pm) {
   const description = pm.querySelector('description')?.textContent ?? ''
   const normalized = description.replace(/<[^>]*>/g, ' ')
   const readMetric = (key) => {
-    const match = normalized.match(new RegExp('\\\\b' + key + '\\\\s*=\\\\s*([-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:e[-+]?\\\\d+)?)', 'i'))
+    const pattern = key === 'area'
+      ? /area\\s*=\\s*([-+]?(?:[\\d,]+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?)/i
+      : /volume\\s*=\\s*([-+]?(?:[\\d,]+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?)/i
+    const match = normalized.match(pattern)
     if (!match) return 0
     const value = Number(match[1].replace(/,/g, ''))
     return Number.isFinite(value) ? value : 0
