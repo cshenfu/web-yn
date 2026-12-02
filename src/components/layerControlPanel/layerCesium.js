@@ -290,7 +290,7 @@ function buildFanStatusEntity(item, position) {
     },
     paint: (entity, opacity) => {
       entity.model.color = fanStatusColor(status, opacity)
-      entity.billboard.color = Cesium.Color.WHITE.withAlpha(opacity)
+      entity.billboard.color = fanStatusColor(status, opacity)
     },
   }
 }
