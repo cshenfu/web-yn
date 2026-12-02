@@ -313,23 +313,29 @@ export function useLayerControl({ projectId, active, map }) {
       statusByGroup.set(groupKey, { completedNames, inProgressNames })
     })
 
+    // 场区范围是固定设计边界，不参与施工快照状态更新，也不重新绘制。
+    const changedItems = []
     items.value.forEach((item) => {
+      if (item.groupKey === 'area') return
+
       const groupStatus = statusByGroup.get(item.groupKey)
-      if (!groupStatus) {
-        item.snapshotStatus = null
-      } else if (groupStatus.completedNames.has(item.name)) {
-        item.snapshotStatus = 'done'
-      } else if (groupStatus.inProgressNames.has(item.name)) {
-        item.snapshotStatus = 'doing'
-      } else {
-        item.snapshotStatus = 'pending'
-      }
+      const nextStatus = !groupStatus
+        ? null
+        : groupStatus.completedNames.has(item.name)
+          ? 'done'
+          : groupStatus.inProgressNames.has(item.name)
+            ? 'doing'
+            : 'pending'
+
+      if (item.snapshotStatus === nextStatus) return
+      item.snapshotStatus = nextStatus
+      changedItems.push(item)
     })
     triggerRef(items)
-    if (!scene || !items.value.length) return
-    scene.render(items.value)
-    syncVisibility()
-    scene.highlight(selectedItem.value)
+
+    // 只重绘发生状态变化的施工几何，保留设计数据和场区范围现有实体。
+    if (!scene) return
+    changedItems.forEach((item) => scene.renderItemBuild(item))
   }
 
   /**
