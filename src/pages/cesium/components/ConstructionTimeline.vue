@@ -20,6 +20,7 @@ const PLAY_INTERVAL = 2000
 
 const timelineRange = ref({ minDate: '', maxDate: '' })
 const snapshotData = ref([])
+const dataDates = ref(new Set())
 const timelineLoaded = ref(false)
 const timelineLoading = ref(false)
 const currentIndex = ref(0)
@@ -95,6 +96,7 @@ const calendarCells = computed(() => {
       disabled: !minDate || dateStr < minDate || dateStr > maxDate,
       isToday: dateStr === todayStr,
       isActive: dateStr === currentDate.value,
+      hasData: dataDates.value.has(dateStr),
     })
   }
   return cells
@@ -220,12 +222,13 @@ async function requestSnapshot(date) {
     const res = await getTimeLineData(params)
     if (seq !== requestSeq) return
     if (res.code === 200 && res.data) {
-      const { date: respDate, minDate, maxDate, dimensions } = res.data
+      const { date: respDate, minDate, maxDate, dimensions, dataDates: respDataDates } = res.data
       if (minDate && maxDate) {
         timelineRange.value = { minDate, maxDate }
         timelineLoaded.value = true
       }
       snapshotData.value = dimensions ?? []
+      dataDates.value = new Set(Array.isArray(respDataDates) ? respDataDates : [])
       if (respDate) {
         const base = minDate || timelineRange.value.minDate
         if (base) {
@@ -344,6 +347,7 @@ watch(
     timelineLoaded.value = false
     timelineRange.value = { minDate: '', maxDate: '' }
     snapshotData.value = []
+    dataDates.value = new Set()
     currentIndex.value = 0
     if (props.active) await requestSnapshot()
   }
@@ -478,6 +482,7 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
                     'is-out': !cell.inMonth,
                     'is-today': cell.isToday,
                     'is-active': cell.isActive,
+                  'has-data': cell.hasData,
                   },
                 ]"
                 :disabled="cell.disabled"
@@ -732,7 +737,8 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
   gap: 2px;
 }
 
-.calendar-cell {
+ .calendar-cell {
+  position: relative;
   height: 28px;
   padding: 0;
   border: none;
@@ -753,6 +759,17 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
   background: linear-gradient(180deg, #5aa4ff 0%, #2f78f2 100%);
   color: #fff;
   font-weight: 600;
+}
+.calendar-cell.has-data::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #16a34a;
+  transform: translateX(-50%);
 }
 .calendar-cell:disabled {
   color: #c3cbd4;
