@@ -27,13 +27,13 @@ export const FAN_STATUS_ICON_SIZE = { width: 32, height: 55 }
 export const FAN_MODEL_URL = '/models/fengche.glb'
 
 /**
- * 地图风机染色，色相对齐三张状态图：蓝=未开工、黄=施工中、绿=已完成。
+ * 地图风机染色：灰=未开工、黄=施工中、绿=已完成。
  * Cesium 的 ColorBlendMode.REPLACE 等价于 MapLibre 运行时改材质 color。
  */
 export const FAN_MODEL_COLORS = {
-  pending: '#6EC6FF',
+  pending: '#A9B1BD',
   doing: '#FFBE0D',
-  done: '#3DDE62',
+  done: '#2FFC00',
 }
 
 /** glTF 高约 5.54m，放大后约 155m，接近陆上风机叶尖高度 */
