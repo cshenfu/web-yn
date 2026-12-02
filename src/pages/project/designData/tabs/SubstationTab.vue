@@ -79,6 +79,7 @@
                 button-text="点击上传"
                 :user-name="userName"
                 :show-progress="true"
+                :before-upload="(file) => validateBuildingRangeUpload(opt.value, file)"
                 @start="() => (isUploading = true)"
                 @end="() => (isUploading = false)"
                 @success="(dto, file) => onBldgUpload(opt.value, 'wall', dto, file)"
@@ -456,20 +457,55 @@ const bldgParsed = reactive({})
 
 BUILDING_TYPE_CODES.forEach((tc) => {
   bldgDtos[tc]   = { wallDto: null, earthDto: null }
-  bldgParsed[tc] = { buildingMainRange: null, earthworkVolumeStr: null }
+  bldgParsed[tc] = { buildingMainRange: null, earthworkVolumeStr: null, area: 0, volume: 0 }
 })
 
 // ─── 建筑外墙范围解析（KML/KMZ → JSON string）─────────────────
-const _parseBuildingRangeFile = async (tc, file) => {
+const parseBuildingRange = async (file) => {
   const ext = file.name.split('.').pop().toLowerCase()
+  if (ext === 'kml') return parseKml(file)
+  if (ext === 'kmz') return parseKmz(file)
+  throw new Error('仅支持 KML/KMZ 文件')
+}
+
+const AREA_REQUIRED_TYPES = new Set([2, 3, 4, 5, 14])
+const VOLUME_REQUIRED_TYPES = new Set([6])
+
+// 上传前解析并校验，校验不通过时 OmniUploader 不会调用上传接口。
+const validateBuildingRangeUpload = async (tc, file) => {
   try {
-    let parsed = null
-    if (ext === 'kml')      parsed = await parseKml(file)
-    else if (ext === 'kmz') parsed = await parseKmz(file)
-    bldgParsed[tc].buildingMainRange = parsed ? JSON.stringify(parsed.features) : null
+    const parsed = await parseBuildingRange(file)
+    const area = Number(parsed?.area) || 0
+    const volume = Number(parsed?.volume) || 0
+    const opt = TYPE_OPTIONS.find(item => item.value === tc)
+    const label = opt?.label || `施工项目 ${tc}`
+
+    if (AREA_REQUIRED_TYPES.has(tc) && area <= 0) {
+      ElMessage.warning(`【${label}】KML/KMZ 中的 area 必须大于 0，当前值为 ${area}`)
+      return false
+    }
+    if (VOLUME_REQUIRED_TYPES.has(tc) && volume <= 0) {
+      ElMessage.warning(`【${label}】KML/KMZ 中的 volume 必须大于 0，当前值为 ${volume}`)
+      return false
+    }
+    return true
+  } catch (err) {
+    ElMessage.warning(`【建筑外墙范围】解析失败，无法上传：${err.message}`)
+    return false
+  }
+}
+
+const _parseBuildingRangeFile = async (tc, file) => {
+  try {
+    const parsed = await parseBuildingRange(file)
+    bldgParsed[tc].buildingMainRange = JSON.stringify(parsed.features)
+    bldgParsed[tc].area = Number(parsed.area) || 0
+    bldgParsed[tc].volume = Number(parsed.volume) || 0
   } catch (err) {
     ElMessage.warning(`【建筑外墙范围】解析失败：${err.message}`)
     bldgParsed[tc].buildingMainRange = null
+    bldgParsed[tc].area = 0
+    bldgParsed[tc].volume = 0
   }
 }
 
@@ -526,6 +562,8 @@ const onBldgRemove = (tc, field) => {
   if (field === 'wall') {
     bldgDtos[tc].wallDto              = null
     bldgParsed[tc].buildingMainRange  = null
+    bldgParsed[tc].area = 0
+    bldgParsed[tc].volume = 0
   } else if (field === 'earth') {
     bldgDtos[tc].earthDto             = null
     bldgParsed[tc].earthworkVolumeStr = null
@@ -728,6 +766,8 @@ const getSubstationInfo = async () => {
           bf.soilType = SOIL_CONDITION_REVERSE_MAP[item.earthworkCondition] || '土质'
 
         if (item.buildingMainRange)          bldgParsed[tc].buildingMainRange  = item.buildingMainRange
+        bldgParsed[tc].area = Number(item.area) || 0
+        bldgParsed[tc].volume = Number(item.volume) || 0
         if (item.earthworkVolumeStr?.length) bldgParsed[tc].earthworkVolumeStr = item.earthworkVolumeStr
 
         // 工序回显（依赖已加载好的 bldgProcessCodeRevMap / bldgProcessOptions）
@@ -792,6 +832,14 @@ const save = async () => {
 
     if (!hasWall)   { ElMessage.error(`【${opt.label}】请上传建筑外墙范围`); return false }
     if (!hasEarth)  { ElMessage.error(`【${opt.label}】请上传土石方量`);     return false }
+    if (AREA_REQUIRED_TYPES.has(tc) && Number(parsed.area) <= 0) {
+      ElMessage.error(`【${opt.label}】area 必须大于 0`)
+      return false
+    }
+    if (VOLUME_REQUIRED_TYPES.has(tc) && Number(parsed.volume) <= 0) {
+      ElMessage.error(`【${opt.label}】volume 必须大于 0`)
+      return false
+    }
   }
 
   if (form.checkedTypes.includes(ROAD_TYPE_VALUE)) {
@@ -826,6 +874,8 @@ const save = async () => {
 
     const typeItem = {
       substationRelaType: tc,
+      area: Number(parsed.area) || 0,
+      volume: Number(parsed.volume) || 0,
       buildingMainHeight: bf.height ? Number(bf.height) : undefined,
       buildingMainRange:  parsed.buildingMainRange || undefined,
       earthworkCondition: SOIL_CONDITION_MAP[bf.soilType],
