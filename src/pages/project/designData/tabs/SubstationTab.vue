@@ -908,6 +908,8 @@ const save = async () => {
 
     const roadItem = {
       substationRelaType:   ROAD_TYPE_VALUE,
+      area:                 0,
+      volume:               0,
       roadWidth:            roadForm.roadWidth ? Number(roadForm.roadWidth) : undefined,
       baseWidth:            roadForm.baseWidth ? Number(roadForm.baseWidth) : undefined,
       roadCenterLine:       roadParsed.roadCenterLine || undefined,
