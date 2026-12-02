@@ -380,7 +380,7 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
           <span class="timeline-title">施工时间轴</span>
           <span class="timeline-current">{{ currentDate || '--' }}</span>
           <span class="timeline-count">
-            {{ totalDays > 0 ? currentIndex + 1 : 0 }}/{{ totalDays + 1 }}
+            {{ availableDates.length ? currentIndex + 1 : 0 }}/{{ availableDates.length }}
           </span>
         </div>
 
@@ -421,7 +421,7 @@ defineExpose({ reload, play: startPlay, pause: stopPlay })
         <button
           type="button"
           class="timeline-cal-btn"
-          :disabled="totalDays <= 0"
+          :disabled="!availableDates.length"
           aria-label="选择日期"
           @click="toggleCalendar"
         >
