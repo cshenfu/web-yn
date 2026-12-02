@@ -30,21 +30,12 @@ let playTimer = null
 /** 请求序号，丢弃过期响应（快速拖动 / 播放并发） */
 let requestSeq = 0
 
-const totalDays = computed(() => {
-  const { minDate, maxDate } = timelineRange.value
-  if (!minDate || !maxDate) return 0
-  return Math.max(diffDays(minDate, maxDate), 0)
-})
-
-const currentDate = computed(() => {
-  const { minDate } = timelineRange.value
-  return minDate ? addDays(minDate, currentIndex.value) : ''
-})
-
-const timelinePercent = computed(() => {
-  const max = totalDays.value
-  return max > 0 ? (currentIndex.value / max) * 100 : 0
-})
+const availableDates = computed(() => [...dataDates.value].sort())
+const totalDays = computed(() => Math.max(availableDates.value.length - 1, 0))
+const currentDate = computed(() => availableDates.value[currentIndex.value] || '')
+const timelinePercent = computed(() => (
+  totalDays.value > 0 ? (currentIndex.value / totalDays.value) * 100 : 0
+))
 
 /* ---------- 悬停 popup ---------- */
 const rangeRef = ref(null)
@@ -54,7 +45,7 @@ const hoverRatio = ref(0)
 const hoverDate = computed(() => {
   if (hoverIndex.value < 0) return ''
   const { minDate } = timelineRange.value
-  return minDate ? addDays(minDate, hoverIndex.value) : ''
+  return availableDates.value[hoverIndex.value] || ''
 })
 
 const hoverLeft = computed(
@@ -93,7 +84,7 @@ const calendarCells = computed(() => {
       date: dateStr,
       day: d.getDate(),
       inMonth: d.getMonth() === month,
-      disabled: !minDate || dateStr < minDate || dateStr > maxDate,
+      disabled: !dataDates.value.has(dateStr),
       isToday: dateStr === todayStr,
       isActive: dateStr === currentDate.value,
       hasData: d.getMonth() === month && dataDates.value.has(dateStr),
@@ -120,7 +111,7 @@ function canGoMonth(step) {
   )
   const { minDate, maxDate } = timelineRange.value
   if (!minDate || !maxDate) return false
-  return monthEnd >= minDate && monthStart <= maxDate
+  return availableDates.value.some((date) => date >= monthStart && date <= monthEnd)
 }
 
 function goMonth(step) {
@@ -176,9 +167,9 @@ function onDocKeydown(event) {
 function selectDate(cell) {
   if (cell.disabled) return
   if (isPlaying.value) stopPlay()
-  const base = timelineRange.value.minDate
-  const idx = diffDays(base, cell.date)
-  currentIndex.value = Math.min(Math.max(idx, 0), totalDays.value)
+  const idx = availableDates.value.indexOf(cell.date)
+  if (idx < 0) return
+  currentIndex.value = idx
   requestSnapshot(cell.date)
   closeCalendar()
 }
@@ -230,11 +221,9 @@ async function requestSnapshot(date) {
       snapshotData.value = dimensions ?? []
       dataDates.value = new Set(Array.isArray(respDataDates) ? respDataDates : [])
       if (respDate) {
-        const base = minDate || timelineRange.value.minDate
-        if (base) {
-          const idx = diffDays(base, respDate)
-          currentIndex.value = Math.min(Math.max(idx, 0), totalDays.value)
-        }
+        const idx = availableDates.value.indexOf(respDate)
+        if (idx >= 0) currentIndex.value = idx
+        else if (availableDates.value.length) currentIndex.value = 0
       }
       emit('snapshot-change', {
         date: respDate || date || '',
@@ -274,7 +263,7 @@ function scheduleNext() {
 }
 
 function startPlay() {
-  if (totalDays.value <= 0) return
+  if (!availableDates.value.length) return
   if (currentIndex.value >= totalDays.value) currentIndex.value = 0
   isPlaying.value = true
   scheduleNext()
