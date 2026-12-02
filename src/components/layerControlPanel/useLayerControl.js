@@ -288,28 +288,42 @@ export function useLayerControl({ projectId, active, map }) {
   }
 
   /**
-   * 根据时间轴快照中的 completedNames 更新地图要素完成样式。
-   * 未匹配的要素恢复为图层原有施工状态，不使用汇总数量或其他状态字段。
+   * 根据时间轴快照更新施工数据状态：未施工灰色、施工中黄色、已完工绿色。
+   * 只影响施工数据，不改变设计数据；不使用汇总数量或 hasData 判断状态。
    *
    * @param {Array<object>} dimensions - preview 接口 dimensions
    * @returns {void}
    */
   function applySnapshot(dimensions) {
     snapshotDimensions = Array.isArray(dimensions) ? dimensions : []
-    const completedByGroup = new Map()
+    const statusByGroup = new Map()
     snapshotDimensions.forEach((dimension) => {
       const groupKey = DATA_TYPE_GROUP[Number(dimension?.dimensionType)]
       if (!groupKey) return
-      const names = new Set(
+      const completedNames = new Set(
         (Array.isArray(dimension.completedNames) ? dimension.completedNames : [])
           .map((name) => String(name ?? '').trim())
           .filter(Boolean),
       )
-      completedByGroup.set(groupKey, names)
+      const inProgressNames = new Set(
+        (Array.isArray(dimension.inProgressItems) ? dimension.inProgressItems : [])
+          .map((item) => String(item?.name ?? '').trim())
+          .filter(Boolean),
+      )
+      statusByGroup.set(groupKey, { completedNames, inProgressNames })
     })
 
     items.value.forEach((item) => {
-      item.snapshotCompleted = completedByGroup.get(item.groupKey)?.has(item.name) ?? false
+      const groupStatus = statusByGroup.get(item.groupKey)
+      if (!groupStatus) {
+        item.snapshotStatus = null
+      } else if (groupStatus.completedNames.has(item.name)) {
+        item.snapshotStatus = 'done'
+      } else if (groupStatus.inProgressNames.has(item.name)) {
+        item.snapshotStatus = 'doing'
+      } else {
+        item.snapshotStatus = 'pending'
+      }
     })
     triggerRef(items)
     if (!scene || !items.value.length) return
