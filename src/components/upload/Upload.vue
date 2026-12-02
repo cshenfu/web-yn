@@ -175,6 +175,11 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  // 上传前异步校验；返回 false 时中止上传
+  beforeUpload: {
+    type: Function,
+    default: null,
+  },
 });
 
 const emit = defineEmits(["update:modelValue", "success", "error", "remove", "start", "end"]);
@@ -322,6 +327,21 @@ const onFileChange = async (e) => {
 
   errorMsg.value = "";
   uploadProgress.value = 0;
+
+  // 先执行外部校验，确保校验未通过的文件不会请求上传接口
+  if (props.beforeUpload) {
+    try {
+      for (const file of files) {
+        const allowed = await props.beforeUpload(file);
+        if (allowed === false) return;
+      }
+    } catch (err) {
+      errorMsg.value = err?.message || "文件校验失败";
+      ElMessage.warning(errorMsg.value);
+      return;
+    }
+  }
+
   uploading.value = true;
   emit("start");
   // ── 多文件模式：依次上传所有选中文件 ──
