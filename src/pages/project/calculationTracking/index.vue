@@ -7,9 +7,20 @@
           <span class="title">计算设置</span>
           <span class="desc">计算任务 仅对 00:00 开始计算前已修改数据</span>
         </div>
-        <el-button type="danger" plain @click="handleRecalculateAll">
-          重计算全部数据
-        </el-button>
+        <div class="recalculate-actions">
+          <span v-if="recalculateCheckLoading" class="desc">正在检查四类计算任务...</span>
+          <span v-else-if="recalculateCheckFailed" class="desc">任务状态检查失败，请刷新页面后重试</span>
+          <span v-else-if="hasRunningTasks" class="desc">存在未完成的计算任务，暂不可重新计算</span>
+          <el-button
+            type="danger"
+            plain
+            :disabled="recalculateCheckLoading || recalculateCheckFailed || hasRunningTasks || recalculating"
+            :loading="recalculating"
+            @click="handleRecalculateAll"
+          >
+            重计算全部数据
+          </el-button>
+        </div>
       </div>
     </div>
 
@@ -176,6 +187,13 @@ const loading = ref(false)
 const activeTab = ref('1')
 const tableData = ref([])
 
+// 全量重新计算前的任务状态检查
+const RUNNING_STATUSES = ['PENDING', 'DISPATCHED', 'PROCESSING', 'EXCHANGE']
+const recalculateCheckLoading = ref(true)
+const recalculateCheckFailed = ref(false)
+const hasRunningTasks = ref(false)
+const recalculating = ref(false)
+
 const searchParams = reactive({
   status: '',
   createTimeRange: [],
@@ -282,14 +300,90 @@ const handleCurrentChange = (page) => {
   getList()
 }
 
-const handleRecalculateAll = async () => {
+// 分别检查四类任务的所有进行中状态，避免分页导致遗漏
+const checkRecalculateAvailability = async () => {
+  if (!projectId) {
+    recalculateCheckFailed.value = true
+    recalculateCheckLoading.value = false
+    return false
+  }
+
+  recalculateCheckLoading.value = true
+  recalculateCheckFailed.value = false
   try {
-    await ElMessageBox.confirm('确定要重新计算全部数据吗？', '提示', { type: 'warning' })
-    // TODO: 调用全量重算接口
-    ElMessage.success('已触发全量重算')
-    getList()
-  } catch (e) {
-    if (e !== 'cancel') console.error(e)
+    const requests = []
+    for (const taskType of [1, 2, 3, 4]) {
+      for (const status of RUNNING_STATUSES) {
+        requests.push(api.getTaskData({
+          pageNo: 1,
+          pageSize: 1,
+          projectId: Number(projectId),
+          taskType,
+          status,
+        }))
+      }
+    }
+
+    const results = await Promise.all(requests)
+    results.forEach((res) => {
+      if (res?.code !== 200) {
+        throw new Error(res?.msg || '查询计算任务状态失败')
+      }
+    })
+
+    hasRunningTasks.value = results.some((res) => {
+      const data = res?.data || {}
+      return (Array.isArray(data.list) && data.list.length > 0) || Number(data.total || 0) > 0
+    })
+    return !hasRunningTasks.value
+  } catch (error) {
+    console.error('检查全量重新计算条件失败:', error)
+    recalculateCheckFailed.value = true
+    ElMessage.error(error?.message || '检查计算任务状态失败，请刷新页面重试')
+    return false
+  } finally {
+    recalculateCheckLoading.value = false
+  }
+}
+
+const handleRecalculateAll = async () => {
+  if (recalculating.value) return
+
+  // 点击时再次实时检查，避免页面停留期间任务状态发生变化
+  const canRecalculate = await checkRecalculateAvailability()
+  if (!canRecalculate) {
+    if (hasRunningTasks.value) {
+      ElMessage.warning('当前项目存在未完成的计算任务，请等待任务结束后再重新计算')
+    }
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      '点击重新计算后会清除目前所有数据进行计算，是否删除后重新计算？',
+      '提示',
+      {
+        type: 'warning',
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        distinguishCancelAndClose: true,
+      },
+    )
+
+    recalculating.value = true
+    const res = await api.recalculateProject({ projectId: Number(projectId) })
+    if (res?.code !== 200) {
+      throw new Error(res?.msg || '发起重新计算失败')
+    }
+
+    ElMessage.success(res?.msg || '已成功发起重新计算')
+    await Promise.all([getList(), checkRecalculateAvailability()])
+  } catch (error) {
+    if (error === 'cancel' || error === 'close') return
+    console.error('发起全量重新计算失败:', error)
+    ElMessage.error(error?.message || '发起重新计算失败')
+  } finally {
+    recalculating.value = false
   }
 }
 
@@ -321,6 +415,7 @@ const handleViewReport = (row) => {
 
 onMounted(() => {
   getList()
+  checkRecalculateAvailability()
 })
 </script>
 
@@ -384,6 +479,12 @@ onMounted(() => {
 .desc {
   font-size: 12px;
   color: #9ca1a7;
+}
+
+.recalculate-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .custom-tabs :deep(.el-tabs__header) {
