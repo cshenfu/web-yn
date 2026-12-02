@@ -81,7 +81,7 @@ const calendarCells = computed(() => {
       date: dateStr,
       day: d.getDate(),
       inMonth: d.getMonth() === month,
-      disabled: !dataDates.value.has(dateStr),
+      disabled: d.getMonth() !== month || !dataDates.value.has(dateStr),
       isToday: dateStr === todayStr,
       isActive: dateStr === currentDate.value,
       hasData: d.getMonth() === month && dataDates.value.has(dateStr),
