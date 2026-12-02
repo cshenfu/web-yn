@@ -464,8 +464,18 @@ const _parseBuildingRangeFile = async (tc, file) => {
   const ext = file.name.split('.').pop().toLowerCase()
   try {
     let parsed = null
-    if (ext === 'kml')      parsed = await parseKml(file)
+    if (ext === 'kml') parsed = await parseKml(file)
     else if (ext === 'kmz') parsed = await parseKmz(file)
+
+    // 打印完整解析结果
+    console.group('升压站 KML/KMZ 完整解析结果')
+    console.log('文件名称：', file.name)
+    console.log('文件类型：', ext)
+    console.log('完整解析对象：', parsed)
+    console.log('JSON 字符串：', JSON.stringify(parsed, null, 2))
+    console.log('KML 原始文件内容：', await file.text())
+    console.groupEnd()
+
     bldgParsed[tc].buildingMainRange = parsed ? JSON.stringify(parsed.features) : null
   } catch (err) {
     ElMessage.warning(`【建筑外墙范围】解析失败：${err.message}`)
