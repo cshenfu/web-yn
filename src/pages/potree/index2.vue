@@ -46,6 +46,14 @@
       <span>{{ measureHint }}</span>
     </div>
 
+    <SurveyPointListPanel
+      :visible="surveyPanelVisible && !isPouringTemplate"
+      :indicator="surveyPanelIndicator"
+      :comparison-indicator="surveyPanelComparisonIndicator"
+      :features="surveyPanelFeatures"
+      @row-click="onSurveyRowClick"
+    />
+
     <SurveyMeasurementPopup
       :visible="measurePopup.visible"
       :x="measurePopup.x"
@@ -147,6 +155,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
+import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
@@ -191,6 +200,12 @@ const entityTitle = computed(
   () => ENTITY_TITLES[currentPageType.value] ?? '路段名称',
 )
 const moduleName = computed(() => MODULE_NAMES[currentPageType.value] || '道路工程')
+const isPouringTemplate = computed(() => {
+  const processOption = filterBar.processOptions.find(
+    (option) => String(option.value) === String(selectedProcess.value),
+  )
+  return String(processOption?.label || '').includes('浇筑模板')
+})
 const entityPlaceholder = computed(() => `请选择${entityTitle.value}`)
 
 const dataGetters = {
@@ -265,6 +280,11 @@ dataGetters.getCloudView = () => ({
 const {
   filterBar,
   selectedProcess,
+  surveyPanelVisible,
+  surveyPanelIndicator,
+  surveyPanelComparisonIndicator,
+  surveyPanelFeatures,
+  onSurveyRowClick,
   onEntityChange,
   onProcessChange,
   onIndicatorChange,
