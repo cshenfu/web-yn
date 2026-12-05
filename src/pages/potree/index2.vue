@@ -46,14 +46,6 @@
       <span>{{ measureHint }}</span>
     </div>
 
-    <SurveyPointListPanel
-      :visible="surveyPanelVisible"
-      :indicator="surveyPanelIndicator"
-      :comparison-indicator="surveyPanelComparisonIndicator"
-      :features="surveyPanelFeatures"
-      @row-click="onSurveyRowClick"
-    />
-
     <SurveyMeasurementPopup
       :visible="measurePopup.visible"
       :x="measurePopup.x"
@@ -64,6 +56,7 @@
       :placement="measurePopup.placement"
       :sample-name="measurePopup.sampleName"
       :process-code="selectedProcess"
+      :page-type="currentPageType"
       :hidden-rebar-groups="hiddenRebarGroups"
       :selected-rebar-spec="selectedRebarSpec"
       @close="closeMeasurePopup"
@@ -154,7 +147,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ModuleFilterBar from '@/components/module-filter-bar/index.vue'
 import SurveyMeasurementPopup from '@/components/survey-measurement-popup/index.vue'
-import SurveyPointListPanel from '@/components/survey-point-list-panel/index.vue'
 import IndicatorLegend from '@/components/indicator-legend/index.vue'
 import taikongBg from '@/assets/img/home/taikong.jpeg'
 import { createMeasurePopupTracker } from './overlayInteraction.js'
@@ -273,11 +265,6 @@ dataGetters.getCloudView = () => ({
 const {
   filterBar,
   selectedProcess,
-  surveyPanelVisible,
-  surveyPanelIndicator,
-  surveyPanelComparisonIndicator,
-  surveyPanelFeatures,
-  onSurveyRowClick,
   onEntityChange,
   onProcessChange,
   onIndicatorChange,
